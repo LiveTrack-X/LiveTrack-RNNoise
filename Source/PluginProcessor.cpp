@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 LiveTrack
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+// Generated at build time by cmake/EmbedModel.cmake from
+// models/livetrack_rnnoise_model.bin. When no blob is present the header defines
+// LIVETRACK_RNNOISE_HAS_MODEL as 0 and the Singing choice falls back to
+// the Original model.
+#include "LiveTrackRNNoiseModelData.h"
+
+namespace livetrack_rnnoise {
+
+namespace {
+constexpr auto kVadThresholdId = "vadThreshold";
+constexpr auto kGraceId = "vadGracePeriod";
+constexpr auto kRetroId = "vadRetroactiveGracePeriod";
+constexpr auto kMixId = "mix";
+constexpr auto kAttenuationLimitId = "attenuationLimit";
+constexpr float kAttenuationLimitMaxDb = 40.0f; // slider top = MAX (unlimited)
+constexpr auto kModelId = "model";
+constexpr auto kBypassId = "bypass";
+
+juce::AudioParameterFloatAttributes percentAttributes()
+{
+    return juce::AudioParameterFloatAttributes()
+        .withLabel ("%")
+        .withStringFromValueFunction ([] (float v, int) {
+            return juce::String (juce::roundToInt (v * 100.0f));
+        })
+        .withValueFromStringFunction ([] (const juce::String& text) {
+            const float v = text.getFloatValue();
+            return v > 1.0f ? v / 100.0f : v;
+        });
+}
+} // namespace
+
+juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::createParameterLayout()
+{
+    std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
+
+    // Ranges/defaults follow werman/noise-suppression-for-voice; grace
+    // periods are presented in ms (the original uses 10 ms units).
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kVadThresholdId, 1 }, "VAD Threshold",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.85f,
+        percentAttributes()));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kGraceId, 1 }, "VAD Grace Period",
+        juce::NormalisableRange<float> (0.0f, 5000.0f, 10.0f), 200.0f,
+        juce::AudioParameterFloatAttributes().withLabel ("ms")));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kRetroId, 1 }, "Retroactive VAD Grace Period",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 10.0f), 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel ("ms")));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kMixId, 1 }, "Mix",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f,
+        percentAttributes()));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kAttenuationLimitId, 1 }, "Attenuation Limit",
+        juce::NormalisableRange<float> (0.0f, kAttenuationLimitMaxDb, 0.5f), 15.0f,
+        juce::AudioParameterFloatAttributes()
+            .withStringFromValueFunction ([] (float v, int) {
+                return v >= kAttenuationLimitMaxDb
+                           ? juce::String ("MAX")
+                           : juce::String (v, 1) + " dB";
+            })
+            .withValueFromStringFunction ([] (const juce::String& text) {
+                return text.trim().equalsIgnoreCase ("MAX")
+                           ? kAttenuationLimitMaxDb
+                           : text.getFloatValue();
+            })));
+
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { kModelId, 1 }, "Model",
+        juce::StringArray { "Original", "LiveTrack RNNoise" },
+#if LIVETRACK_RNNOISE_HAS_MODEL
+        1
+#else
+        0
+#endif
+        ));
+
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { kBypassId, 1 }, "Bypass", false));
+
+    return { params.begin(), params.end() };
+}
+
+LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
+    : AudioProcessor (BusesProperties()
+                          .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "LiveTrackRNNoiseState", createParameterLayout())
+{
+    vadThresholdParam = apvts.getRawParameterValue (kVadThresholdId);
+    graceParam = apvts.getRawParameterValue (kGraceId);
+    retroParam = apvts.getRawParameterValue (kRetroId);
+    mixParam = apvts.getRawParameterValue (kMixId);
+    attenuationLimitParam = apvts.getRawParameterValue (kAttenuationLimitId);
+    modelParam = apvts.getRawParameterValue (kModelId);
+    bypassParam = apvts.getRawParameterValue (kBypassId);
+
+#if LIVETRACK_RNNOISE_HAS_MODEL
+    // The embedded buffer is static storage, so it stays valid for the
+    // model's whole lifetime as rnnoise_model_from_buffer requires.
+    retrainedModel = rnnoise_model_from_buffer (kLiveTrackRNNoiseModelData, kLiveTrackRNNoiseModelDataSize);
+#endif
+
+    apvts.addParameterListener (kRetroId, this);
+    updateLatency();
+}
+
+LiveTrackRNNoiseProcessor::~LiveTrackRNNoiseProcessor()
+{
+    apvts.removeParameterListener (kRetroId, this);
+    cancelPendingUpdate();
+    engine.release();
+    if (retrainedModel != nullptr)
+        rnnoise_model_free (retrainedModel);
+}
+
+bool LiveTrackRNNoiseProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto in = layouts.getMainInputChannelSet();
+    const auto out = layouts.getMainOutputChannelSet();
+    if (in != out)
+        return false;
+    return in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo();
+}
+
+juce::AudioProcessorParameter* LiveTrackRNNoiseProcessor::getBypassParameter() const
+{
+    return apvts.getParameter (kBypassId);
+}
+
+int LiveTrackRNNoiseProcessor::retroBlocksFromParam() const
+{
+    return juce::jlimit (0, DenoiseEngine::kMaxRetroBlocks,
+                         juce::roundToInt (retroParam->load (std::memory_order_relaxed) / 10.0f));
+}
+
+void LiveTrackRNNoiseProcessor::parameterChanged (const juce::String&, float)
+{
+    // Hosts can change parameters on the audio thread; report latency on
+    // the message thread. Note some hosts only re-read latency when the
+    // plug-in is re-activated.
+    if (juce::MessageManager::getInstanceWithoutCreating() != nullptr
+        && juce::MessageManager::getInstance()->isThisTheMessageThread())
+        updateLatency();
+    else
+        triggerAsyncUpdate();
+}
+
+void LiveTrackRNNoiseProcessor::handleAsyncUpdate()
+{
+    updateLatency();
+}
+
+void LiveTrackRNNoiseProcessor::updateLatency()
+{
+    setLatencySamples (rateSupported ? engine.getLatencySamples (retroBlocksFromParam())
+                                     : DenoiseEngine::kBaseLatency48k
+                                           + retroBlocksFromParam() * DenoiseEngine::kFrameSize);
+}
+
+void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    provisionedBlockSize = juce::jmax (4096, samplesPerBlock);
+    rateSupported = std::isfinite (sampleRate) && sampleRate >= 8000.0 && sampleRate <= 192000.0;
+
+    if (! rateSupported)
+    {
+        engine.release();
+        setLatencySamples (0);
+        return;
+    }
+
+    engine.prepare (sampleRate, provisionedBlockSize,
+                    juce::jmax (1, getTotalNumInputChannels()), retrainedModel);
+    dryScratch.setSize (2, provisionedBlockSize);
+    updateLatency();
+}
+
+void LiveTrackRNNoiseProcessor::releaseResources()
+{
+    engine.release();
+    setLatencySamples (0);
+}
+
+void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    const int numChannels = juce::jmin (buffer.getNumChannels(), 2);
+    const int numSamples = buffer.getNumSamples();
+    if (! rateSupported || numChannels == 0 || numSamples == 0)
+        return; // pass through
+
+    EngineParams params;
+    params.vadThreshold = juce::jlimit (0.0f, 1.0f, vadThresholdParam->load (std::memory_order_relaxed));
+    params.graceBlocks = juce::roundToInt (graceParam->load (std::memory_order_relaxed) / 10.0f);
+    params.retroBlocks = retroBlocksFromParam();
+    params.mix = juce::jlimit (0.0f, 1.0f, mixParam->load (std::memory_order_relaxed));
+    params.modelIndex = static_cast<int> (modelParam->load (std::memory_order_relaxed));
+    const float limitDb = attenuationLimitParam->load (std::memory_order_relaxed);
+    params.gainFloor = limitDb >= kAttenuationLimitMaxDb
+                           ? 0.0f // MAX: unlimited attenuation
+                           : juce::Decibels::decibelsToGain (-limitDb);
+    const bool bypassed = bypassParam->load (std::memory_order_relaxed) > 0.5f;
+
+    // The engine keeps running while bypassed so its state and FIFO
+    // alignment stay warm; only the audible output switches to dry.
+    for (int offset = 0; offset < numSamples; offset += provisionedBlockSize)
+    {
+        const int chunk = juce::jmin (provisionedBlockSize, numSamples - offset);
+
+        if (bypassed)
+            for (int ch = 0; ch < numChannels; ++ch)
+                dryScratch.copyFrom (ch, 0, buffer, ch, offset, chunk);
+
+        const float* inPtrs[2] = { nullptr, nullptr };
+        float* outPtrs[2] = { nullptr, nullptr };
+        for (int ch = 0; ch < numChannels; ++ch)
+            inPtrs[ch] = outPtrs[ch] = buffer.getWritePointer (ch) + offset;
+
+        engine.process (inPtrs, outPtrs, chunk, params);
+
+        if (bypassed)
+            for (int ch = 0; ch < numChannels; ++ch)
+                buffer.copyFrom (ch, offset, dryScratch, ch, 0, chunk);
+    }
+}
+
+juce::AudioProcessorEditor* LiveTrackRNNoiseProcessor::createEditor()
+{
+    return new LiveTrackRNNoiseEditor (*this);
+}
+
+void LiveTrackRNNoiseProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    if (auto xml = apvts.copyState().createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void LiveTrackRNNoiseProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (apvts.state.getType()))
+            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+}
+
+} // namespace livetrack_rnnoise
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new livetrack_rnnoise::LiveTrackRNNoiseProcessor();
+}

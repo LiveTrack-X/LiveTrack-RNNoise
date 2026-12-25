@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 LiveTrack
+#pragma once
+
+#include <JuceHeader.h>
+
+#include "DenoiseEngine.h"
+
+namespace livetrack_rnnoise {
+
+/**
+ * LiveTrack RNNoise: RNNoise-based noise suppression retrained for singing and
+ * female voices (model selectable against the original RNNoise model).
+ *
+ * Parameters follow the original RNNoise VST plug-in
+ * (werman/noise-suppression-for-voice):
+ *  - VAD Threshold             %, default 85 (85-95 recommended)
+ *  - VAD Grace Period          ms, default 200 (minimum 200 enforced)
+ *  - Retroactive VAD Grace     ms, default 0, 10 ms steps, adds latency
+ *  - Mix                       dry/wet, default 100% wet
+ *  - Attenuation Limit         max suppression in dB, default 15, top = MAX (unlimited)
+ * plus Model (Original / LiveTrack RNNoise) and Bypass.
+ *
+ * Unlike the original, non-48 kHz host rates are resampled to 48 kHz
+ * internally instead of being unsupported.
+ */
+class LiveTrackRNNoiseProcessor : public juce::AudioProcessor,
+                           private juce::AudioProcessorValueTreeState::Listener,
+                           private juce::AsyncUpdater
+{
+public:
+    LiveTrackRNNoiseProcessor();
+    ~LiveTrackRNNoiseProcessor() override;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override;
+    void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return JucePlugin_Name; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    juce::AudioProcessorParameter* getBypassParameter() const override;
+
+    juce::AudioProcessorValueTreeState& getValueTreeState() { return apvts; }
+    bool hasRetrainedModel() const { return retrainedModel != nullptr; }
+
+private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    void parameterChanged (const juce::String& parameterID, float newValue) override;
+    void handleAsyncUpdate() override;
+    void updateLatency();
+    int retroBlocksFromParam() const;
+
+    juce::AudioProcessorValueTreeState apvts;
+    std::atomic<float>* vadThresholdParam = nullptr;
+    std::atomic<float>* graceParam = nullptr;
+    std::atomic<float>* retroParam = nullptr;
+    std::atomic<float>* mixParam = nullptr;
+    std::atomic<float>* attenuationLimitParam = nullptr;
+    std::atomic<float>* modelParam = nullptr;
+    std::atomic<float>* bypassParam = nullptr;
+
+    RNNModel* retrainedModel = nullptr; // from embedded blob, may be nullptr
+    DenoiseEngine engine;
+    int provisionedBlockSize = 4096;
+    bool rateSupported = false;
+    juce::AudioBuffer<float> dryScratch; // for bypass, sized in prepareToPlay
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LiveTrackRNNoiseProcessor)
+};
+
+} // namespace livetrack_rnnoise

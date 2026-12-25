@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 LiveTrack
+#include "DenoiseEngine.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace livetrack_rnnoise {
+
+namespace {
+size_t nextPow2 (size_t v)
+{
+    size_t p = 1;
+    while (p < v)
+        p *= 2;
+    return p;
+}
+constexpr double kPi = 3.14159265358979323846;
+} // namespace
+
+//==============================================================================
+// SincResampler
+//==============================================================================
+void DenoiseEngine::SincResampler::prepare (double inRate, double outRate, int maxBlock)
+{
+    step = inRate / outRate;
+
+    // Low-pass kernel: Blackman-windowed sinc, cutoff just below the
+    // lower of the two Nyquist frequencies, tabulated over fractional
+    // phases and normalised to unity DC gain per phase.
+    const double cutoff = 0.90 * (outRate < inRate ? outRate / inRate : 1.0);
+    coeffs.assign (static_cast<size_t> (kPhases + 1) * kTaps, 0.0f);
+    for (int phase = 0; phase <= kPhases; ++phase)
+    {
+        const double frac = static_cast<double> (phase) / kPhases;
+        double sum = 0.0;
+        for (int tap = 0; tap < kTaps; ++tap)
+        {
+            // Distance from the output position to this tap's input sample.
+            // Taps cover input offsets [-(kHalfLength-1) .. +kHalfLength]
+            // around the output position, so the kernel is centred and the
+            // stream delay is kHalfLength input samples.
+            const double d = frac - (tap - kHalfLength + 1);
+            const double z = kPi * cutoff * d;
+            const double window = std::abs (d) <= kHalfLength
+                ? 0.42 + 0.5 * std::cos (kPi * d / kHalfLength)
+                       + 0.08 * std::cos (2.0 * kPi * d / kHalfLength)
+                : 0.0;
+            const double value = cutoff * (std::abs (z) < 1.0e-12 ? 1.0 : std::sin (z) / z) * window;
+            coeffs[static_cast<size_t> (phase * kTaps + tap)] = static_cast<float> (value);
+            sum += value;
+        }
+        for (int tap = 0; tap < kTaps; ++tap)
+            coeffs[static_cast<size_t> (phase * kTaps + tap)] /= static_cast<float> (sum);
+    }
+
+    history.assign (nextPow2 (static_cast<size_t> (maxBlock) + 4 * kTaps), 0.0f);
+    reset();
+}
+
+void DenoiseEngine::SincResampler::reset()
+{
+    std::fill (history.begin(), history.end(), 0.0f);
+    written = 0;
+    nextOutPos = -static_cast<double> (kHalfLength); // stream delay = kHalfLength input samples
+}
+
+int DenoiseEngine::SincResampler::process (const float* in, int n, float* out)
+{
+    const auto cap = static_cast<uint64_t> (history.size());
+    for (int i = 0; i < n; ++i)
+        history[(written + static_cast<uint64_t> (i)) % cap] = in[i];
+    written += static_cast<uint64_t> (n);
+
+    int produced = 0;
+    // An output at position p needs input up to p + kHalfLength.
+    while (nextOutPos + kHalfLength < static_cast<double> (written))
+    {
+        const double base = std::floor (nextOutPos);
+        const double frac = nextOutPos - base;
+        const int phase = std::min (kPhases - 1, static_cast<int> (frac * kPhases));
+        const float blend = static_cast<float> (frac * kPhases - phase);
+        const float* a = coeffs.data() + static_cast<size_t> (phase * kTaps);
+        const float* b = a + kTaps;
+
+        float result = 0.0f;
+        for (int tap = 0; tap < kTaps; ++tap)
+        {
+            // Tap index -> absolute input position. Tap kHalfLength-1 sits
+            // at floor(p), tap kHalfLength at floor(p)+1, etc. Positions
+            // before the stream start read as the zero-filled history
+            // (negative indices wrap onto zeros that were never written
+            // as long as the ring is larger than the kernel span).
+            const int64_t pos = static_cast<int64_t> (base) + (tap - kHalfLength + 1);
+            const float sample = history[static_cast<uint64_t> (pos) % cap];
+            result += sample * (a[tap] + blend * (b[tap] - a[tap]));
+        }
+        out[produced++] = result;
+        nextOutPos += step;
+    }
+    return produced;
+}
+
+//==============================================================================
+// DenoiseEngine
+//==============================================================================
+DenoiseEngine::~DenoiseEngine()
+{
+    release();
+}
+
+void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channelsIn,
+                             RNNModel* retrainedModel)
+{
+    release();
+
+    hostRate = hostSampleRate;
+    numChannels = std::min (2, std::max (1, channelsIn));
+    resampled = std::abs (hostRate - 48000.0) > 0.5;
+    const int maxBlock = std::max (1, maxBlockSize);
+    const int max48 = static_cast<int> (std::ceil (maxBlock * 48000.0 / hostRate)) + 16;
+
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        auto& c = channels[ch];
+        c.states[0] = rnnoise_create (nullptr);
+        c.states[1] = retrainedModel != nullptr ? rnnoise_create (retrainedModel) : nullptr;
+
+        c.to48k.prepare (hostRate, 48000.0, maxBlock);
+        c.from48k.prepare (48000.0, hostRate, max48);
+        c.scratchIn.assign (static_cast<size_t> (maxBlock), 0.0f);
+        c.scratch48In.assign (static_cast<size_t> (max48) + 16, 0.0f);
+        c.scratch48Out.assign (static_cast<size_t> (max48) + 16, 0.0f);
+        c.scratchHostOut.assign (static_cast<size_t> (maxBlock) + 64, 0.0f);
+        std::memset (c.inputFifo, 0, sizeof (c.inputFifo));
+        c.dryHistory.assign (4096, 0.0f);
+        c.dryWritten = 0;
+        c.outputFifo.assign (nextPow2 (static_cast<size_t> (max48) + 4 * kFrameSize), 0.0f);
+        c.outputRead = 0;
+        c.outputWrite = kFrameSize; // primed with one frame of silence
+
+        // The host-rate queue absorbs resampler count jitter; its priming
+        // is part of the reported latency on the resampled path.
+        hostPrime = resampled ? 32 : 0;
+        c.hostQueue.assign (nextPow2 (static_cast<size_t> (maxBlock) + 1024), 0.0f);
+        c.hostQueueRead = 0;
+        c.hostQueueWrite = static_cast<uint32_t> (hostPrime);
+    }
+
+    if (channels[0].states[0] == nullptr)
+        return; // prepared stays false; processor passes audio through
+
+    // Warm up the networks on silence so the first real audio does not hit
+    // zero-initialised recurrent state.
+    {
+        float silent[kFrameSize] = {};
+        float dummy[kFrameSize];
+        for (auto& c : channels)
+            for (auto* st : c.states)
+                if (st != nullptr)
+                    for (int i = 0; i < 5; ++i)
+                        rnnoise_process_frame (st, dummy, silent);
+    }
+
+    frameQueue.assign (64, Frame {});
+    queueHead = 0;
+    queueSize = 0;
+    currentRetroBlocks = 0;
+    currentModel = 0;
+    inputFifoWrite = 0;
+    frameIndex = 0;
+    lastVoiceFrame = 0;
+    hasVoiceFrame = false;
+
+    gateGain = kGateFloorGain;
+    mixSmoothed = 1.0f;
+    gateAttack = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.005)));   // 5 ms
+    gateRelease = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.020)));  // 20 ms
+    mixSmooth = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.010)));    // 10 ms
+
+    prepared = true;
+}
+
+void DenoiseEngine::release()
+{
+    for (auto& c : channels)
+        for (auto*& st : c.states)
+        {
+            if (st != nullptr)
+                rnnoise_destroy (st);
+            st = nullptr;
+        }
+    prepared = false;
+}
+
+int DenoiseEngine::getLatencySamples (int retroBlocks) const
+{
+    retroBlocks = std::min (kMaxRetroBlocks, std::max (0, retroBlocks));
+    const double engine48 = kBaseLatency48k + retroBlocks * kFrameSize;
+    if (! resampled)
+        return static_cast<int> (engine48);
+
+    // Engine delay scaled to the host rate, plus both resamplers'
+    // kHalfLength-sample delays (64 host samples in, 64 48-kHz samples
+    // out), plus the host queue priming.
+    const double ratio = hostRate / 48000.0;
+    const double resamplerDelay = SincResampler::kHalfLength * (1.0 + ratio);
+    return static_cast<int> (std::llround (engine48 * ratio + resamplerDelay)) + hostPrime;
+}
+
+void DenoiseEngine::setRetroBlocks (int retroBlocks)
+{
+    retroBlocks = std::min (kMaxRetroBlocks, std::max (0, retroBlocks));
+    if (retroBlocks < currentRetroBlocks)
+    {
+        // Latency shrinks: drop the oldest queued frames so the output
+        // actually moves earlier instead of the queue staying deep.
+        const size_t drop = std::min (queueSize,
+                                      static_cast<size_t> (currentRetroBlocks - retroBlocks));
+        queueHead = (queueHead + drop) % frameQueue.size();
+        queueSize -= drop;
+    }
+    else if (retroBlocks > currentRetroBlocks)
+    {
+        // Latency grows: insert silent frames at the front of the queue.
+        // They render first, keeping the output FIFO level (and thus the
+        // exact latency) independent of the host block size.
+        const size_t add = static_cast<size_t> (retroBlocks - currentRetroBlocks);
+        queueHead = (queueHead + frameQueue.size() - add) % frameQueue.size();
+        for (size_t i = 0; i < add; ++i)
+        {
+            Frame& frame = frameQueue[(queueHead + i) % frameQueue.size()];
+            std::memset (frame.wet, 0, sizeof (frame.wet));
+            std::memset (frame.dry, 0, sizeof (frame.dry));
+            frame.muted = true;
+        }
+        queueSize += add;
+    }
+    currentRetroBlocks = retroBlocks;
+}
+
+void DenoiseEngine::processFrame (const EngineParams& params)
+{
+    // IMPORTANT: RNNoise was trained on int16 audio; samples must be
+    // scaled to [-32767, +32767] or it treats everything as near-silence.
+    constexpr float kScale = 32767.0f;
+    constexpr float kInvScale = 1.0f / 32767.0f;
+
+    Frame& frame = frameQueue[(queueHead + queueSize) % frameQueue.size()];
+    ++queueSize;
+
+    float maxVad = 0.0f;
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto& c = channels[ch];
+        float rnnIn[kFrameSize];
+        for (int j = 0; j < kFrameSize; ++j)
+            rnnIn[j] = c.inputFifo[j] * kScale;
+
+        const float vad = rnnoise_process_frame (c.states[currentModel], frame.wet[ch], rnnIn);
+        maxVad = std::max (maxVad, vad);
+
+        for (int j = 0; j < kFrameSize; ++j)
+            frame.wet[ch][j] *= kInvScale;
+
+        // Time-aligned dry: the wet frame corresponds to input from two
+        // frames ago (RNNoise lookahead).
+        const uint64_t frameStart = c.dryWritten - kFrameSize;
+        const auto histCap = static_cast<uint64_t> (c.dryHistory.size());
+        for (int j = 0; j < kFrameSize; ++j)
+            frame.dry[ch][j] = frameStart >= kAlgorithmDelay
+                ? c.dryHistory[(frameStart - kAlgorithmDelay + static_cast<uint64_t> (j)) % histCap]
+                : 0.0f;
+    }
+    for (int ch = numChannels; ch < 2; ++ch)
+    {
+        std::memset (frame.wet[ch], 0, sizeof (frame.wet[ch]));
+        std::memset (frame.dry[ch], 0, sizeof (frame.dry[ch]));
+    }
+
+    // Linked gate decision for all channels.
+    const float threshold = std::min (params.vadThreshold, 0.99f); // VAD never quite reaches 1
+    const int graceBlocks = std::max (params.graceBlocks, kMinGraceBlocks);
+
+    if (maxVad >= threshold)
+    {
+        lastVoiceFrame = frameIndex;
+        hasVoiceFrame = true;
+        frame.muted = false;
+
+        // Retroactive grace: unmute queued frames within the window so
+        // the onset that led into this detection is not chopped.
+        const size_t back = std::min (static_cast<size_t> (currentRetroBlocks), queueSize - 1);
+        for (size_t i = 1; i <= back; ++i)
+            frameQueue[(queueHead + queueSize - 1 - i) % frameQueue.size()].muted = false;
+    }
+    else
+    {
+        const bool inGrace = hasVoiceFrame
+            && (frameIndex - lastVoiceFrame) <= static_cast<uint64_t> (graceBlocks);
+        frame.muted = ! inGrace;
+    }
+
+    ++frameIndex;
+}
+
+void DenoiseEngine::renderFrame (const Frame& frame, const EngineParams& params)
+{
+    const float targetGate = frame.muted ? kGateFloorGain : 1.0f;
+
+    for (int j = 0; j < kFrameSize; ++j)
+    {
+        const float coeff = targetGate > gateGain ? gateAttack : gateRelease;
+        gateGain = coeff * gateGain + (1.0f - coeff) * targetGate;
+        mixSmoothed = mixSmooth * mixSmoothed + (1.0f - mixSmooth) * params.mix;
+
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            auto& c = channels[ch];
+            const float wet = frame.wet[ch][j] * gateGain;
+            const float mixed = frame.dry[ch][j] * (1.0f - mixSmoothed) + wet * mixSmoothed;
+            const auto cap = static_cast<uint32_t> (c.outputFifo.size());
+            if (c.outputWrite - c.outputRead < cap)
+            {
+                c.outputFifo[c.outputWrite % cap] = mixed;
+                ++c.outputWrite;
+            }
+        }
+    }
+}
+
+void DenoiseEngine::process (const float* const* in, float* const* out, int numSamples,
+                             const EngineParams& params)
+{
+    if (! prepared || numSamples <= 0)
+    {
+        for (int ch = 0; ch < numChannels && ch < 2; ++ch)
+            if (in[ch] != out[ch] && numSamples > 0)
+                std::memcpy (out[ch], in[ch], sizeof (float) * static_cast<size_t> (numSamples));
+        return;
+    }
+
+    // Model switch is a pointer swap (both states pre-created). Drop the
+    // partial frame and gate history so the new model judges fresh audio.
+    // If the singing model is not embedded, fall back to Original.
+    const int wanted = (params.modelIndex == 1 && channels[0].states[1] != nullptr) ? 1 : 0;
+    if (wanted != currentModel)
+    {
+        currentModel = wanted;
+        inputFifoWrite = 0;
+        hasVoiceFrame = false;
+    }
+
+    setRetroBlocks (params.retroBlocks);
+
+    // Attenuation limit: per-band gain floor inside RNNoise (patched
+    // rnnoise_set_gain_floor). Applied to both models' states so a
+    // model switch keeps the same limit.
+    for (auto& c : channels)
+        for (auto* st : c.states)
+            if (st != nullptr)
+                rnnoise_set_gain_floor (st, params.gainFloor);
+
+    // 1) Consume all input into scratch first (in/out may alias).
+    int n48 = numSamples;
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto& c = channels[ch];
+        std::memcpy (c.scratchIn.data(), in[ch], sizeof (float) * static_cast<size_t> (numSamples));
+        if (resampled)
+            n48 = c.to48k.process (c.scratchIn.data(), numSamples, c.scratch48In.data());
+        else
+            std::memcpy (c.scratch48In.data(), c.scratchIn.data(),
+                         sizeof (float) * static_cast<size_t> (numSamples));
+    }
+
+    // 2) 48 kHz core: FIFO -> frames -> retro queue -> render -> drain.
+    for (int i = 0; i < n48; ++i)
+    {
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            auto& c = channels[ch];
+            const float sample = c.scratch48In[static_cast<size_t> (i)];
+            c.dryHistory[c.dryWritten % static_cast<uint64_t> (c.dryHistory.size())] = sample;
+            ++c.dryWritten;
+            c.inputFifo[inputFifoWrite] = sample;
+        }
+
+        if (++inputFifoWrite >= kFrameSize)
+        {
+            inputFifoWrite = 0;
+            processFrame (params);
+            while (queueSize > static_cast<size_t> (currentRetroBlocks))
+            {
+                renderFrame (frameQueue[queueHead], params);
+                queueHead = (queueHead + 1) % frameQueue.size();
+                --queueSize;
+            }
+        }
+    }
+
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto& c = channels[ch];
+        const auto cap = static_cast<uint32_t> (c.outputFifo.size());
+        for (int i = 0; i < n48; ++i)
+        {
+            if (c.outputWrite - c.outputRead > 0)
+            {
+                c.scratch48Out[static_cast<size_t> (i)] = c.outputFifo[c.outputRead % cap];
+                ++c.outputRead;
+            }
+            else
+            {
+                c.scratch48Out[static_cast<size_t> (i)] = 0.0f; // priming / retro growth
+            }
+        }
+    }
+
+    // 3) Back to host rate and write out.
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto& c = channels[ch];
+        if (! resampled)
+        {
+            std::memcpy (out[ch], c.scratch48Out.data(),
+                         sizeof (float) * static_cast<size_t> (numSamples));
+            continue;
+        }
+
+        const int nHost = c.from48k.process (c.scratch48Out.data(), n48, c.scratchHostOut.data());
+        const auto cap = static_cast<uint32_t> (c.hostQueue.size());
+        for (int i = 0; i < nHost; ++i)
+        {
+            if (c.hostQueueWrite - c.hostQueueRead < cap)
+            {
+                c.hostQueue[c.hostQueueWrite % cap] = c.scratchHostOut[static_cast<size_t> (i)];
+                ++c.hostQueueWrite;
+            }
+        }
+        for (int i = 0; i < numSamples; ++i)
+        {
+            if (c.hostQueueWrite - c.hostQueueRead > 0)
+            {
+                out[ch][i] = c.hostQueue[c.hostQueueRead % cap];
+                ++c.hostQueueRead;
+            }
+            else
+            {
+                out[ch][i] = 0.0f;
+            }
+        }
+    }
+}
+
+} // namespace livetrack_rnnoise

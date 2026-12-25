@@ -1,0 +1,71 @@
+# Third-party notices
+
+## RNNoise
+
+LiveTrack RNNoise uses [RNNoise](https://github.com/xiph/rnnoise) v0.2 by Mozilla /
+Xiph.Org and contributors, fetched at build time from the upstream release
+tarball. RNNoise is licensed under the BSD 3-Clause License:
+
+> Copyright (c) 2018 Gregor Richards
+> Copyright (c) 2017 Mozilla
+>
+> Redistribution and use in source and binary forms, with or without
+> modification, are permitted provided that the following conditions are
+> met:
+>
+> - Redistributions of source code must retain the above copyright notice,
+>   this list of conditions and the following disclaimer.
+> - Redistributions in binary form must reproduce the above copyright
+>   notice, this list of conditions and the following disclaimer in the
+>   documentation and/or other materials provided with the distribution.
+> - Neither the name of the copyright holder nor the names of its
+>   contributors may be used to endorse or promote products derived from
+>   this software without specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+> IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+> THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+> PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+> CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+> EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+> PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+> PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+> LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+> NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+> SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The full license text also ships in the RNNoise tarball (`COPYING`).
+
+**Modification:** LiveTrack RNNoise applies a small patch to the fetched
+RNNoise sources at build time (`cmake/RnnoiseGainFloorPatch.cmake`): a
+per-state band-gain floor (`gain_floor`) plus a
+`rnnoise_set_gain_floor()` setter, used for the Attenuation Limit
+parameter. The BSD 3-Clause license above permits this modification and
+redistribution; the copyright notices are retained, and neither the
+name of the copyright holder nor contributors is used to endorse this
+project. Model weights and all other processing are unmodified; with
+the limit at MAX the floor is 0 and behaviour is stock RNNoise.
+
+## JUCE
+
+LiveTrack RNNoise is built with [JUCE](https://juce.com) 7.0.12, fetched at build
+time. JUCE is dual-licensed under the GPLv3 and a commercial license; this
+project uses it under the GPLv3, consistent with LiveTrack RNNoise's own GPL-3.0
+license. JUCE 7 is pinned deliberately: JUCE 8 removed VST2 support (see
+the README "VST2" section).
+
+## VST
+
+VST is a trademark of Steinberg Media Technologies GmbH. The VST3 SDK
+headers used at build time are the copies bundled with JUCE.
+
+## werman/noise-suppression-for-voice
+
+The parameter scheme (VAD Threshold, VAD Grace Period, Retroactive VAD
+Grace Period, Mix), their ranges/defaults, and the general gate/queue
+behaviour follow the original RNNoise VST plug-in,
+[werman/noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice),
+licensed under GPL-3.0. LiveTrack RNNoise's implementation was written
+independently; no code was copied. Deliberate differences (gate floor
+instead of hard mute, non-48 kHz resampling) are documented in the
+README.

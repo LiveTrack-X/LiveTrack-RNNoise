@@ -1,0 +1,197 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(LiveTrackRNNoise VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 99)
+
+# ---------------------------------------------------------------------------
+# Options
+# ---------------------------------------------------------------------------
+option(LIVETRACK_RNNOISE_BUILD_STANDALONE "Build the standalone app" ON)
+
+# VST2: Steinberg discontinued VST2 SDK licensing in 2018 and the SDK cannot
+# be redistributed, so CI cannot build VST2. If you hold a VST2 SDK from
+# before the cutoff, point VST2_SDK_PATH at it (the directory containing
+# pluginterfaces/vst2.x) and enable LIVETRACK_RNNOISE_BUILD_VST2. JUCE is pinned to
+# 7.0.12 because JUCE 8 removed VST2 support entirely.
+option(LIVETRACK_RNNOISE_BUILD_VST2 "Build the VST2 plug-in (requires a VST2 SDK)" OFF)
+set(VST2_SDK_PATH "" CACHE PATH "Path to the VST2 SDK (contains pluginterfaces/vst2.x)")
+
+# ---------------------------------------------------------------------------
+# Dependencies (fetched at configure time)
+# ---------------------------------------------------------------------------
+include(FetchContent)
+
+FetchContent_Declare(JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG 7.0.12
+    GIT_SHALLOW TRUE)
+
+# The release tarball (unlike the git tree) contains the generated default
+# model weights, src/rnnoise_data.c.
+FetchContent_Declare(rnnoise
+    URL https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz
+    URL_HASH SHA256=90fce4b00b9ff24c08dbfe31b82ffd43bae383d85c5535676d28b0a2b11c0d37
+    # Adds rnnoise_set_gain_floor() for the Attenuation Limit parameter.
+    # BSD-3-Clause permits this modification; see THIRD_PARTY_NOTICES.md.
+    PATCH_COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=<SOURCE_DIR>
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RnnoiseGainFloorPatch.cmake")
+
+FetchContent_MakeAvailable(JUCE rnnoise)
+
+# ---------------------------------------------------------------------------
+# RNNoise (BSD-3-Clause, see THIRD_PARTY_NOTICES.md)
+# ---------------------------------------------------------------------------
+add_library(rnnoise STATIC
+    ${rnnoise_SOURCE_DIR}/src/celt_lpc.c
+    ${rnnoise_SOURCE_DIR}/src/denoise.c
+    ${rnnoise_SOURCE_DIR}/src/kiss_fft.c
+    ${rnnoise_SOURCE_DIR}/src/nnet.c
+    ${rnnoise_SOURCE_DIR}/src/nnet_default.c
+    ${rnnoise_SOURCE_DIR}/src/parse_lpcnet_weights.c
+    ${rnnoise_SOURCE_DIR}/src/pitch.c
+    ${rnnoise_SOURCE_DIR}/src/rnn.c
+    ${rnnoise_SOURCE_DIR}/src/rnnoise_data.c
+    ${rnnoise_SOURCE_DIR}/src/rnnoise_tables.c)
+
+target_include_directories(rnnoise
+    PUBLIC ${rnnoise_SOURCE_DIR}/include
+    PRIVATE ${rnnoise_SOURCE_DIR}/src)
+
+set_target_properties(rnnoise PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+if(MSVC)
+    target_compile_options(rnnoise PRIVATE /W0)
+else()
+    target_compile_options(rnnoise PRIVATE -w)
+    target_link_libraries(rnnoise PUBLIC m)
+endif()
+
+# ---------------------------------------------------------------------------
+# Retrained LiveTrack RNNoise model blob (optional; see models/README.md)
+# ---------------------------------------------------------------------------
+set(LIVETRACK_RNNOISE_MODEL_BLOB "${CMAKE_CURRENT_SOURCE_DIR}/models/livetrack_rnnoise_model.bin")
+set(LIVETRACK_RNNOISE_MODEL_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/LiveTrackRNNoiseModelData.h")
+
+# Re-run configure when the blob appears/disappears so the model choice
+# enables itself without manual cache clearing.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${LIVETRACK_RNNOISE_MODEL_BLOB}")
+
+if(EXISTS "${LIVETRACK_RNNOISE_MODEL_BLOB}")
+    set(_model_input "${LIVETRACK_RNNOISE_MODEL_BLOB}")
+else()
+    set(_model_input "")
+endif()
+
+add_custom_command(
+    OUTPUT "${LIVETRACK_RNNOISE_MODEL_HEADER}"
+    COMMAND ${CMAKE_COMMAND}
+        -DINPUT=${_model_input}
+        -DOUTPUT=${LIVETRACK_RNNOISE_MODEL_HEADER}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedModel.cmake"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedModel.cmake" ${_model_input}
+    COMMENT "Embedding LiveTrack RNNoise model blob"
+    VERBATIM)
+
+# ---------------------------------------------------------------------------
+# Plug-in
+# ---------------------------------------------------------------------------
+set(LIVETRACK_RNNOISE_FORMATS VST3)
+if(APPLE)
+    list(APPEND LIVETRACK_RNNOISE_FORMATS AU)
+endif()
+if(LIVETRACK_RNNOISE_BUILD_STANDALONE)
+    list(APPEND LIVETRACK_RNNOISE_FORMATS Standalone)
+endif()
+if(LIVETRACK_RNNOISE_BUILD_VST2)
+    if(NOT VST2_SDK_PATH)
+        message(FATAL_ERROR
+            "LIVETRACK_RNNOISE_BUILD_VST2 is ON but VST2_SDK_PATH is not set. "
+            "Pass -DVST2_SDK_PATH=<path to VST2 SDK> (see README, VST2 section).")
+    endif()
+    juce_set_vst2_sdk_path("${VST2_SDK_PATH}")
+    list(APPEND LIVETRACK_RNNOISE_FORMATS VST)
+endif()
+
+juce_add_plugin(LiveTrackRNNoise
+    COMPANY_NAME "LiveTrack"
+    BUNDLE_ID "net.flathome.livetrackrnnoise"
+    PLUGIN_MANUFACTURER_CODE LvTr
+    PLUGIN_CODE LtRn
+    FORMATS ${LIVETRACK_RNNOISE_FORMATS}
+    PRODUCT_NAME "LiveTrack RNNoise"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD FALSE
+    VST3_CATEGORIES Fx Restoration
+    AU_MAIN_TYPE kAudioUnitType_Effect)
+
+juce_generate_juce_header(LiveTrackRNNoise)
+
+target_sources(LiveTrackRNNoise PRIVATE
+    Source/DenoiseEngine.cpp
+    Source/DenoiseEngine.h
+    Source/PluginEditor.cpp
+    Source/PluginEditor.h
+    Source/PluginProcessor.cpp
+    Source/PluginProcessor.h
+    "${LIVETRACK_RNNOISE_MODEL_HEADER}")
+
+target_include_directories(LiveTrackRNNoise PRIVATE
+    "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+target_compile_definitions(LiveTrackRNNoise PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0
+    JUCE_REPORT_APP_USAGE=0)
+
+# The editor's update check needs HTTPS. Windows/macOS use native APIs;
+# on Linux JUCE needs libcurl for that, otherwise the check just reports
+# "unavailable".
+if(UNIX AND NOT APPLE)
+    find_package(CURL)
+    if(CURL_FOUND)
+        target_compile_definitions(LiveTrackRNNoise PUBLIC JUCE_USE_CURL=1)
+        target_link_libraries(LiveTrackRNNoise PRIVATE CURL::libcurl)
+    else()
+        message(WARNING "libcurl not found: update check will be unavailable on Linux")
+        target_compile_definitions(LiveTrackRNNoise PUBLIC JUCE_USE_CURL=0)
+    endif()
+else()
+    target_compile_definitions(LiveTrackRNNoise PUBLIC JUCE_USE_CURL=0)
+endif()
+
+if(NOT LIVETRACK_RNNOISE_BUILD_VST2)
+    # Without a VST2 SDK, the VST3 client must not try to include VST2
+    # headers for preset compatibility.
+    target_compile_definitions(LiveTrackRNNoise PUBLIC JUCE_VST3_CAN_REPLACE_VST2=0)
+endif()
+
+target_link_libraries(LiveTrackRNNoise
+    PRIVATE
+        juce::juce_audio_utils
+        rnnoise
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags)
+
+# ---------------------------------------------------------------------------
+# Engine tests (no JUCE; see tests/engine_test.cpp)
+# ---------------------------------------------------------------------------
+option(LIVETRACK_RNNOISE_BUILD_TESTS "Build DenoiseEngine tests" OFF)
+if(LIVETRACK_RNNOISE_BUILD_TESTS)
+    enable_testing()
+    add_executable(livetrack_rnnoise_engine_test
+        tests/engine_test.cpp
+        Source/DenoiseEngine.cpp)
+    target_include_directories(livetrack_rnnoise_engine_test PRIVATE Source)
+    target_link_libraries(livetrack_rnnoise_engine_test PRIVATE rnnoise)
+    add_test(NAME engine COMMAND livetrack_rnnoise_engine_test)
+endif()
