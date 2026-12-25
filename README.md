@@ -300,11 +300,11 @@ until they are done.
 
 ## Training datasets
 
-> The final dataset list is confirmed by the data manifest before a
-> model release; the table below is the current candidate/confirmed
-> set and will be updated to match the manifest exactly. Only datasets
-> whose licenses allow this use are included in a shipped model.
-> Original dataset audio is never redistributed in this repository.
+> The table below is the dataset set used for the first
+> general-purpose model, confirmed against the training data
+> manifest. Only datasets whose licenses allow this use are included
+> in a shipped model. Original dataset audio is never redistributed
+> in this repository.
 
 ### AI Hub (한국지능정보사회진흥원 AI 허브)
 
@@ -325,17 +325,16 @@ by the AI Hub terms; the original data must not be redistributed.
 
 | Dataset | Role | License |
 |---|---|---|
-| xiph RNNoise data (`tts_speech_48k`, background/foreground noise, measured RIRs) | speech / noise / RIR | public data from [media.xiph.org](https://media.xiph.org/rnnoise/data/) |
+| xiph RNNoise data (`tts_speech_48k`, background/foreground/contrib/synthetic noise, measured RIRs) | speech / noise / RIR | public data from [media.xiph.org](https://media.xiph.org/rnnoise/data/) |
 | VocalSet | singing | CC BY 4.0 |
+| Choral Singing Dataset | singing | CC BY 4.0 |
+| PJS corpus | singing | CC BY-SA 4.0 |
 | Zeroth-Korean | speech | CC BY 4.0 |
-| Common Voice (ko) | speech | CC0 |
 | FLEURS (ko) | speech | CC BY 4.0 |
-| VCTK | speech | see dataset terms (to be confirmed in manifest) |
-| LibriVox | speech | public domain recordings (to be confirmed in manifest) |
-| DEMAND | noise | see dataset terms (to be confirmed in manifest) |
-| FSD50K | noise | CC0 / CC-BY subset only |
-| SFX Kit | noise | CC0 |
-| FoleySet | noise | CC BY 4.0 |
+| LJSpeech | speech | public domain |
+| DEMAND | noise | CC BY-SA 3.0 (bundled terms; treated conservatively) |
+| FSD50K (keyboard/typing subset) | noise | CC0 / CC-BY clips only, filtered per clip |
+| Wyzowl SFX Kit (keyboard/click) | noise | CC0 |
 
 Datasets with non-commercial licenses (e.g. CC BY-NC-SA singing corpora)
 are excluded from shipped models.
