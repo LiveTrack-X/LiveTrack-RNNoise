@@ -57,7 +57,12 @@ the README "VST2" section).
 ## VST
 
 VST is a trademark of Steinberg Media Technologies GmbH. The VST3 SDK
-headers used at build time are the copies bundled with JUCE.
+headers used at build time are the copies bundled with JUCE. The VST2
+interface headers are not Steinberg's: they are the vendored
+[FST](thirdparty/FST) headers (Free Studio Technology, GPL-3.0,
+reverse-engineered without reference to the official VST SDK), used the
+same way as in werman/noise-suppression-for-voice. See
+`thirdparty/FST/LICENSE`.
 
 ## werman/noise-suppression-for-voice
 

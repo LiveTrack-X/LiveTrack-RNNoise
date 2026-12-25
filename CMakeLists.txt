@@ -12,12 +12,15 @@ set(CMAKE_C_STANDARD 99)
 option(LIVETRACK_RNNOISE_BUILD_STANDALONE "Build the standalone app" ON)
 
 # VST2: Steinberg discontinued VST2 SDK licensing in 2018 and the SDK cannot
-# be redistributed, so CI cannot build VST2. If you hold a VST2 SDK from
-# before the cutoff, point VST2_SDK_PATH at it (the directory containing
-# pluginterfaces/vst2.x) and enable LIVETRACK_RNNOISE_BUILD_VST2. JUCE is pinned to
-# 7.0.12 because JUCE 8 removed VST2 support entirely.
-option(LIVETRACK_RNNOISE_BUILD_VST2 "Build the VST2 plug-in (requires a VST2 SDK)" OFF)
-set(VST2_SDK_PATH "" CACHE PATH "Path to the VST2 SDK (contains pluginterfaces/vst2.x)")
+# be redistributed. Like DirectPipe, the VST2 format is built by default;
+# instead of the Steinberg SDK it uses the vendored FST headers
+# (thirdparty/FST, GPL-3.0, reverse-engineered VST2 interface headers, the
+# same approach as werman/noise-suppression-for-voice). If you hold a real
+# VST2 SDK, point VST2_SDK_PATH at it (the directory containing
+# pluginterfaces/vst2.x) to use that instead. JUCE is pinned to 7.0.12
+# because JUCE 8 removed VST2 support entirely.
+option(LIVETRACK_RNNOISE_BUILD_VST2 "Build the VST2 plug-in" ON)
+set(VST2_SDK_PATH "" CACHE PATH "Path to the VST2 SDK (contains pluginterfaces/vst2.x); empty = vendored FST headers")
 
 # ---------------------------------------------------------------------------
 # Dependencies (fetched at configure time)
@@ -114,12 +117,21 @@ if(LIVETRACK_RNNOISE_BUILD_STANDALONE)
     list(APPEND LIVETRACK_RNNOISE_FORMATS Standalone)
 endif()
 if(LIVETRACK_RNNOISE_BUILD_VST2)
-    if(NOT VST2_SDK_PATH)
-        message(FATAL_ERROR
-            "LIVETRACK_RNNOISE_BUILD_VST2 is ON but VST2_SDK_PATH is not set. "
-            "Pass -DVST2_SDK_PATH=<path to VST2 SDK> (see README, VST2 section).")
+    if(VST2_SDK_PATH)
+        juce_set_vst2_sdk_path("${VST2_SDK_PATH}")
+    else()
+        # JUCE expects <sdk>/pluginterfaces/vst2.x/aeffect.h; stage the
+        # vendored FST headers into that layout in the build tree.
+        set(_fst_sdk "${CMAKE_CURRENT_BINARY_DIR}/fst-vst2-sdk")
+        file(MAKE_DIRECTORY "${_fst_sdk}/pluginterfaces/vst2.x")
+        foreach(_hdr aeffect.h aeffectx.h fst.h)
+            configure_file(
+                "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/FST/fst/${_hdr}"
+                "${_fst_sdk}/pluginterfaces/vst2.x/${_hdr}"
+                COPYONLY)
+        endforeach()
+        juce_set_vst2_sdk_path("${_fst_sdk}")
     endif()
-    juce_set_vst2_sdk_path("${VST2_SDK_PATH}")
     list(APPEND LIVETRACK_RNNOISE_FORMATS VST)
 endif()
 

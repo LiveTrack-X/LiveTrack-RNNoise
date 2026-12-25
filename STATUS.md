@@ -102,10 +102,11 @@ Last updated: 2026-12-25 23:10 KST
   https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51774237407
   started the same day): VST3 (+ AU/Standalone
   where supported) matrix for Windows / Linux / macOS-15, engine tests
-  on Linux, per-OS zips, GitHub release on `v*` tags. **VST2 cannot be
-  built in CI on any platform** (SDK redistribution prohibited since
-  Steinberg ended VST2 licensing in 2018); it remains local-build-only
-  via `-DLIVETRACK_RNNOISE_BUILD_VST2=ON -DVST2_SDK_PATH=...`.
+  on Linux, per-OS zips, GitHub release on `v*` tags. VST2 is built in
+  CI on all three platforms using the vendored FST headers
+  (`thirdparty/FST`, GPL-3.0) instead of the Steinberg SDK, which may
+  not be redistributed; a real SDK can still be supplied via
+  `-DVST2_SDK_PATH=...`.
 - The retrained model is embedded from
   `models/livetrack_rnnoise_model.bin` at build time
   (see [models/README.md](models/README.md)).

@@ -1,8 +1,8 @@
 # LiveTrack RNNoise v0.0.1
 
-첫 패키지 릴리스입니다. Windows / Linux / macOS용 VST3(및 플랫폼별
-AU·Standalone) zip이 첨부되어 있습니다. VST2는 SDK 라이선스 문제로
-CI 빌드에 포함되지 않으며, 자체 SDK를 지정한 로컬 빌드만 가능합니다.
+첫 패키지 릴리스입니다. Windows / Linux / macOS용 VST2·VST3(및
+플랫폼별 AU·Standalone) zip이 첨부되어 있습니다. VST2는 Steinberg
+SDK 대신 GPL-3.0 FST 헤더로 빌드했습니다.
 
 ## 주요 특징
 

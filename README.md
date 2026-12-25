@@ -1,7 +1,7 @@
 # LiveTrack RNNoise
 
-Noise suppression for singing voices, as a VST3 (and optionally VST2 / AU /
-Standalone) plug-in.
+Noise suppression for singing voices, as a VST2 / VST3 (and AU /
+Standalone where supported) plug-in.
 
 LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
 recurrent-neural-network noise suppressor originally trained for speech.
@@ -229,37 +229,34 @@ ctest --test-dir build --output-on-failure
 
 ### GitHub Actions
 
-`.github/workflows/build.yml` builds **VST3 for Windows, Linux, and
-macOS** (matrix: `windows-latest`, `ubuntu-latest`, `macos-14`; AU and
-Standalone are included where the platform supports them) on every
+`.github/workflows/build.yml` builds **VST2 and VST3 for Windows, Linux,
+and macOS** (matrix: `windows-latest`, `ubuntu-latest`, `macos-15`; AU
+and Standalone are included where the platform supports them) on every
 push/PR, runs the engine tests on Linux, and uploads per-OS zip
 artefacts. Pushing a `v*` tag additionally creates a GitHub release with
-those zips attached. **VST2 is not part of CI on any platform** — the
-VST2 SDK may not be redistributed, so CI has no legal way to obtain it
-(see VST2 below); VST2 remains a local-build-only option with your own
-SDK.
+those zips attached.
 
 ## VST2
 
-VST2 is **not** built by default or in CI (Windows, Linux, or macOS),
-for a licensing reason rather than a technical one: Steinberg
-discontinued VST2 SDK licensing in October 2018 and the SDK may not be
-redistributed, so it cannot be fetched by CI or vendored here. VST3 is
-the format shipped for all three platforms; VST2 is available only as a
-local build with an SDK you already hold.
+VST2 is built by default on all three platforms, in CI and locally.
+Steinberg discontinued VST2 SDK licensing in October 2018 and the SDK
+may not be redistributed, so the build does not use it: like
+[werman/noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice),
+it uses the vendored [FST](thirdparty/FST) headers (GPL-3.0,
+reverse-engineered VST2 interface headers) instead. JUCE is pinned to
+7.0.12 because JUCE 8 removed VST2 support entirely.
 
-The build system still supports it if you hold a VST2 SDK from before the
-cutoff (this is also why JUCE is pinned to 7.0.12 — JUCE 8 removed VST2
-support entirely):
+If you hold a real VST2 SDK from before the cutoff and prefer it, point
+`VST2_SDK_PATH` at the SDK root containing `pluginterfaces/vst2.x`:
 
 ```sh
-cmake -B build -DLIVETRACK_RNNOISE_BUILD_VST2=ON -DVST2_SDK_PATH=/path/to/vstsdk2.4
+cmake -B build -DVST2_SDK_PATH=/path/to/vstsdk2.4
 cmake --build build --config Release --parallel
 ```
 
-`VST2_SDK_PATH` must point at the SDK root containing
-`pluginterfaces/vst2.x`. The resulting `LiveTrack RNNoise.dll` / `.so` / `.vst`
-appears under `LiveTrackRNNoise_artefacts/.../VST/`.
+The resulting `LiveTrack RNNoise.dll` / `.so` / `.vst` appears under
+`LiveTrackRNNoise_artefacts/.../VST/`. Disable with
+`-DLIVETRACK_RNNOISE_BUILD_VST2=OFF`.
 
 ## How the retrained model is made
 
@@ -347,8 +344,8 @@ are excluded from shipped models.
       (default selection; Original kept for A/B comparison).
 - [ ] Specialised model variants added to the Model menu as they are
       trained and verified: talk, singing, female voice.
-- [ ] VST2 builds if a VST2 SDK becomes available to the project
-      (see the VST2 section for the licensing situation).
+- [x] VST2 builds on Windows / Linux / macOS via the vendored FST
+      headers (see the VST2 section).
 
 ### Experiment notes
 
