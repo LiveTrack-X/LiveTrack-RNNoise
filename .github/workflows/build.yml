@@ -99,6 +99,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      # Checkout so body_path (RELEASE_NOTES.md) exists in the workspace.
+      - uses: actions/checkout@v4
       - name: Download artefacts
         uses: actions/download-artifact@v4
         with:
