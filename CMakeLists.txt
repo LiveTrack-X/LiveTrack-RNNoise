@@ -65,6 +65,10 @@ set_target_properties(rnnoise PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 if(MSVC)
     target_compile_options(rnnoise PRIVATE /W0)
+    # MSVC does not define __SSE2__ even though x64 targets it by default,
+    # so vec.h falls through to a missing os_support.h. Define it so the
+    # SSE2 path in vec_avx.h is used, matching GCC/Clang on x86_64.
+    target_compile_definitions(rnnoise PRIVATE __SSE2__=1)
 else()
     target_compile_options(rnnoise PRIVATE -w)
     target_link_libraries(rnnoise PUBLIC m)
