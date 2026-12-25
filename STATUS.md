@@ -1,24 +1,31 @@
 # Project status
 
-Last updated: 2026-12-25 16:05 KST
+Last updated: 2026-12-25 17:07 KST
 
 ## Data
 
+- **Public datasets**: acquisition complete on the training machine,
+  89.6 GB / 69 files (xiph tts_speech 67 GB + background/foreground/
+  contrib/synthetic noise + measured RIRs, VocalSet, Zeroth-Korean,
+  FLEURS ko, keyboard/click transients). Common Voice ko is blocked
+  behind an account/consent step and is not included. See the
+  dataset table in [README.md](README.md#training-datasets).
 - **AI Hub datasets** (다화자 가창 465, 다음색 가이드보컬 473,
   KsponSpeech 123, 자유대화 스튜디오 109 — 출처: AI 허브,
-  aihub.or.kr): downloading to the training machine,
-  ~184 GB total at ~30 MB/s, estimated completion ~17:00 KST today.
-- **Public datasets** (xiph RNNoise data, VocalSet, Zeroth-Korean,
-  Common Voice ko, FLEURS ko, VCTK, LibriVox, DEMAND, FSD50K subset,
-  SFX Kit, FoleySet): acquisition in progress. See the dataset table
-  in [README.md](README.md#training-datasets); the final list is
-  confirmed by the data manifest before a model release.
+  aihub.or.kr): 26 of 28 files downloaded (122 GB). Complete:
+  KsponSpeech 7/7, 다화자 가창 12/12. Two large files remain
+  (가이드보컬 1 file, 자유대화 스튜디오 1 file) and are being
+  re-fetched; training data preparation is proceeding with the
+  completed sets in the meantime.
 
 ## Training
 
-- Not started yet — the plug-in currently runs the Original RNNoise
-  weights as a placeholder and no retrained-model performance is
-  claimed. After data acquisition completes, the first
+- Data preparation and pilot pipeline setup are in progress on a
+  local GPU (feature extraction, loudness normalisation, effective
+  voiced-time ratio check for speech 70 % / singing 30 %, fixed
+  listening smoke-test set). The plug-in currently runs the Original
+  RNNoise weights as a placeholder and no retrained-model
+  performance is claimed. The first
   general-purpose model (speech 70 % / singing 30 %, balanced
   male/female, largely Korean speech/singing data, keyboard/typing
   noise emphasised as a priority noise type) will be trained on a
@@ -55,8 +62,9 @@ Last updated: 2026-12-25 16:05 KST
 - Verified locally on Linux: CMake configure + VST3/Standalone build,
   engine tests pass (44.1/48/96 kHz latency & alignment, gate on/off
   incl. gate-off purity and latency, attenuation limit, resampling).
-- CI (`.github/workflows/build.yml`, local commit only — push blocked
-  until the token gets the `workflow` scope): VST3 (+ AU/Standalone
+- CI (`.github/workflows/build.yml`, local commit only — push blocked:
+  the available token lacks Contents/Workflows write permission on
+  this repository, 403 on upload): VST3 (+ AU/Standalone
   where supported) matrix for Windows / Linux / macOS-14, engine tests
   on Linux, per-OS zips, GitHub release on `v*` tags. **VST2 cannot be
   built in CI on any platform** (SDK redistribution prohibited since
