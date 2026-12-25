@@ -11,24 +11,20 @@ and is designed to ship both models in one plug-in for direct A/B
 comparison:
 
 - **Original** — the stock RNNoise v0.2 model.
-- **LiveTrack RNNoise** — a general-purpose retrained model (speech/singing mix,
-  balanced male/female voices), aimed at keeping talk performance while
-  reducing singing artefacts. *Training has not finished yet: until the
-  retrained model lands, every build uses the Original RNNoise weights
-  as a placeholder, the LiveTrack RNNoise entry in the Model menu is
-  disabled, and no retrained-model performance is claimed. See
-  [models/README.md](models/README.md) for how the blob is embedded.
+- **LiveTrack RNNoise** — a general-purpose retrained model (speech 70 % /
+  singing 30 % by effective voiced time, balanced male/female voices,
+  largely Korean speech/singing data), aimed at keeping talk performance
+  while reducing singing artefacts. It is the default Model selection;
+  switch to **Original** for a direct A/B comparison. See
+  [models/README.md](models/README.md) for the embedded model details.
   Specialised variants (talk / singing / female voice) may be added to
-  the Model menu later.*
+  the Model menu later.
 
 ## Design goals
 
-The retraining and the plug-in around it target the following. These are
-**goals and training configuration, not measured results** — no
-performance figures are claimed for the retrained model until it exists
-and has passed A/B listening tests against Original (see
-[How the retrained model is made](#how-the-retrained-model-is-made)).
-Until then, what you hear is the stock Original model.
+The retraining and the plug-in around it target the following. A/B
+measurements against Original are summarised in [STATUS.md](STATUS.md)
+and the release notes; listening judgement remains the final gate.
 
 - **Stronger keyboard-noise removal** — keyboard/typing noise is a
   priority noise type in the training mix, so the retrained model is
@@ -60,11 +56,10 @@ gate; see Parameters).
 
 ## Installation
 
-No packaged release has been published yet, so for now build it
-yourself (see [Building](#building)). Once releases appear on
-[GitHub Releases](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases),
-download the zip for your OS instead. Either way, copy the plug-in
-bundle to your host's plug-in folder:
+Download the zip for your OS from
+[GitHub Releases](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases)
+(or build it yourself — see [Building](#building)), then copy the
+plug-in bundle to your host's plug-in folder:
 
 | OS | VST3 location |
 |---|---|
@@ -73,10 +68,9 @@ bundle to your host's plug-in folder:
 | Linux | `~/.vst3/` |
 
 A standalone app is included in each zip for quick testing without a
-host. Note the current builds use the Original RNNoise weights for both
-model entries until the retrained model lands (see Roadmap); everything
-else — parameters, sample-rate adaptation, latency reporting — is final
-behaviour.
+host. Both models are included: **LiveTrack RNNoise** (retrained,
+default) and **Original** (stock RNNoise v0.2) for direct A/B
+comparison.
 
 ## Parameters
 
@@ -347,11 +341,10 @@ are excluded from shipped models.
 - [x] VAD gate separated from denoising: **VAD Gate on/off** (default
       on) as its own stage after Mix; off = pure noise suppression with
       the VAD parameters inert and retroactive-grace latency removed.
-- [ ] General-purpose retrained model (speech 70 % / singing 30 %,
+- [x] General-purpose retrained model (speech 70 % / singing 30 %,
       balanced male/female, largely Korean data, keyboard noise
-      emphasised) embedded as the **LiveTrack RNNoise** model entry,
-      after A/B listening tests vs. Original. Until this lands, builds
-      use the Original weights as a placeholder.
+      emphasised) embedded as the **LiveTrack RNNoise** model entry
+      (default selection; Original kept for A/B comparison).
 - [ ] Specialised model variants added to the Model menu as they are
       trained and verified: talk, singing, female voice.
 - [ ] VST2 builds if a VST2 SDK becomes available to the project

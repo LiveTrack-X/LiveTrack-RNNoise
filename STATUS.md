@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-25 19:59 KST
+Last updated: 2026-12-25 23:10 KST
 
 ## Data
 
@@ -73,8 +73,9 @@ Last updated: 2026-12-25 19:59 KST
 
 ## Plug-in
 
-- Plug-in is complete with the Original RNNoise weights as a
-  placeholder. Signal flow: input → [resample] → RNNoise denoising →
+- Plug-in is complete with the retrained LiveTrack RNNoise model
+  embedded (default selection) and the Original model kept for A/B
+  comparison. Signal flow: input → [resample] → RNNoise denoising →
   Mix / Attenuation Limit → [optional VAD gate stage] → output. The
   VAD gate is a separate stage with its own **VAD Gate on/off**
   parameter (default on, preserving previous behaviour/presets);
@@ -100,15 +101,14 @@ Last updated: 2026-12-25 19:59 KST
   was granted Contents write permission; first run
   https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51774237407
   started the same day): VST3 (+ AU/Standalone
-  where supported) matrix for Windows / Linux / macOS-14, engine tests
+  where supported) matrix for Windows / Linux / macOS-15, engine tests
   on Linux, per-OS zips, GitHub release on `v*` tags. **VST2 cannot be
   built in CI on any platform** (SDK redistribution prohibited since
   Steinberg ended VST2 licensing in 2018); it remains local-build-only
   via `-DLIVETRACK_RNNOISE_BUILD_VST2=ON -DVST2_SDK_PATH=...`.
-- The retrained model drops in as `models/livetrack_rnnoise_model.bin`
-  plus a rebuild — no code changes (see [models/README.md](models/README.md)).
-  Until then the LiveTrack RNNoise model entry is disabled and the
-  Original model is used.
+- The retrained model is embedded from
+  `models/livetrack_rnnoise_model.bin` at build time
+  (see [models/README.md](models/README.md)).
 
 ## Roadmap notes (post-first-model experiments)
 
@@ -128,7 +128,7 @@ Last updated: 2026-12-25 19:59 KST
 
 ## Next
 
-1. Listening confirmation of the embedded model (talk / singing /
-   female voice / keyboard) before tagging a release.
-2. Confirm the first CI run (Windows / Linux / macOS-14) passes, then
-   tag a release.
+1. v0.0.1: first packaged release (Windows / Linux / macOS zips from
+   CI on the `v0.0.1` tag).
+2. Listening feedback on v0.0.1, then loss-function experiments
+   (γ / asymmetric / harmonic / temporal, one at a time).
