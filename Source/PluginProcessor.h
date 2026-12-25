@@ -21,7 +21,9 @@ namespace livetrack_rnnoise {
  *  - VAD Gate                  on/off, default on (off = no gating;
  *                              threshold/grace/retro then do nothing,
  *                              and retroactive-grace latency is removed)
- *  - VAD Threshold             %, default 85 (85-95 recommended)
+ *  - VAD Threshold             %, default 60 (~60 for singing/female
+ *                              voices; talk-only can raise it towards
+ *                              werman's 85-95)
  *  - VAD Grace Period          ms, default 200 (minimum 200 enforced)
  *  - Retroactive VAD Grace     ms, default 0, 10 ms steps, adds latency
  *  - Gate Floor                dB, -60..0, default -20 (not full mute)

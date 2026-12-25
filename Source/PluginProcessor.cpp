@@ -43,7 +43,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    // Ranges/defaults follow werman/noise-suppression-for-voice; grace
+    // Ranges/defaults follow werman/noise-suppression-for-voice, except
+    // the VAD Threshold default: 60 % here vs. werman's 85 %, because
+    // this model is tuned to let singing and female voices through the
+    // gate (talk-only use can raise it back towards 85-95 %). Grace
     // periods are presented in ms (the original uses 10 ms units).
     // The VAD gate is a separate stage after denoising/Mix and can be
     // switched off entirely (pure noise suppression). It defaults to on
@@ -54,7 +57,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kVadThresholdId, 1 }, "VAD Threshold",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.85f,
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.6f,
         percentAttributes()));
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (

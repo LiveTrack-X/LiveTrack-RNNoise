@@ -54,7 +54,9 @@ The parameter scheme and gate behaviour follow the original RNNoise VST
 plug-in, [werman/noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice)
 (GPL-3.0); this implementation was written independently. Deliberate
 differences are noted below (separable VAD gate stage with on/off,
-gate floor, sample-rate support).
+gate floor, sample-rate support, and a lower VAD Threshold default —
+60 % instead of werman's 85 % — so singing and female voices pass the
+gate; see Parameters).
 
 ## Installation
 
@@ -100,7 +102,7 @@ is off (their values are kept).
 | Parameter | Range | Default | Notes |
 |---|---|---|---|
 | VAD Gate | on/off | on | Enables the separate VAD gate stage after denoising/Mix. Off = pure noise suppression; the VAD parameters below then do nothing. Defaults to on so existing presets keep their previous behaviour. |
-| VAD Threshold | 0–100 % | 85 % | Gate stage only. If the probability of the sound being voice is below this, the output is gated. 85–95 % is the recommended range; higher is stricter. Lower it if soft singing is being gated. |
+| VAD Threshold | 0–100 % | 60 % | Gate stage only. If the probability of the sound being voice is below this, the output is gated; higher is stricter. The default is deliberately lower than werman's 85 %: this model is tuned to let singing and female voices through the gate, so **around 60 % is recommended for singing / female voices** (lower it further if soft singing is still being gated). For talk-only use you can raise it towards werman's 85–95 % range for a stricter gate. |
 | VAD Grace Period | 0–5000 ms | 200 ms | Gate stage only. How long after the last voice detection the gate stays open; helps when ends of words/phrases are cut off. Values below 200 ms are raised to 200 ms, as in the original plug-in. |
 | Retroactive VAD Grace Period | 0–100 ms, 10 ms steps | 0 ms | Gate stage only. Like the grace period but for starts of words/phrases: frames just before a voice detection are unmuted. **Adds latency equal to its value** (see Latency). |
 | Gate Floor | −60–0 dB | −20 dB | Gate stage only. Level the closed gate settles at instead of full silence (see Gate floor below). −60 dB is near-mute; 0 dB makes the gate inaudible. |

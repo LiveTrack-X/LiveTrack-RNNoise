@@ -108,7 +108,8 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     setupSlider (gateReleaseSlider, gateReleaseLabel, "Gate Release", *this);
 
     // Units in the value boxes: threshold/mix are percentages
-    // (threshold default 85 %, recommended 85-95 %), graces are ms.
+    // (threshold default 60 %, ~60 for singing/female voices and
+    // higher for talk-only), graces are ms.
     vadThresholdSlider.setTextValueSuffix (" %");
     mixSlider.setTextValueSuffix (" %");
     graceSlider.setTextValueSuffix (" ms");

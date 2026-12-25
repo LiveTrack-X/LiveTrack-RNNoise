@@ -81,6 +81,14 @@ bool allFinite (const std::vector<float>& v)
 
 int main()
 {
+    // --- Defaults: VAD threshold 60 % (not werman's 85 %) -------------------
+    // Lower than the original plug-in so singing / female voices pass
+    // the gate; the adjustable range stays 0-100 %.
+    {
+        const EngineParams p;
+        check (p.vadThreshold == 0.6f, "default VAD threshold == 60%", p.vadThreshold);
+    }
+
     // --- 48 kHz dry alignment: fixed 1440-sample latency -------------------
     {
         std::vector<float> in (48000, 0.0f);
@@ -183,7 +191,7 @@ int main()
         std::vector<float> in (44100 * 2);
         for (auto& s : in)
             s = dist (rng);
-        EngineParams p; // defaults: threshold 85%, mix 100%
+        EngineParams p; // defaults: threshold 60%, mix 100%
         const auto run = runEngine (44100.0, in, p);
         check (allFinite (run.outL) && allFinite (run.outR), "44.1k wet finite");
         check (rms (run.outL, 22050, in.size()) < rms (in, 22050, in.size()),

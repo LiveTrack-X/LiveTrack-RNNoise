@@ -18,7 +18,9 @@ struct EngineParams
     bool vadGateEnabled = true; // false = pure denoising; the three VAD
                                 // parameters below then have no effect on
                                 // the output (including no retro latency)
-    float vadThreshold = 0.85f; // voice probability needed to open the gate (0..1)
+    float vadThreshold = 0.6f;  // voice probability needed to open the gate (0..1);
+                                // default 60 % (werman uses 85 %) so singing /
+                                // female voices pass; raise for talk-only use
     int graceBlocks = 20;       // 10 ms blocks the gate stays open after voice (>= 20 enforced)
     int retroBlocks = 0;        // 10 ms blocks of look-back unmuting (0..10), adds latency
     float gateFloorGain = 0.1f; // closed-gate gain floor, linear (0.1 = -20 dB;

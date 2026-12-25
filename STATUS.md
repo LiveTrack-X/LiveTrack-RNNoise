@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-25 15:55 KST
+Last updated: 2026-12-25 16:05 KST
 
 ## Data
 
@@ -37,7 +37,10 @@ Last updated: 2026-12-25 15:55 KST
   Mix / Attenuation Limit → [optional VAD gate stage] → output. The
   VAD gate is a separate stage with its own **VAD Gate on/off**
   parameter (default on, preserving previous behaviour/presets);
-  off = pure noise suppression, VAD Threshold (%) / Grace /
+  off = pure noise suppression, VAD Threshold (0–100 %, default
+  60 % — deliberately below werman's 85 % so singing / female voices
+  pass the gate; ~60 % recommended for singing/female voices,
+  talk-only use can raise it towards 85–95 %) / Grace /
   Retroactive Grace / Gate Floor (−60–0 dB, default −20 dB; closed
   gate is not full silence) / Gate Attack (0–100 ms, default 5 ms) /
   Gate Release (0–500 ms, default 20 ms) inert and
