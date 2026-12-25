@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-25 18:59 KST
+Last updated: 2026-12-25 19:15 KST
 
 ## Data
 
@@ -52,9 +52,21 @@ Last updated: 2026-12-25 18:59 KST
   keyboard/click). Batch 64, up to 80 epochs (60,000 updates),
   early stopping (patience 8) on mean validation loss across six
   conditions (male/female talk, male/female singing, Korean
-  male/female singing). Progress: epoch 34/80 at 18:59 KST,
-  validation loss 0.124 (epoch 1) → 0.0885 (epoch 33, best so far);
-  ~3.3 min/epoch.
+  male/female singing). **Finished**: early stopping at epoch 36,
+  best epoch 28, validation loss 0.0881 (epoch 1: 0.124). Quantised
+  weights exported (`dump_rnnoise_weights.py --quantize`) and the
+  5.5 MB blob (`models/livetrack_rnnoise_model.bin`, SHA256
+  `9d473417…b51a`) is embedded; Linux VST3/Standalone rebuild and
+  engine tests pass with the model enabled.
+- **A/B vs. Original** (fixed 10-segment smoke set, 30 s each,
+  background noise at 5 dB SNR unless noted; pause-frame RMS /
+  active-frame SI-SDR): singing improves sharply (female singing
+  SI-SDR 0.8 → 16.0 dB, male singing 8.4 → 15.1 dB, soft female long
+  tone −26.2 → 17.4 dB, female vibrato −15.8 → 13.5 dB); talk is
+  roughly neutral (overall SNR male 9.67 → 9.53 dB, female
+  12.98 → 12.63 dB); keyboard pause RMS −51.6 → −58.2 dBFS and
+  click pause RMS −52.6 → −56.3 dBFS with talk SI-SDR maintained.
+  Listening confirmation by ear is still the release gate.
 - Later experiments (see README roadmap): loss-function γ tuning.
   RNNoise-Ex feature extension was evaluated, performed worse, and
   has been dropped.
@@ -115,8 +127,7 @@ Last updated: 2026-12-25 18:59 KST
 
 ## Next
 
-1. Main training to early stopping; export quantised weights + blob.
-2. A/B listening test vs. Original on the fixed smoke set; publish
-   metrics with the model.
-3. Embed model blob, rebuild, verify plug-in, tag a release (CI
-   workflow push needs the `workflow` token scope first).
+1. Listening confirmation of the embedded model (talk / singing /
+   female voice / keyboard) before tagging a release.
+2. Tag a release (CI workflow push needs the `workflow` token scope
+   first; Windows/macOS builds run in CI once pushed).

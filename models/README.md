@@ -5,7 +5,7 @@ The plug-in ships with two selectable models:
 | Model | Source |
 |---|---|
 | Original | The default RNNoise v0.2 model, compiled into RNNoise itself (`rnnoise_data.c` from the upstream release tarball). Always available. |
-| LiveTrack RNNoise | A general-purpose retrained RNNoise model (speech 70 % / singing 30 %, balanced male/female voices). **Not included yet** — training is in progress. Specialised variants (talk / singing / female voice) may be added as further menu entries later; the embedding mechanism below generalises to one blob per variant. |
+| LiveTrack RNNoise | A general-purpose retrained RNNoise model (speech 70 % / singing 30 % by effective voiced time, balanced male/female voices). **Included**: `livetrack_rnnoise_model.bin` (5,682,880 bytes, SHA256 `9d47341704189318a191c23890e5dbc9dc955cc45c09894ebcc08203f2e9b51a`), trained 2026-12-25, best epoch 28 (early stopping at 36), validation loss 0.0881. Specialised variants (talk / singing / female voice) may be added as further menu entries later; the embedding mechanism below generalises to one blob per variant. |
 
 ## Adding the LiveTrack RNNoise model
 
@@ -41,4 +41,13 @@ model, and original dataset audio is never redistributed here.
 
 | Dataset | Role | License | Attribution | In shipped model |
 |---|---|---|---|---|
-| _per manifest_ | _singing / speech / noise / RIR_ | _per manifest_ | _per manifest_ | _yes/no_ |
+| AI Hub 다화자 가창 465 / 다음색 가이드보컬 473 | singing | AI Hub terms | 출처: AI 허브 (aihub.or.kr) | yes |
+| AI Hub KsponSpeech 123 / 자유대화 스튜디오 109 | speech | AI Hub terms | 출처: AI 허브 (aihub.or.kr) | yes |
+| xiph RNNoise data | speech / noise / RIR | public data (media.xiph.org) | xiph.org | yes |
+| VocalSet / Choral Singing Dataset | singing | CC BY 4.0 | dataset authors | yes |
+| PJS corpus | singing | CC BY-SA 4.0 | dataset authors | yes |
+| Zeroth-Korean / FLEURS (ko) | speech | CC BY 4.0 | dataset authors | yes |
+| LJSpeech | speech | public domain | — | yes |
+| DEMAND | noise | CC BY-SA 3.0 | dataset authors | yes |
+| FSD50K keyboard subset | noise | CC0 / CC-BY per clip | clip uploaders | yes |
+| Wyzowl SFX Kit | noise | CC0 | Wyzowl | yes |
