@@ -48,6 +48,10 @@ jobs:
         run: |
           extra=""
           if [ "$RUNNER_OS" = "Linux" ]; then extra="-DLIVETRACK_RNNOISE_BUILD_TESTS=ON"; fi
+          # JUCE 7.0.12 (pinned for VST2) calls CGWindowListCreateImage, which
+          # the macOS 15 SDK marks unavailable at a 15.0 deployment target.
+          # Targeting 13.0 keeps it a deprecation warning and widens support.
+          if [ "$RUNNER_OS" = "macOS" ]; then extra="-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0"; fi
           cmake -B build -DCMAKE_BUILD_TYPE=Release $extra
 
       - name: Build
