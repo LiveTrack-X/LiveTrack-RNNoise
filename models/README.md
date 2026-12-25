@@ -4,10 +4,10 @@ The plug-in ships with two selectable models:
 
 | Model | Source |
 |---|---|
-| Original | The default RNNoise v0.2 model, compiled into RNNoise itself (`rnnoise_data.c` from the upstream release tarball). Always available. |
-| LiveTrack RNNoise | A general-purpose retrained RNNoise model (speech 70 % / singing 30 % by effective voiced time, balanced male/female voices). **Included**: `livetrack_rnnoise_model.bin` (5,682,880 bytes, SHA256 `9d47341704189318a191c23890e5dbc9dc955cc45c09894ebcc08203f2e9b51a`), trained 2026-12-25, best epoch 28 (early stopping at 36), validation loss 0.0881. Specialised variants (talk / singing / female voice) may be added as further menu entries later; the embedding mechanism below generalises to one blob per variant. |
+| Original | The stock RNNoise v0.2 model, compiled into RNNoise itself (`rnnoise_data.c` from the upstream release tarball). Always available; kept for A/B comparison. |
+| LiveTrack RNNoise (default) | A general-purpose retrained RNNoise model (speech 70 % / singing 30 % by effective voiced time, balanced male/female voices). **Included**: `livetrack_rnnoise_model.bin` (5,682,880 bytes, SHA256 `9d47341704189318a191c23890e5dbc9dc955cc45c09894ebcc08203f2e9b51a`), trained 2026-12-25, best epoch 28 (early stopping at 36), validation loss 0.0881. Specialised variants (talk / singing / female voice) may be added as further menu entries later; the embedding mechanism below generalises to one blob per variant. |
 
-## Adding the LiveTrack RNNoise model
+## Replacing the LiveTrack RNNoise model
 
 1. Export the retrained weights as a binary blob in the format consumed by
    `rnnoise_model_from_buffer()` (the LPCNet/RNNoise weights-blob format

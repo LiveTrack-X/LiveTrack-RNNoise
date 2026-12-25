@@ -7,8 +7,7 @@ LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
 recurrent-neural-network noise suppressor originally trained for speech.
 The stock model tends to treat long tones and vibrato as noise and can
 damage high harmonics of female voices, so this project retrains RNNoise
-and is designed to ship both models in one plug-in for direct A/B
-comparison:
+and ships both models in one plug-in for direct A/B comparison:
 
 - **Original** — the stock RNNoise v0.2 model.
 - **LiveTrack RNNoise** — a general-purpose retrained model (speech 70 % /
@@ -58,6 +57,7 @@ gate; see Parameters).
 
 Download the zip for your OS from
 [GitHub Releases](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases)
+— file names carry the version, e.g. `LiveTrackRNNoise-v0.0.2-windows.zip`
 (or build it yourself — see [Building](#building)), then copy the
 plug-in bundle to your host's plug-in folder:
 
@@ -104,7 +104,7 @@ is off (their values are kept).
 | Gate Release | 0–500 ms | 20 ms | Gate stage only. How fast the gate closes towards the Gate Floor. 20 ms avoids pumping/chopping tails; longer is gentler, 0 ms is instant. |
 | Mix | 0–100 % | 100 % | Dry/wet blend. 0 % is dry input only, 100 % is fully processed. The dry signal is delayed by the same amount as the wet, so they stay aligned. Lowering Mix dilutes artefacts. |
 | Attenuation Limit | 0–40 dB / MAX | 15 dB | Maximum suppression RNNoise may apply, as a floor on its per-band gains. The top of the slider is **MAX** (unlimited, stock RNNoise behaviour). A limit around 15 dB is intended to keep suppression artefacts and pumping down; lower values are gentler. |
-| Model | Original / LiveTrack RNNoise | Original¹ | ¹LiveTrack RNNoise when the retrained model is embedded in the build. |
+| Model | Original / LiveTrack RNNoise | LiveTrack RNNoise | The retrained model is embedded in the build and selected by default; switch to Original (stock RNNoise v0.2) for a direct A/B comparison. |
 | Bypass | on/off | off | Engine keeps running while bypassed, so re-engaging is seamless. |
 
 ### Gate floor (difference from the original)
@@ -169,7 +169,7 @@ supported.
 When the editor opens, it checks the latest GitHub release once in the
 background and shows whether an update is available in the footer
 (next to "Created by LiveTrack" and the version). The check never
-blocks audio; if it fails (offline, no release yet), the footer simply
+blocks audio; if it fails (for example while offline), the footer simply
 says the check was unavailable. On Linux this needs libcurl at build
 time (see below); without it the check is unavailable.
 
@@ -187,9 +187,11 @@ cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel
 ```
 
-Artefacts land in `build\LiveTrackRNNoise_artefacts\Release\` (`VST3\LiveTrack RNNoise.vst3`,
+Artefacts land in `build\LiveTrackRNNoise_artefacts\Release\`
+(`VST\LiveTrack RNNoise.dll`, `VST3\LiveTrack RNNoise.vst3`,
 `Standalone\LiveTrack RNNoise.exe`). Copy the `.vst3` bundle to
-`C:\Program Files\Common Files\VST3\`.
+`C:\Program Files\Common Files\VST3\` (the VST2 `.dll` goes to your
+host's VST2 folder).
 
 ### macOS (Xcode)
 
@@ -198,9 +200,9 @@ cmake -B build -G Xcode
 cmake --build build --config Release --parallel
 ```
 
-Artefacts in `build/LiveTrackRNNoise_artefacts/Release/` (`VST3/`, `AU/`,
-`Standalone/`). Copy to `~/Library/Audio/Plug-Ins/VST3/` (or
-`Components/` for the AU).
+Artefacts in `build/LiveTrackRNNoise_artefacts/Release/` (`VST/`, `VST3/`,
+`AU/`, `Standalone/`). Copy to `~/Library/Audio/Plug-Ins/VST3/` (AU:
+`Components/`, VST2: `VST/`).
 
 ### Linux
 
@@ -215,16 +217,18 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
 
-Artefacts in `build/LiveTrackRNNoise_artefacts/Release/` (`VST3/LiveTrack RNNoise.vst3`,
+Artefacts in `build/LiveTrackRNNoise_artefacts/Release/`
+(`VST/libLiveTrack RNNoise.so`, `VST3/LiveTrack RNNoise.vst3`,
 `Standalone/LiveTrack RNNoise`). Copy the `.vst3` bundle to `~/.vst3/`.
 
-Engine tests (latency/alignment at 44.1/48/96 kHz, gate on/off, resampling)
-can be built and run with:
+Tests — engine (latency/alignment at 44.1/48/96 kHz, gate on/off,
+resampling) and editor (Model selector choices and default) — can be
+built and run with:
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DLIVETRACK_RNNOISE_BUILD_TESTS=ON
 cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure   # headless: xvfb-run -a ctest ...
 ```
 
 ### GitHub Actions
@@ -232,9 +236,10 @@ ctest --test-dir build --output-on-failure
 `.github/workflows/build.yml` builds **VST2 and VST3 for Windows, Linux,
 and macOS** (matrix: `windows-latest`, `ubuntu-latest`, `macos-15`; AU
 and Standalone are included where the platform supports them) on every
-push/PR, runs the engine tests on Linux, and uploads per-OS zip
-artefacts. Pushing a `v*` tag additionally creates a GitHub release with
-those zips attached.
+push/PR, runs the engine and editor tests on Linux (under Xvfb), and
+uploads versioned per-OS zip artefacts
+(`LiveTrackRNNoise-v<version>-<platform>.zip`). Pushing a `v*` tag
+additionally creates a GitHub release with those zips attached.
 
 ## VST2
 
@@ -285,9 +290,9 @@ speech/singing mix, following the upstream RNNoise training pipeline:
 Acceptance criteria for a model release are listening tests against the
 Original model: talk quality must not regress, while keyboard-noise
 removal must improve and singing artefacts (long tones, vibrato) and
-high-harmonic damage on female voices must reduce. These are targets
-to be verified by those tests; no performance figures are claimed
-until they are done.
+high-harmonic damage on female voices must reduce. A/B measurements for
+the first model are summarised in [STATUS.md](STATUS.md) and the
+release notes; listening judgement remains the final gate.
 
 ## Training datasets
 
