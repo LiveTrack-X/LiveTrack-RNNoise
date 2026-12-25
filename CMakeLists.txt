@@ -59,7 +59,10 @@ add_library(rnnoise STATIC
 
 target_include_directories(rnnoise
     PUBLIC ${rnnoise_SOURCE_DIR}/include
-    PRIVATE ${rnnoise_SOURCE_DIR}/src)
+    # cmake/rnnoise-shim provides os_support.h, missing from the
+    # RNNoise 0.2 tarball but included by its scalar/NEON vec paths.
+    PRIVATE ${rnnoise_SOURCE_DIR}/src
+            ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rnnoise-shim)
 
 set_target_properties(rnnoise PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
