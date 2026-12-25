@@ -12,9 +12,13 @@
 namespace livetrack_rnnoise {
 
 namespace {
+constexpr auto kVadGateId = "vadGate";
 constexpr auto kVadThresholdId = "vadThreshold";
 constexpr auto kGraceId = "vadGracePeriod";
 constexpr auto kRetroId = "vadRetroactiveGracePeriod";
+constexpr auto kGateFloorId = "gateFloor";
+constexpr auto kGateAttackId = "gateAttack";
+constexpr auto kGateReleaseId = "gateRelease";
 constexpr auto kMixId = "mix";
 constexpr auto kAttenuationLimitId = "attenuationLimit";
 constexpr float kAttenuationLimitMaxDb = 40.0f; // slider top = MAX (unlimited)
@@ -41,6 +45,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
 
     // Ranges/defaults follow werman/noise-suppression-for-voice; grace
     // periods are presented in ms (the original uses 10 ms units).
+    // The VAD gate is a separate stage after denoising/Mix and can be
+    // switched off entirely (pure noise suppression). It defaults to on
+    // so existing presets/sessions keep their previous behaviour; while
+    // off, threshold/grace/retroactive grace have no effect.
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { kVadGateId, 1 }, "VAD Gate", true));
+
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kVadThresholdId, 1 }, "VAD Threshold",
         juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.85f,
@@ -54,6 +65,25 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kRetroId, 1 }, "Retroactive VAD Grace Period",
         juce::NormalisableRange<float> (0.0f, 100.0f, 10.0f), 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel ("ms")));
+
+    // Closed-gate floor: not full silence by default (-20 dB), adjustable
+    // from near-mute (-60 dB) to no gating effect (0 dB).
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kGateFloorId, 1 }, "Gate Floor",
+        juce::NormalisableRange<float> (-60.0f, 0.0f, 0.5f), -20.0f,
+        juce::AudioParameterFloatAttributes().withLabel ("dB")));
+
+    // Gate smoothing: recommended defaults 5 ms attack / 20 ms release
+    // (fast enough not to chop onsets, slow enough not to click/pump).
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kGateAttackId, 1 }, "Gate Attack",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.5f), 5.0f,
+        juce::AudioParameterFloatAttributes().withLabel ("ms")));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kGateReleaseId, 1 }, "Gate Release",
+        juce::NormalisableRange<float> (0.0f, 500.0f, 1.0f), 20.0f,
         juce::AudioParameterFloatAttributes().withLabel ("ms")));
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
@@ -98,9 +128,13 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "LiveTrackRNNoiseState", createParameterLayout())
 {
+    vadGateParam = apvts.getRawParameterValue (kVadGateId);
     vadThresholdParam = apvts.getRawParameterValue (kVadThresholdId);
     graceParam = apvts.getRawParameterValue (kGraceId);
     retroParam = apvts.getRawParameterValue (kRetroId);
+    gateFloorParam = apvts.getRawParameterValue (kGateFloorId);
+    gateAttackParam = apvts.getRawParameterValue (kGateAttackId);
+    gateReleaseParam = apvts.getRawParameterValue (kGateReleaseId);
     mixParam = apvts.getRawParameterValue (kMixId);
     attenuationLimitParam = apvts.getRawParameterValue (kAttenuationLimitId);
     modelParam = apvts.getRawParameterValue (kModelId);
@@ -112,13 +146,17 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
     retrainedModel = rnnoise_model_from_buffer (kLiveTrackRNNoiseModelData, kLiveTrackRNNoiseModelDataSize);
 #endif
 
+    // Both affect reported latency: retroactive grace only counts while
+    // the gate is on, so toggling the gate must re-report latency too.
     apvts.addParameterListener (kRetroId, this);
+    apvts.addParameterListener (kVadGateId, this);
     updateLatency();
 }
 
 LiveTrackRNNoiseProcessor::~LiveTrackRNNoiseProcessor()
 {
     apvts.removeParameterListener (kRetroId, this);
+    apvts.removeParameterListener (kVadGateId, this);
     cancelPendingUpdate();
     engine.release();
     if (retrainedModel != nullptr)
@@ -162,11 +200,18 @@ void LiveTrackRNNoiseProcessor::handleAsyncUpdate()
     updateLatency();
 }
 
+bool LiveTrackRNNoiseProcessor::gateEnabledFromParam() const
+{
+    return vadGateParam->load (std::memory_order_relaxed) > 0.5f;
+}
+
 void LiveTrackRNNoiseProcessor::updateLatency()
 {
-    setLatencySamples (rateSupported ? engine.getLatencySamples (retroBlocksFromParam())
+    const bool gateEnabled = gateEnabledFromParam();
+    const int effectiveRetro = gateEnabled ? retroBlocksFromParam() : 0;
+    setLatencySamples (rateSupported ? engine.getLatencySamples (retroBlocksFromParam(), gateEnabled)
                                      : DenoiseEngine::kBaseLatency48k
-                                           + retroBlocksFromParam() * DenoiseEngine::kFrameSize);
+                                           + effectiveRetro * DenoiseEngine::kFrameSize);
 }
 
 void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -203,9 +248,14 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         return; // pass through
 
     EngineParams params;
+    params.vadGateEnabled = gateEnabledFromParam();
     params.vadThreshold = juce::jlimit (0.0f, 1.0f, vadThresholdParam->load (std::memory_order_relaxed));
     params.graceBlocks = juce::roundToInt (graceParam->load (std::memory_order_relaxed) / 10.0f);
     params.retroBlocks = retroBlocksFromParam();
+    params.gateFloorGain = juce::Decibels::decibelsToGain (
+        juce::jlimit (-60.0f, 0.0f, gateFloorParam->load (std::memory_order_relaxed)));
+    params.gateAttackMs = juce::jlimit (0.0f, 100.0f, gateAttackParam->load (std::memory_order_relaxed));
+    params.gateReleaseMs = juce::jlimit (0.0f, 500.0f, gateReleaseParam->load (std::memory_order_relaxed));
     params.mix = juce::jlimit (0.0f, 1.0f, mixParam->load (std::memory_order_relaxed));
     params.modelIndex = static_cast<int> (modelParam->load (std::memory_order_relaxed));
     const float limitDb = attenuationLimitParam->load (std::memory_order_relaxed);

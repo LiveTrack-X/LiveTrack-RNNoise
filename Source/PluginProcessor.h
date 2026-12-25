@@ -12,11 +12,20 @@ namespace livetrack_rnnoise {
  * LiveTrack RNNoise: RNNoise-based noise suppression retrained for singing and
  * female voices (model selectable against the original RNNoise model).
  *
+ * Signal flow: input -> [resample] -> RNNoise denoising (Attenuation
+ * Limit) -> Mix -> [optional VAD gate stage] -> output. The gate is a
+ * separate stage that can be switched off for pure noise suppression.
+ *
  * Parameters follow the original RNNoise VST plug-in
  * (werman/noise-suppression-for-voice):
+ *  - VAD Gate                  on/off, default on (off = no gating;
+ *                              threshold/grace/retro then do nothing,
+ *                              and retroactive-grace latency is removed)
  *  - VAD Threshold             %, default 85 (85-95 recommended)
  *  - VAD Grace Period          ms, default 200 (minimum 200 enforced)
  *  - Retroactive VAD Grace     ms, default 0, 10 ms steps, adds latency
+ *  - Gate Floor                dB, -60..0, default -20 (not full mute)
+ *  - Gate Attack / Release     ms, 0..100 / 0..500, defaults 5 / 20
  *  - Mix                       dry/wet, default 100% wet
  *  - Attenuation Limit         max suppression in dB, default 15, top = MAX (unlimited)
  * plus Model (Original / LiveTrack RNNoise) and Bypass.
@@ -66,11 +75,16 @@ private:
     void handleAsyncUpdate() override;
     void updateLatency();
     int retroBlocksFromParam() const;
+    bool gateEnabledFromParam() const;
 
     juce::AudioProcessorValueTreeState apvts;
+    std::atomic<float>* vadGateParam = nullptr;
     std::atomic<float>* vadThresholdParam = nullptr;
     std::atomic<float>* graceParam = nullptr;
     std::atomic<float>* retroParam = nullptr;
+    std::atomic<float>* gateFloorParam = nullptr;
+    std::atomic<float>* gateAttackParam = nullptr;
+    std::atomic<float>* gateReleaseParam = nullptr;
     std::atomic<float>* mixParam = nullptr;
     std::atomic<float>* attenuationLimitParam = nullptr;
     std::atomic<float>* modelParam = nullptr;

@@ -20,8 +20,9 @@ and ships both models in one plug-in for direct A/B comparison:
 
 The parameter scheme and gate behaviour follow the original RNNoise VST
 plug-in, [werman/noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice)
-(GPL-3.0); this implementation was written independently. Two deliberate
-differences are noted below (gate floor, sample-rate support).
+(GPL-3.0); this implementation was written independently. Deliberate
+differences are noted below (separable VAD gate stage with on/off,
+gate floor, sample-rate support).
 
 ## Installation
 
@@ -44,11 +45,34 @@ behaviour.
 
 ## Parameters
 
+Signal flow — denoising and gating are separate stages:
+
+```
+input → [resample to 48 kHz] → RNNoise noise suppression
+      → Mix / Attenuation Limit → [optional VAD gate stage]
+      → [resample back] → output
+```
+
+With the **VAD Gate off**, only pure noise suppression runs
+(+ Mix / Attenuation Limit): VAD Threshold, VAD Grace Period,
+Retroactive VAD Grace Period and Gate Floor have no effect on the
+output at all, and
+the retroactive-grace latency disappears too (see Latency). With the
+gate on, it is applied as its own stage after Mix, so at Mix < 100 %
+the dry component is gated as well; at the default Mix = 100 % this is
+identical to gating the wet signal alone. In the editor the gate
+parameters are grouped under **VAD Gate** and grey out while the gate
+is off (their values are kept).
+
 | Parameter | Range | Default | Notes |
 |---|---|---|---|
-| VAD Threshold | 0–100 % | 85 % | If the probability of the sound being voice is below this, the output is gated. 85–95 % is the recommended range; higher is stricter. Lower it if soft singing is being gated. |
-| VAD Grace Period | 0–5000 ms | 200 ms | How long after the last voice detection the gate stays open; helps when ends of words/phrases are cut off. Values below 200 ms are raised to 200 ms, as in the original plug-in. |
-| Retroactive VAD Grace Period | 0–100 ms, 10 ms steps | 0 ms | Like the grace period but for starts of words/phrases: frames just before a voice detection are unmuted. **Adds latency equal to its value** (see Latency). |
+| VAD Gate | on/off | on | Enables the separate VAD gate stage after denoising/Mix. Off = pure noise suppression; the VAD parameters below then do nothing. Defaults to on so existing presets keep their previous behaviour. |
+| VAD Threshold | 0–100 % | 85 % | Gate stage only. If the probability of the sound being voice is below this, the output is gated. 85–95 % is the recommended range; higher is stricter. Lower it if soft singing is being gated. |
+| VAD Grace Period | 0–5000 ms | 200 ms | Gate stage only. How long after the last voice detection the gate stays open; helps when ends of words/phrases are cut off. Values below 200 ms are raised to 200 ms, as in the original plug-in. |
+| Retroactive VAD Grace Period | 0–100 ms, 10 ms steps | 0 ms | Gate stage only. Like the grace period but for starts of words/phrases: frames just before a voice detection are unmuted. **Adds latency equal to its value** (see Latency). |
+| Gate Floor | −60–0 dB | −20 dB | Gate stage only. Level the closed gate settles at instead of full silence (see Gate floor below). −60 dB is near-mute; 0 dB makes the gate inaudible. |
+| Gate Attack | 0–100 ms | 5 ms | Gate stage only. How fast the gate opens (gain smoothing). 5 ms is fast enough not to chop onsets without clicking; 0 ms is instant. |
+| Gate Release | 0–500 ms | 20 ms | Gate stage only. How fast the gate closes towards the Gate Floor. 20 ms avoids pumping/chopping tails; longer is gentler, 0 ms is instant. |
 | Mix | 0–100 % | 100 % | Dry/wet blend. 0 % is dry input only, 100 % is fully processed. The dry signal is delayed by the same amount as the wet, so they stay aligned. Lowering Mix dilutes artefacts. |
 | Attenuation Limit | 0–40 dB / MAX | 15 dB | Maximum suppression RNNoise may apply, as a floor on its per-band gains. The top of the slider is **MAX** (unlimited, stock RNNoise behaviour). A limit around 15 dB keeps suppression artefacts and pumping down while still removing most noise; lower values are gentler. |
 | Model | Original / LiveTrack RNNoise | Original¹ | ¹LiveTrack RNNoise when the retrained model is embedded in the build. |
@@ -57,13 +81,19 @@ behaviour.
 ### Gate floor (difference from the original)
 
 The original plug-in hard-mutes gated audio to silence, block by block.
-LiveTrack RNNoise instead closes the gate to a fixed **−20 dB floor** with
-attack/release smoothing (5 ms / 20 ms). Rationale: hard muting chops
+LiveTrack RNNoise instead closes the gate to an adjustable **Gate Floor**
+(**−20 dB by default**, −60–0 dB) with adjustable attack/release
+smoothing (Gate Attack / Gate Release, defaults 5 ms / 20 ms) — so a
+closed gate is not complete silence unless you
+turn the floor down towards −60 dB. Rationale: hard muting chops
 singing tails and reverb and can click at block boundaries, which
 matters more for singing than for voice chat; the RNNoise wet signal is
-already suppressed, so the floor leaks very little noise. This is a
-fixed behaviour, not a parameter — use Mix or Attenuation Limit if you
-want more of the original signal back.
+already suppressed, so the floor leaks very little noise. Raise the
+Gate Floor if tails/reverb feel chopped, lower it for a harder mute,
+or switch the VAD Gate off entirely for ungated noise suppression.
+Toggling the gate ramps the gate gain over the Gate Attack time
+instead of switching instantly, so it does not click (unless Attack
+is set to 0 ms).
 
 ### Attenuation Limit implementation
 
@@ -83,12 +113,16 @@ floor is 0 and processing is exactly stock RNNoise.
 ## Latency
 
 Fixed latency is **30 ms** (1440 samples at 48 kHz: one 10 ms FIFO frame
-+ RNNoise's two-frame lookahead) plus the Retroactive VAD Grace Period,
-in 10 ms steps. For example, 20 ms of retroactive grace gives 50 ms.
-Latency is reported to the host for delay compensation; note some hosts
-only re-read it when the plug-in is re-activated, so changing the
-retroactive grace while audio runs may need a re-activation to take
-effect in the host's compensation.
++ RNNoise's two-frame lookahead) plus — only while the VAD Gate is on —
+the Retroactive VAD Grace Period, in 10 ms steps. For example, 20 ms of
+retroactive grace gives 50 ms with the gate on, and switching the gate
+off removes that delay again (back to 30 ms) because the retroactive
+look-back queue exists only for the gate stage. Latency is reported to
+the host for delay compensation and is re-reported whenever the gate is
+toggled or the retroactive grace changes; note some hosts only re-read
+it when the plug-in is re-activated, so changing either while audio
+runs may need a re-activation to take effect in the host's
+compensation.
 
 ## Sample rates
 
@@ -156,7 +190,7 @@ cmake --build build --parallel
 Artefacts in `build/LiveTrackRNNoise_artefacts/Release/` (`VST3/LiveTrack RNNoise.vst3`,
 `Standalone/LiveTrack RNNoise`). Copy the `.vst3` bundle to `~/.vst3/`.
 
-Engine tests (latency/alignment at 44.1/48/96 kHz, gate, resampling)
+Engine tests (latency/alignment at 44.1/48/96 kHz, gate on/off, resampling)
 can be built and run with:
 
 ```sh
@@ -167,17 +201,24 @@ ctest --test-dir build --output-on-failure
 
 ### GitHub Actions
 
-`.github/workflows/build.yml` builds Windows, Linux, and macOS on every
-push/PR (running the engine tests on Linux) and uploads per-OS zip
+`.github/workflows/build.yml` builds **VST3 for Windows, Linux, and
+macOS** (matrix: `windows-latest`, `ubuntu-latest`, `macos-14`; AU and
+Standalone are included where the platform supports them) on every
+push/PR, runs the engine tests on Linux, and uploads per-OS zip
 artefacts. Pushing a `v*` tag additionally creates a GitHub release with
-those zips attached.
+those zips attached. **VST2 is not part of CI on any platform** — the
+VST2 SDK may not be redistributed, so CI has no legal way to obtain it
+(see VST2 below); VST2 remains a local-build-only option with your own
+SDK.
 
 ## VST2
 
-VST2 is **not** built by default or in CI, for a licensing reason rather
-than a technical one: Steinberg discontinued VST2 SDK licensing in
-October 2018 and the SDK may not be redistributed, so it cannot be
-fetched by CI or vendored here.
+VST2 is **not** built by default or in CI (Windows, Linux, or macOS),
+for a licensing reason rather than a technical one: Steinberg
+discontinued VST2 SDK licensing in October 2018 and the SDK may not be
+redistributed, so it cannot be fetched by CI or vendored here. VST3 is
+the format shipped for all three platforms; VST2 is available only as a
+local build with an SDK you already hold.
 
 The build system still supports it if you hold a VST2 SDK from before the
 cutoff (this is also why JUCE is pinned to 7.0.12 — JUCE 8 removed VST2
@@ -267,6 +308,9 @@ are excluded from shipped models.
 - [x] Plug-in complete with Original RNNoise weights: VAD Threshold /
       Grace / Retroactive Grace / Mix, sample-rate adaptation,
       latency reporting, update check.
+- [x] VAD gate separated from denoising: **VAD Gate on/off** (default
+      on) as its own stage after Mix; off = pure noise suppression with
+      the VAD parameters inert and retroactive-grace latency removed.
 - [ ] General-purpose retrained model (speech 70 % / singing 30 %,
       balanced male/female) embedded as the **LiveTrack RNNoise**
       model entry, after A/B listening tests vs. Original.
@@ -277,11 +321,32 @@ are excluded from shipped models.
 
 ### Experiment notes
 
-- **Loss-function γ (attenuation aggressiveness):** tuning the γ
-  exponent in the RNNoise training loss — which trades suppression
-  strength against artefacts — is planned as a later experiment, after
-  the first general-purpose model is evaluated. Not part of the first
-  model.
+- **Loss-function improvements (after the first model):** beyond tuning
+  the γ exponent in the RNNoise training loss (attenuation
+  aggressiveness vs. artefacts), the following are candidates, combined
+  as `L_total = L_RNNoise + λh·L_harmonic + λt·L_temporal`:
+  - *Asymmetric loss* — penalise over-attenuation of valid voice/singing
+    much more heavily than under-suppression of noise, so the model
+    errs on the side of preserving the signal.
+  - *Harmonic loss* (`L_harmonic`) — preserve the fundamental frequency
+    and its harmonics, targeting the long-tone/vibrato and
+    female-voice high-harmonic damage that motivated this project.
+  - *Temporal loss* (`L_temporal`) — penalise rapid frame-to-frame gain
+    fluctuation, reducing pumping/musical-noise artefacts.
+  These are **not** applied all at once: first train and evaluate the
+  baseline retrained model, then add one term at a time (ablation
+  study) so each change's effect can be attributed. Because they only
+  change the training loss, they need **no inference-architecture
+  change** — same network, same latency and CPU cost, model blob swap
+  only.
+- **Adaptive Gain Floor (long-term, after first-model evaluation):**
+  the current per-band Gain Floor (Attenuation Limit) is kept as is.
+  Longer term it could become band-adaptive — bands likely to contain
+  harmonics get a stricter attenuation limit, bands likely to be noise
+  may be suppressed harder. Deferred until the first retrained model
+  is evaluated, and introduced on its own: stacking it with the loss
+  changes above would create too many variables to attribute cause and
+  effect.
 - **RNNoise-Ex feature extension: dropped.** Extending the input
   features (RNNoise-Ex style) was evaluated and performed worse, so it
   is not being pursued; the stock RNNoise feature set and architecture

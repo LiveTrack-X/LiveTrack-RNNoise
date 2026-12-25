@@ -94,11 +94,29 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     titleLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (titleLabel);
 
+    // Groups are added first so they draw behind the controls they frame.
+    addAndMakeVisible (denoiseGroup);
+    addAndMakeVisible (gateGroup);
+
+    setupSlider (mixSlider, mixLabel, "Mix", *this);
+    setupSlider (attenuationLimitSlider, attenuationLimitLabel, "Attenuation Limit", *this);
     setupSlider (vadThresholdSlider, vadThresholdLabel, "VAD Threshold", *this);
     setupSlider (graceSlider, graceLabel, "VAD Grace Period", *this);
     setupSlider (retroSlider, retroLabel, "Retroactive Grace", *this);
-    setupSlider (mixSlider, mixLabel, "Mix", *this);
-    setupSlider (attenuationLimitSlider, attenuationLimitLabel, "Attenuation Limit", *this);
+    setupSlider (gateFloorSlider, gateFloorLabel, "Gate Floor", *this);
+    setupSlider (gateAttackSlider, gateAttackLabel, "Gate Attack", *this);
+    setupSlider (gateReleaseSlider, gateReleaseLabel, "Gate Release", *this);
+
+    // Units in the value boxes: threshold/mix are percentages
+    // (threshold default 85 %, recommended 85-95 %), graces are ms.
+    vadThresholdSlider.setTextValueSuffix (" %");
+    mixSlider.setTextValueSuffix (" %");
+    graceSlider.setTextValueSuffix (" ms");
+    retroSlider.setTextValueSuffix (" ms");
+    gateFloorSlider.setTextValueSuffix (" dB");
+    gateAttackSlider.setTextValueSuffix (" ms");
+    gateReleaseSlider.setTextValueSuffix (" ms");
+    addAndMakeVisible (vadGateButton);
 
     modelLabel.setText ("Model", juce::dontSendNotification);
     modelLabel.attachToComponent (&modelCombo, true);
@@ -107,9 +125,13 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     addAndMakeVisible (bypassButton);
 
     auto& apvts = processorRef.getValueTreeState();
+    vadGateAttachment = std::make_unique<ButtonAttachment> (apvts, "vadGate", vadGateButton);
     vadThresholdAttachment = std::make_unique<SliderAttachment> (apvts, "vadThreshold", vadThresholdSlider);
     graceAttachment = std::make_unique<SliderAttachment> (apvts, "vadGracePeriod", graceSlider);
     retroAttachment = std::make_unique<SliderAttachment> (apvts, "vadRetroactiveGracePeriod", retroSlider);
+    gateFloorAttachment = std::make_unique<SliderAttachment> (apvts, "gateFloor", gateFloorSlider);
+    gateAttackAttachment = std::make_unique<SliderAttachment> (apvts, "gateAttack", gateAttackSlider);
+    gateReleaseAttachment = std::make_unique<SliderAttachment> (apvts, "gateRelease", gateReleaseSlider);
     mixAttachment = std::make_unique<SliderAttachment> (apvts, "mix", mixSlider);
     attenuationLimitAttachment = std::make_unique<SliderAttachment> (apvts, "attenuationLimit", attenuationLimitSlider);
     modelAttachment = std::make_unique<ComboBoxAttachment> (apvts, "model", modelCombo);
@@ -148,13 +170,17 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     updateStatusLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (updateStatusLabel);
 
-    setSize (480, 416);
+    apvts.addParameterListener ("vadGate", this);
+    updateGateControlsEnabled (apvts.getRawParameterValue ("vadGate")->load() > 0.5f);
+
+    setSize (480, 504);
 
     updateChecker.startThread();
 }
 
 LiveTrackRNNoiseEditor::~LiveTrackRNNoiseEditor()
 {
+    processorRef.getValueTreeState().removeParameterListener ("vadGate", this);
     updateChecker.signalThreadShouldExit();
     updateChecker.stopThread (6000);
 }
@@ -162,6 +188,33 @@ LiveTrackRNNoiseEditor::~LiveTrackRNNoiseEditor()
 void LiveTrackRNNoiseEditor::setUpdateStatus (const juce::String& text)
 {
     updateStatusLabel.setText (text, juce::dontSendNotification);
+}
+
+void LiveTrackRNNoiseEditor::parameterChanged (const juce::String&, float newValue)
+{
+    // May be called from the audio thread (host automation); the visual
+    // state update belongs on the message thread.
+    const bool gateEnabled = newValue > 0.5f;
+    if (juce::MessageManager::getInstance()->isThisTheMessageThread())
+        updateGateControlsEnabled (gateEnabled);
+    else
+    {
+        juce::Component::SafePointer<LiveTrackRNNoiseEditor> safeThis (this);
+        juce::MessageManager::callAsync ([safeThis, gateEnabled] {
+            if (auto* e = safeThis.getComponent())
+                e->updateGateControlsEnabled (gateEnabled);
+        });
+    }
+}
+
+void LiveTrackRNNoiseEditor::updateGateControlsEnabled (bool gateEnabled)
+{
+    // While the gate stage is off its parameters do nothing, so show
+    // them disabled (values are kept for when it is switched back on).
+    for (auto* slider : { &vadThresholdSlider, &graceSlider, &retroSlider, &gateFloorSlider, &gateAttackSlider, &gateReleaseSlider })
+        slider->setEnabled (gateEnabled);
+    for (auto* label : { &vadThresholdLabel, &graceLabel, &retroLabel, &gateFloorLabel, &gateAttackLabel, &gateReleaseLabel })
+        label->setAlpha (gateEnabled ? 1.0f : 0.4f);
 }
 
 void LiveTrackRNNoiseEditor::paint (juce::Graphics& g)
@@ -177,21 +230,49 @@ void LiveTrackRNNoiseEditor::resized()
 
     const int labelWidth = 150;
     const int rowHeight = 36;
-    auto sliderRow = [&] (juce::Slider& slider) {
-        auto row = area.removeFromTop (rowHeight);
+    const int groupHeader = 18;
+
+    // Lays out one group box and returns its inner content area.
+    auto groupArea = [&] (juce::GroupComponent& group, int numRows) {
+        auto bounds = area.removeFromTop (groupHeader + numRows * rowHeight + 6);
+        group.setBounds (bounds);
+        bounds.removeFromTop (groupHeader);
+        return bounds.reduced (10, 0);
+    };
+    auto sliderRow = [&] (juce::Rectangle<int>& content, juce::Slider& slider) {
+        auto row = content.removeFromTop (rowHeight);
         row.removeFromLeft (labelWidth);
         slider.setBounds (row);
     };
-    sliderRow (vadThresholdSlider);
-    sliderRow (graceSlider);
-    sliderRow (retroSlider);
-    sliderRow (mixSlider);
-    sliderRow (attenuationLimitSlider);
 
-    auto modelRow = area.removeFromTop (rowHeight);
-    modelRow.removeFromLeft (labelWidth);
-    modelCombo.setBounds (modelRow.removeFromLeft (180).reduced (0, 4));
-    bypassButton.setBounds (modelRow.removeFromLeft (110));
+    // Stage 1: noise suppression (always active).
+    {
+        auto content = groupArea (denoiseGroup, 3);
+        auto modelRow = content.removeFromTop (rowHeight);
+        modelRow.removeFromLeft (labelWidth);
+        modelCombo.setBounds (modelRow.removeFromLeft (180).reduced (0, 4));
+        bypassButton.setBounds (modelRow.removeFromLeft (110));
+        sliderRow (content, mixSlider);
+        sliderRow (content, attenuationLimitSlider);
+    }
+
+    area.removeFromTop (8);
+
+    // Stage 2: optional VAD gate. The enable toggle sits in the group
+    // header, right-aligned; its sliders grey out while it is off.
+    {
+        auto gateBounds = area.removeFromTop (groupHeader + 6 * rowHeight + 6);
+        gateGroup.setBounds (gateBounds);
+        vadGateButton.setBounds (gateBounds.removeFromTop (groupHeader + 2)
+                                     .removeFromRight (110).reduced (4, 0));
+        auto content = gateBounds.reduced (10, 0);
+        sliderRow (content, vadThresholdSlider);
+        sliderRow (content, graceSlider);
+        sliderRow (content, retroSlider);
+        sliderRow (content, gateFloorSlider);
+        sliderRow (content, gateAttackSlider);
+        sliderRow (content, gateReleaseSlider);
+    }
 
     area.removeFromTop (8);
     noteLabel.setBounds (area.removeFromTop (20));

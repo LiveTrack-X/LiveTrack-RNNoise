@@ -8,7 +8,8 @@
 
 namespace livetrack_rnnoise {
 
-class LiveTrackRNNoiseEditor : public juce::AudioProcessorEditor
+class LiveTrackRNNoiseEditor : public juce::AudioProcessorEditor,
+                               private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     explicit LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& processor);
@@ -37,21 +38,33 @@ private:
     };
 
     void setUpdateStatus (const juce::String& text);
+    void parameterChanged (const juce::String& parameterID, float newValue) override;
+    /** Greys out the gate sliders while the VAD gate stage is off. */
+    void updateGateControlsEnabled (bool gateEnabled);
 
     LiveTrackRNNoiseProcessor& processorRef;
 
     juce::Label titleLabel;
-    juce::Label vadThresholdLabel, graceLabel, retroLabel, mixLabel, attenuationLimitLabel, modelLabel;
-    juce::Slider vadThresholdSlider, graceSlider, retroSlider, mixSlider, attenuationLimitSlider;
+    // Signal-flow grouping: denoising stage first, then the optional
+    // VAD gate stage (toggle + threshold/grace/retroactive grace).
+    juce::GroupComponent denoiseGroup { {}, "Noise Suppression" };
+    juce::GroupComponent gateGroup { {}, "VAD Gate" };
+    juce::Label vadThresholdLabel, graceLabel, retroLabel, gateFloorLabel, gateAttackLabel, gateReleaseLabel, mixLabel, attenuationLimitLabel, modelLabel;
+    juce::Slider vadThresholdSlider, graceSlider, retroSlider, gateFloorSlider, gateAttackSlider, gateReleaseSlider, mixSlider, attenuationLimitSlider;
     juce::ComboBox modelCombo;
+    juce::ToggleButton vadGateButton { "Enabled" };
     juce::ToggleButton bypassButton { "Bypass" };
     juce::Label noteLabel;
     juce::Label footerLabel;       // "Created by LiveTrack · vX.Y.Z"
     juce::Label updateStatusLabel; // update check result
 
+    std::unique_ptr<ButtonAttachment> vadGateAttachment;
     std::unique_ptr<SliderAttachment> vadThresholdAttachment;
     std::unique_ptr<SliderAttachment> graceAttachment;
     std::unique_ptr<SliderAttachment> retroAttachment;
+    std::unique_ptr<SliderAttachment> gateFloorAttachment;
+    std::unique_ptr<SliderAttachment> gateAttackAttachment;
+    std::unique_ptr<SliderAttachment> gateReleaseAttachment;
     std::unique_ptr<SliderAttachment> mixAttachment;
     std::unique_ptr<SliderAttachment> attenuationLimitAttachment;
     std::unique_ptr<ComboBoxAttachment> modelAttachment;

@@ -15,9 +15,16 @@ namespace livetrack_rnnoise {
     was written independently. */
 struct EngineParams
 {
+    bool vadGateEnabled = true; // false = pure denoising; the three VAD
+                                // parameters below then have no effect on
+                                // the output (including no retro latency)
     float vadThreshold = 0.85f; // voice probability needed to open the gate (0..1)
     int graceBlocks = 20;       // 10 ms blocks the gate stays open after voice (>= 20 enforced)
     int retroBlocks = 0;        // 10 ms blocks of look-back unmuting (0..10), adds latency
+    float gateFloorGain = 0.1f; // closed-gate gain floor, linear (0.1 = -20 dB;
+                                // parameter range -60..0 dB, so never full mute)
+    float gateAttackMs = 5.0f;  // gate opening smoothing (0..100 ms, 0 = instant)
+    float gateReleaseMs = 20.0f; // gate closing smoothing (0..500 ms, 0 = instant)
     float mix = 1.0f;           // 0 = dry only, 1 = fully processed
     float gainFloor = 0.0f;     // attenuation limit as linear band-gain floor (0 = unlimited)
     int modelIndex = 0;         // 0 = Original, 1 = LiveTrack RNNoise retrained (if embedded)
@@ -27,25 +34,42 @@ struct EngineParams
  * RNNoise denoising for up to two channels, bridged to arbitrary host
  * block sizes and sample rates.
  *
- * Core (48 kHz, following the werman plug-in's method):
+ * Signal flow (denoising and gating are separate stages):
+ *    input -> [resample to 48 kHz] -> RNNoise denoising (attenuation
+ *    limit applied inside RNNoise as a band-gain floor) -> Mix with
+ *    time-aligned dry -> [optional VAD gate stage] -> [resample back]
+ *    -> output.
  *  - RNNoise consumes exactly 480 samples (10 ms) per frame, scaled to
  *    the int16 range it was trained on.
- *  - VAD gate is linked across channels (max probability wins) so the
- *    stereo image does not wander. After the last voice frame the gate
- *    stays open for the grace period (minimum 200 ms, as in the
- *    original), then closes.
- *  - Retroactive grace: processed frames wait in a queue for the
- *    configured number of 10 ms blocks; if voice is detected, queued
- *    muted frames within that window are unmuted, preserving word/song
- *    onsets. This adds exactly that much latency.
+ *  - VAD gate stage (only when vadGateEnabled): linked across channels
+ *    (max probability wins) so the stereo image does not wander. After
+ *    the last voice frame the gate stays open for the grace period
+ *    (minimum 200 ms, as in the original), then closes. It acts on the
+ *    post-Mix signal, so at Mix < 100 % the dry component is gated too;
+ *    at the default Mix = 100 % this is identical to gating the wet
+ *    signal alone.
+ *  - Retroactive grace (gate stage only): processed frames wait in a
+ *    queue for the configured number of 10 ms blocks; if voice is
+ *    detected, queued muted frames within that window are unmuted,
+ *    preserving word/song onsets. This adds exactly that much latency.
+ *  - With the gate disabled, none of threshold/grace/retroactive grace
+ *    affects the output: the retro queue depth is forced to zero, so
+ *    the retroactive-grace latency disappears as well and only pure
+ *    denoising (+ Mix / Attenuation Limit) runs. Toggling the gate
+ *    therefore changes the total latency whenever retroactive grace
+ *    > 0; getLatencySamples() reflects the current state and the
+ *    processor re-reports it to the host on every toggle.
  *  - Fixed latency at 48 kHz is 1440 samples (30 ms: one FIFO frame +
- *    RNNoise's two-frame lookahead) plus the retroactive grace. The dry
- *    signal is delayed by the same amount so Mix stays time-aligned.
+ *    RNNoise's two-frame lookahead) plus, gate permitting, the
+ *    retroactive grace. The dry signal is delayed by the same amount
+ *    so Mix stays time-aligned.
  *
  * Deliberate deviation from the original: the gate does not hard-mute to
- * silence. It closes to a fixed -20 dB floor with attack/release
- * smoothing, because hard block-wise muting chops singing tails and
- * reverb and can click. See README.
+ * silence. It closes to an adjustable floor (Gate Floor parameter,
+ * -60..0 dB, default -20 dB) with adjustable attack/release smoothing
+ * (defaults 5 ms / 20 ms), because
+ * hard block-wise muting chops singing tails and reverb and can click.
+ * See README.
  *
  * Sample rates: unlike the original (48 kHz only), non-48 kHz host rates
  * (8-192 kHz) are converted to 48 kHz and back with Blackman-windowed
@@ -78,8 +102,9 @@ public:
 
     bool isPrepared() const { return prepared; }
 
-    /** Total latency in host samples for the given retroactive grace. */
-    int getLatencySamples (int retroBlocks) const;
+    /** Total latency in host samples for the given gate state.
+        Retroactive grace only counts while the gate is enabled. */
+    int getLatencySamples (int retroBlocks, bool gateEnabled) const;
 
     /** in/out are per-channel pointers; in[ch] may alias out[ch].
         numSamples must not exceed the block size given to prepare()
@@ -89,7 +114,7 @@ public:
 
 private:
     static constexpr int kAlgorithmDelay = 960; // RNNoise lookahead, 2 frames
-    static constexpr float kGateFloorGain = 0.1f; // -20 dB
+    static constexpr float kDefaultGateFloorGain = 0.1f; // -20 dB, until params arrive
 
     /** Streaming Blackman-windowed sinc resampler. prepare() allocates;
         process() never does. Output is delayed by kHalfLength input
@@ -156,10 +181,11 @@ private:
     uint64_t frameIndex = 0;
     uint64_t lastVoiceFrame = 0;
     bool hasVoiceFrame = false;
+    bool gateWasEnabled = true; // to reset gate history on re-enable
 
-    float gateGain = kGateFloorGain;
+    float gateGain = kDefaultGateFloorGain;
     float mixSmoothed = 1.0f;
-    float gateAttack = 0.0f, gateRelease = 0.0f, mixSmooth = 0.0f; // set in prepare()
+    float mixSmooth = 0.0f; // set in prepare(); gate coeffs derive from params per frame
 };
 
 } // namespace livetrack_rnnoise

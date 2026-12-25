@@ -172,11 +172,10 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
     frameIndex = 0;
     lastVoiceFrame = 0;
     hasVoiceFrame = false;
+    gateWasEnabled = true;
 
-    gateGain = kGateFloorGain;
+    gateGain = kDefaultGateFloorGain;
     mixSmoothed = 1.0f;
-    gateAttack = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.005)));   // 5 ms
-    gateRelease = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.020)));  // 20 ms
     mixSmooth = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.010)));    // 10 ms
 
     prepared = true;
@@ -194,9 +193,11 @@ void DenoiseEngine::release()
     prepared = false;
 }
 
-int DenoiseEngine::getLatencySamples (int retroBlocks) const
+int DenoiseEngine::getLatencySamples (int retroBlocks, bool gateEnabled) const
 {
-    retroBlocks = std::min (kMaxRetroBlocks, std::max (0, retroBlocks));
+    // Retroactive grace belongs to the gate stage: with the gate off it
+    // adds no delay (process() forces the queue depth to zero to match).
+    retroBlocks = gateEnabled ? std::min (kMaxRetroBlocks, std::max (0, retroBlocks)) : 0;
     const double engine48 = kBaseLatency48k + retroBlocks * kFrameSize;
     if (! resampled)
         return static_cast<int> (engine48);
@@ -279,6 +280,15 @@ void DenoiseEngine::processFrame (const EngineParams& params)
         std::memset (frame.dry[ch], 0, sizeof (frame.dry[ch]));
     }
 
+    if (! params.vadGateEnabled)
+    {
+        // Gate stage bypassed: threshold/grace must not influence the
+        // output at all, so no gate decision is taken for this frame.
+        frame.muted = false;
+        ++frameIndex;
+        return;
+    }
+
     // Linked gate decision for all channels.
     const float threshold = std::min (params.vadThreshold, 0.99f); // VAD never quite reaches 1
     const int graceBlocks = std::max (params.graceBlocks, kMinGraceBlocks);
@@ -307,19 +317,40 @@ void DenoiseEngine::processFrame (const EngineParams& params)
 
 void DenoiseEngine::renderFrame (const Frame& frame, const EngineParams& params)
 {
-    const float targetGate = frame.muted ? kGateFloorGain : 1.0f;
+    // Gate stage sits after Mix. With the gate disabled the target is
+    // unity, so toggling it off ramps the gain back up over the 5 ms
+    // attack instead of clicking; in steady state it is exactly the
+    // denoised/mixed signal, unmuted.
+    const float floorGain = std::min (1.0f, std::max (0.0f, params.gateFloorGain));
+    const float targetGate = (params.vadGateEnabled && frame.muted) ? floorGain : 1.0f;
+    // One-pole smoothing coefficients from the attack/release times
+    // (0 ms = instant). Recomputed per frame so parameter changes and
+    // automation take effect immediately.
+    auto smoothingCoeff = [] (float ms) {
+        return ms <= 0.0f ? 0.0f
+                          : static_cast<float> (std::exp (-1.0 / (48.0 * ms)));
+    };
+    const float attackCoeff = smoothingCoeff (params.gateAttackMs);
+    const float releaseCoeff = smoothingCoeff (params.gateReleaseMs);
 
     for (int j = 0; j < kFrameSize; ++j)
     {
-        const float coeff = targetGate > gateGain ? gateAttack : gateRelease;
+        const float coeff = targetGate > gateGain ? attackCoeff : releaseCoeff;
         gateGain = coeff * gateGain + (1.0f - coeff) * targetGate;
         mixSmoothed = mixSmooth * mixSmoothed + (1.0f - mixSmooth) * params.mix;
+        // Snap the last fraction: in float32 the exponential approach
+        // stalls just short of the target, and gate-off / Mix extremes
+        // should be exactly unity/dry/wet in steady state.
+        if (std::abs (targetGate - gateGain) < 1.0e-4f)
+            gateGain = targetGate;
+        if (std::abs (params.mix - mixSmoothed) < 1.0e-4f)
+            mixSmoothed = params.mix;
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
             auto& c = channels[ch];
-            const float wet = frame.wet[ch][j] * gateGain;
-            const float mixed = frame.dry[ch][j] * (1.0f - mixSmoothed) + wet * mixSmoothed;
+            const float mixed = (frame.dry[ch][j] * (1.0f - mixSmoothed)
+                                 + frame.wet[ch][j] * mixSmoothed) * gateGain;
             const auto cap = static_cast<uint32_t> (c.outputFifo.size());
             if (c.outputWrite - c.outputRead < cap)
             {
@@ -352,7 +383,17 @@ void DenoiseEngine::process (const float* const* in, float* const* out, int numS
         hasVoiceFrame = false;
     }
 
-    setRetroBlocks (params.retroBlocks);
+    // Re-enabling the gate starts from fresh gate history rather than
+    // whatever voice/grace state predates the disabled period.
+    if (params.vadGateEnabled && ! gateWasEnabled)
+        hasVoiceFrame = false;
+    gateWasEnabled = params.vadGateEnabled;
+
+    // The retro queue exists only for the gate stage; forcing its depth
+    // to zero while the gate is off removes that latency for real, which
+    // is what getLatencySamples() reports. setRetroBlocks() drops or
+    // inserts queued frames so the change takes effect immediately.
+    setRetroBlocks (params.vadGateEnabled ? params.retroBlocks : 0);
 
     // Attenuation limit: per-band gain floor inside RNNoise (patched
     // rnnoise_set_gain_floor). Applied to both models' states so a

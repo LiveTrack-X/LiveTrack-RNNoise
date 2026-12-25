@@ -2,8 +2,9 @@
 // Copyright (C) 2026 LiveTrack
 //
 // Standalone checks for DenoiseEngine (no JUCE): latency/alignment at
-// 44.1/48/96 kHz, retroactive-grace latency, gate behaviour, resampler
-// pass-through quality. Build with -DLIVETRACK_RNNOISE_BUILD_TESTS=ON, run ctest.
+// 44.1/48/96 kHz, retroactive-grace latency, gate behaviour (including
+// the gate stage switched off = pure denoising), resampler pass-through
+// quality. Build with -DLIVETRACK_RNNOISE_BUILD_TESTS=ON, run ctest.
 #include "DenoiseEngine.h"
 
 #include <cmath>
@@ -37,7 +38,7 @@ Run runEngine (double rate, const std::vector<float>& input, const EngineParams&
     engine.prepare (rate, 4096, 2, nullptr);
 
     Run run;
-    run.latency = engine.getLatencySamples (params.retroBlocks);
+    run.latency = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
     run.outL.assign (input.size(), 0.0f);
     run.outR.assign (input.size(), 0.0f);
 
@@ -86,6 +87,8 @@ int main()
         in[10000] = 1.0f;
         EngineParams p;
         p.mix = 0.0f;
+        p.vadGateEnabled = false; // isolate alignment: the gate stage sits
+                                  // after Mix and would gate the dry signal
         const auto run = runEngine (48000.0, in, p);
         check (run.latency == 1440, "48k reported latency == 1440", run.latency);
         check (argMaxAbs (run.outL) == 10000 + 1440, "48k dry impulse at +1440",
@@ -149,6 +152,7 @@ int main()
 
         EngineParams p;
         p.mix = 0.0f;
+        p.vadGateEnabled = false; // isolate resampler alignment/level
         const auto run = runEngine (rate, in, p);
         const int peak = argMaxAbs (run.outL);
         char name[128];
@@ -185,6 +189,189 @@ int main()
         check (rms (run.outL, 22050, in.size()) < rms (in, 22050, in.size()),
                "44.1k wet suppresses noise",
                rms (run.outL, 22050, in.size()) / rms (in, 22050, in.size()));
+    }
+
+    // --- Gate Floor: closed gate settles at the configured floor -----------
+    {
+        std::mt19937 rng (31);
+        std::uniform_real_distribution<float> dist (-0.5f, 0.5f);
+        std::vector<float> in (48000 * 2);
+        for (auto& s : in)
+            s = dist (rng);
+
+        auto closedRms = [&] (float floorGain) {
+            EngineParams p;
+            p.vadThreshold = 0.99f; // gate stays closed on noise
+            p.gateFloorGain = floorGain;
+            const auto run = runEngine (48000.0, in, p);
+            return rms (run.outL, 48000, in.size());
+        };
+        const double rms0db = closedRms (1.0f);      // 0 dB floor = no gating
+        const double rms20db = closedRms (0.1f);     // default -20 dB
+        const double rms60db = closedRms (0.001f);   // -60 dB, near mute
+        check (std::abs (rms20db / rms0db - 0.1) < 0.01,
+               "gate floor -20dB (default) leaves 0.1x, not silence",
+               rms20db / rms0db);
+        check (rms60db / rms0db > 0.0005 && rms60db / rms0db < 0.002,
+               "gate floor -60dB leaves 0.001x", rms60db / rms0db);
+        check (rms20db > 0.0, "closed gate at default floor is not silent", rms20db);
+    }
+
+    // --- Gate Attack/Release smoothing times are effective ------------------
+    {
+        std::mt19937 rng (77);
+        std::uniform_real_distribution<float> dist (-0.5f, 0.5f);
+        std::vector<float> in (48000 * 2);
+        for (auto& s : in)
+            s = dist (rng);
+
+        // Attack: gate starts at the floor and opens (threshold 0);
+        // a slow attack must leave the first 100 ms much quieter.
+        auto earlyRms = [&] (float attackMs) {
+            EngineParams p;
+            p.vadThreshold = 0.0f;
+            p.gateAttackMs = attackMs;
+            const auto run = runEngine (48000.0, in, p);
+            return rms (run.outL, 1440, 1440 + 4800);
+        };
+        const double fastAttack = earlyRms (0.0f);
+        const double slowAttack = earlyRms (100.0f);
+        check (fastAttack > slowAttack * 1.5, "gate attack time slows opening",
+               fastAttack / slowAttack);
+
+        // Release: open gate (threshold 0) is forced closed halfway by
+        // raising the threshold; a slow release must stay louder right
+        // after the switch than an instant one.
+        auto releaseRms = [&] (float releaseMs) {
+            std::vector<float> out (in.size(), 0.0f);
+            DenoiseEngine engine;
+            engine.prepare (48000.0, 4096, 2, nullptr);
+            EngineParams p;
+            p.vadThreshold = 0.0f;
+            p.gateFloorGain = 0.001f; // -60 dB
+            p.gateReleaseMs = releaseMs;
+            for (size_t pos = 0; pos < in.size(); pos += 512)
+            {
+                if (pos >= in.size() / 2)
+                    p.vadThreshold = 0.99f;
+                const int n = static_cast<int> (std::min (static_cast<size_t> (512),
+                                                          in.size() - pos));
+                const float* inPtrs[2] = { in.data() + pos, in.data() + pos };
+                float* outPtrs[2] = { out.data() + pos, out.data() + pos };
+                engine.process (inPtrs, outPtrs, n, p);
+            }
+            // 250..350 ms after the switch (plus engine latency): past
+            // the 200 ms grace period, so the gate is closing/closed.
+            return rms (out, in.size() / 2 + 1440 + 12000,
+                        in.size() / 2 + 1440 + 16800);
+        };
+        const double fastRelease = releaseRms (0.0f);
+        const double slowRelease = releaseRms (500.0f);
+        check (slowRelease > fastRelease * 5.0, "gate release time slows closing",
+               slowRelease / fastRelease);
+    }
+
+    // --- Gate off: pure denoising, VAD parameters have no effect -----------
+    {
+        std::mt19937 rng (99);
+        std::uniform_real_distribution<float> dist (-0.5f, 0.5f);
+        std::vector<float> in (48000 * 2);
+        for (auto& s : in)
+            s = dist (rng);
+
+        // Strictest gate settings, but the gate stage is off: the silent
+        // (non-voice) material must not be muted to the gate floor.
+        EngineParams off;
+        off.vadGateEnabled = false;
+        off.vadThreshold = 0.99f;
+        off.graceBlocks = 0;
+        off.retroBlocks = 10; // must not add latency while the gate is off
+        const auto runOff = runEngine (48000.0, in, off);
+
+        // Same settings with the gate on: closed gate, floor applied.
+        EngineParams on = off;
+        on.vadGateEnabled = true;
+        on.retroBlocks = 0;
+        const auto runOn = runEngine (48000.0, in, on);
+
+        // Gate on with threshold 0 (always open) is the pure-denoise
+        // reference the gate-off output should match.
+        EngineParams open;
+        open.vadThreshold = 0.0f;
+        const auto runOpen = runEngine (48000.0, in, open);
+
+        const double offRms = rms (runOff.outL, 24000, in.size());
+        const double onRms = rms (runOn.outL, 24000, in.size());
+        const double openRms = rms (runOpen.outL, 24000, in.size());
+        check (allFinite (runOff.outL), "gate-off output finite");
+        check (offRms > onRms * 3.0, "gate off does not mute non-voice material",
+               offRms / onRms);
+        check (offRms / openRms > 0.95 && offRms / openRms < 1.05,
+               "gate off matches pure denoising level", offRms / openRms);
+
+        // Threshold/grace/retro variations must not change gate-off
+        // output at all (bit-identical).
+        EngineParams offAlt;
+        offAlt.vadGateEnabled = false;
+        offAlt.vadThreshold = 0.0f;
+        offAlt.graceBlocks = 500;
+        offAlt.retroBlocks = 0;
+        const auto runOffAlt = runEngine (48000.0, in, offAlt);
+        double maxDiff = 0.0;
+        for (size_t i = 0; i < in.size(); ++i)
+            maxDiff = std::max (maxDiff, std::abs (static_cast<double> (runOff.outL[i])
+                                                   - runOffAlt.outL[i]));
+        check (maxDiff == 0.0, "gate off: VAD params do not affect output", maxDiff);
+
+        // Latency: retroactive grace is removed with the gate, and the
+        // actual impulse position matches the reported value.
+        check (runOff.latency == 1440, "gate off reported latency ignores retro",
+               runOff.latency);
+        std::vector<float> impulse (48000, 0.0f);
+        impulse[10000] = 1.0f;
+        EngineParams dryOff = off;
+        dryOff.mix = 0.0f;
+        const auto runImpulse = runEngine (48000.0, impulse, dryOff);
+        check (argMaxAbs (runImpulse.outL) == 10000 + 1440,
+               "gate off impulse at base latency (no retro delay)",
+               argMaxAbs (runImpulse.outL));
+        check (std::abs (runImpulse.outL[10000 + 1440] - 1.0f) < 1e-4f,
+               "gate off impulse not gated", runImpulse.outL[10000 + 1440]);
+    }
+
+    // --- Gate toggle mid-stream: off un-mutes, output stays finite ---------
+    {
+        std::mt19937 rng (5);
+        std::uniform_real_distribution<float> dist (-0.5f, 0.5f);
+        std::vector<float> in (48000 * 2);
+        for (auto& s : in)
+            s = dist (rng);
+        std::vector<float> out (in.size(), 0.0f);
+
+        DenoiseEngine engine;
+        engine.prepare (48000.0, 4096, 2, nullptr);
+        EngineParams p;
+        p.vadThreshold = 0.99f; // gate closed while enabled
+        p.retroBlocks = 5;
+        for (size_t pos = 0; pos < in.size(); pos += 512)
+        {
+            if (pos >= in.size() / 2)
+                p.vadGateEnabled = false; // toggle off halfway (latency drops)
+            const int n = static_cast<int> (std::min (static_cast<size_t> (512),
+                                                      in.size() - pos));
+            const float* inPtrs[2] = { in.data() + pos, in.data() + pos };
+            float* outPtrs[2] = { out.data() + pos, out.data() + pos };
+            engine.process (inPtrs, outPtrs, n, p);
+        }
+        check (allFinite (out), "gate toggle output finite");
+        const double gatedRms = rms (out, 24000, 48000);
+        const double ungatedRms = rms (out, 72000, out.size());
+        check (ungatedRms > gatedRms * 3.0, "toggling gate off un-mutes",
+               ungatedRms / gatedRms);
+        check (engine.getLatencySamples (5, false) == 1440
+                   && engine.getLatencySamples (5, true) == 1440 + 5 * 480,
+               "latency report follows gate state",
+               engine.getLatencySamples (5, true));
     }
 
     // --- Attenuation limit: band-gain floor caps suppression ---------------
