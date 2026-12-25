@@ -7,16 +7,48 @@ LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
 recurrent-neural-network noise suppressor originally trained for speech.
 The stock model tends to treat long tones and vibrato as noise and can
 damage high harmonics of female voices, so this project retrains RNNoise
-and ships both models in one plug-in for direct A/B comparison:
+and is designed to ship both models in one plug-in for direct A/B
+comparison:
 
 - **Original** — the stock RNNoise v0.2 model.
 - **LiveTrack RNNoise** — a general-purpose retrained model (speech/singing mix,
   balanced male/female voices), aimed at keeping talk performance while
-  reducing singing artefacts. *Training in progress; builds without the
-  model blob fall back to Original. See
+  reducing singing artefacts. *Training has not finished yet: until the
+  retrained model lands, every build uses the Original RNNoise weights
+  as a placeholder, the LiveTrack RNNoise entry in the Model menu is
+  disabled, and no retrained-model performance is claimed. See
   [models/README.md](models/README.md) for how the blob is embedded.
   Specialised variants (talk / singing / female voice) may be added to
   the Model menu later.*
+
+## Design goals
+
+The retraining and the plug-in around it target the following. These are
+**goals and training configuration, not measured results** — no
+performance figures are claimed for the retrained model until it exists
+and has passed A/B listening tests against Original (see
+[How the retrained model is made](#how-the-retrained-model-is-made)).
+Until then, what you hear is the stock Original model.
+
+- **Stronger keyboard-noise removal** — keyboard/typing noise is a
+  priority noise type in the training mix, so the retrained model is
+  aimed at suppressing it harder than the stock model does.
+- **Female-voice handling** — balanced male/female voices in training,
+  aimed at reducing the high-harmonic damage the stock model can cause
+  on female voices.
+- **Singing handling** — singing is part of the training mix (see
+  below), aimed at keeping long tones and vibrato from being treated
+  as noise.
+- **Korean training data** — the clean-signal mix is built largely
+  from Korean speech and singing datasets (see
+  [Training datasets](#training-datasets)), rather than the
+  English-centric data behind the stock model.
+- **Expanded parameters** — beyond the original plug-in's scheme, the
+  VAD gate is a separable stage you can switch off, with adjustable
+  Gate Floor and attack/release smoothing, plus an Attenuation Limit
+  (maximum suppression, up to MAX) and sample-rate adaptation
+  (8–192 kHz hosts). See [Parameters](#parameters); every parameter
+  has a recommended default.
 
 The parameter scheme and gate behaviour follow the original RNNoise VST
 plug-in, [werman/noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice)
@@ -26,10 +58,11 @@ gate floor, sample-rate support).
 
 ## Installation
 
-Download the zip for your OS from
-[GitHub Releases](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases)
-(or build it yourself, see Building), then copy the plug-in bundle to
-your host's plug-in folder:
+No packaged release has been published yet, so for now build it
+yourself (see [Building](#building)). Once releases appear on
+[GitHub Releases](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases),
+download the zip for your OS instead. Either way, copy the plug-in
+bundle to your host's plug-in folder:
 
 | OS | VST3 location |
 |---|---|
@@ -74,7 +107,7 @@ is off (their values are kept).
 | Gate Attack | 0–100 ms | 5 ms | Gate stage only. How fast the gate opens (gain smoothing). 5 ms is fast enough not to chop onsets without clicking; 0 ms is instant. |
 | Gate Release | 0–500 ms | 20 ms | Gate stage only. How fast the gate closes towards the Gate Floor. 20 ms avoids pumping/chopping tails; longer is gentler, 0 ms is instant. |
 | Mix | 0–100 % | 100 % | Dry/wet blend. 0 % is dry input only, 100 % is fully processed. The dry signal is delayed by the same amount as the wet, so they stay aligned. Lowering Mix dilutes artefacts. |
-| Attenuation Limit | 0–40 dB / MAX | 15 dB | Maximum suppression RNNoise may apply, as a floor on its per-band gains. The top of the slider is **MAX** (unlimited, stock RNNoise behaviour). A limit around 15 dB keeps suppression artefacts and pumping down while still removing most noise; lower values are gentler. |
+| Attenuation Limit | 0–40 dB / MAX | 15 dB | Maximum suppression RNNoise may apply, as a floor on its per-band gains. The top of the slider is **MAX** (unlimited, stock RNNoise behaviour). A limit around 15 dB is intended to keep suppression artefacts and pumping down; lower values are gentler. |
 | Model | Original / LiveTrack RNNoise | Original¹ | ¹LiveTrack RNNoise when the retrained model is embedded in the build. |
 | Bypass | on/off | off | Engine keeps running while bypassed, so re-engaging is seamless. |
 
@@ -129,8 +162,7 @@ compensation.
 RNNoise itself only works at 48 kHz. The original plug-in therefore
 requires 48 kHz input; LiveTrack RNNoise instead resamples: host rates from
 8 kHz to 192 kHz are converted to 48 kHz and back with
-Blackman-windowed sinc resamplers (the approach used by DirectPipe's
-built-in noise removal). Gate timing always runs at 48 kHz. The
+Blackman-windowed sinc resamplers. Gate timing always runs at 48 kHz. The
 resamplers add a small extra delay on top of the 30 ms + retroactive
 grace (about 3.5 ms at 44.1 kHz), which is included in the latency
 reported to the host. Mono and stereo (dual-mono, linked gate) are
@@ -241,8 +273,9 @@ speech/singing mix, following the upstream RNNoise training pipeline:
 1. **Data preparation** — all audio converted to 48 kHz 16-bit PCM.
    The clean-signal mix for the first (general-purpose) model is
    roughly 70 % speech / 30 % singing with balanced male/female
-   voices. Noise and room impulse responses come from the datasets
-   listed below.
+   voices, drawn largely from Korean speech/singing datasets. Noise
+   and room impulse responses come from the datasets listed below,
+   with keyboard/typing noise emphasised as a priority noise type.
 2. **Feature extraction** — `dump_features` from the RNNoise tree mixes
    clean signal with foreground/background noise at varied SNRs,
    applies filtering, pauses, and RIR reverberation, and writes
@@ -257,9 +290,11 @@ speech/singing mix, following the upstream RNNoise training pipeline:
    blob swap plus rebuild; no code changes.
 
 Acceptance criteria for a model release are listening tests against the
-Original model: talk quality must not regress, while singing artefacts
-(long tones, vibrato) and high-harmonic damage on female voices must
-reduce. No performance figures are claimed until those tests are done.
+Original model: talk quality must not regress, while keyboard-noise
+removal must improve and singing artefacts (long tones, vibrato) and
+high-harmonic damage on female voices must reduce. These are targets
+to be verified by those tests; no performance figures are claimed
+until they are done.
 
 ## Training datasets
 
@@ -312,8 +347,10 @@ are excluded from shipped models.
       on) as its own stage after Mix; off = pure noise suppression with
       the VAD parameters inert and retroactive-grace latency removed.
 - [ ] General-purpose retrained model (speech 70 % / singing 30 %,
-      balanced male/female) embedded as the **LiveTrack RNNoise**
-      model entry, after A/B listening tests vs. Original.
+      balanced male/female, largely Korean data, keyboard noise
+      emphasised) embedded as the **LiveTrack RNNoise** model entry,
+      after A/B listening tests vs. Original. Until this lands, builds
+      use the Original weights as a placeholder.
 - [ ] Specialised model variants added to the Model menu as they are
       trained and verified: talk, singing, female voice.
 - [ ] VST2 builds if a VST2 SDK becomes available to the project

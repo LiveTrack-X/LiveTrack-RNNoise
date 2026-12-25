@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-25 15:49 KST
+Last updated: 2026-12-25 15:55 KST
 
 ## Data
 
@@ -16,9 +16,16 @@ Last updated: 2026-12-25 15:49 KST
 
 ## Training
 
-- Not started yet. After data acquisition completes, the first
+- Not started yet — the plug-in currently runs the Original RNNoise
+  weights as a placeholder and no retrained-model performance is
+  claimed. After data acquisition completes, the first
   general-purpose model (speech 70 % / singing 30 %, balanced
-  male/female) will be trained on a local GPU with early stopping.
+  male/female, largely Korean speech/singing data, keyboard/typing
+  noise emphasised as a priority noise type) will be trained on a
+  local GPU with early stopping. Design goals to verify by A/B
+  listening tests vs. Original: stronger keyboard-noise removal,
+  reduced singing artefacts (long tones/vibrato), reduced
+  high-harmonic damage on female voices, no talk-quality regression.
 - Later experiments (see README roadmap): loss-function γ tuning.
   RNNoise-Ex feature extension was evaluated, performed worse, and
   has been dropped.
