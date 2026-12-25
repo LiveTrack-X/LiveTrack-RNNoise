@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-25 23:10 KST
+Last updated: 2026-12-26 01:42 KST
 
 ## Data
 
@@ -129,7 +129,10 @@ Last updated: 2026-12-25 23:10 KST
 
 ## Next
 
-1. v0.0.1: first packaged release (Windows / Linux / macOS zips from
-   CI on the `v0.0.1` tag).
-2. Listening feedback on v0.0.1, then loss-function experiments
+1. v0.0.2: fixes the Model selector showing "(no choices)" in
+   v0.0.1 (ComboBoxAttachment does not populate items; the editor now
+   adds the parameter choices before attaching, covered by an editor
+   regression test). Release archives are versioned by name
+   (LiveTrackRNNoise-v0.0.2-<platform>.zip), not by CI runner label.
+2. Listening feedback on v0.0.2, then loss-function experiments
    (γ / asymmetric / harmonic / temporal, one at a time).

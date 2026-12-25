@@ -126,6 +126,17 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     addAndMakeVisible (bypassButton);
 
     auto& apvts = processorRef.getValueTreeState();
+
+    // ComboBoxAttachment only synchronises the selected index; it does
+    // not populate the combo box from an AudioParameterChoice. Add the
+    // parameter's choices (IDs are 1-based) before attaching, otherwise
+    // the editor shows an empty "(no choices)" menu even though the
+    // model parameter itself has a valid default.
+    if (auto* modelParameter = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter ("model")))
+        modelCombo.addItemList (modelParameter->choices, 1);
+    else
+        modelCombo.addItemList ({ "Original", "LiveTrack RNNoise" }, 1);
+
     vadGateAttachment = std::make_unique<ButtonAttachment> (apvts, "vadGate", vadGateButton);
     vadThresholdAttachment = std::make_unique<SliderAttachment> (apvts, "vadThreshold", vadThresholdSlider);
     graceAttachment = std::make_unique<SliderAttachment> (apvts, "vadGracePeriod", graceSlider);

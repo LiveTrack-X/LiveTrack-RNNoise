@@ -47,7 +47,7 @@ jobs:
             libfreetype6-dev libfontconfig1-dev \
             libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
             libxinerama-dev libxrandr-dev libxrender-dev \
-            libgl1-mesa-dev libcurl4-openssl-dev
+            libgl1-mesa-dev libcurl4-openssl-dev xvfb
 
       # VST2 is built in CI using the vendored FST headers
       # (thirdparty/FST, GPL-3.0) instead of the Steinberg SDK.
@@ -65,9 +65,11 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
-      - name: Engine tests (44.1/48/96 kHz latency, gate, resampling)
+      # xvfb: the editor regression test instantiates the JUCE editor
+      # (Model selector choices/default), which needs a display.
+      - name: Tests (engine latency/gate/resampling, editor Model selector)
         if: runner.os == 'Linux'
-        run: ctest --test-dir build --output-on-failure
+        run: xvfb-run -a ctest --test-dir build --output-on-failure
 
       - name: Package
         shell: bash
@@ -84,13 +86,29 @@ jobs:
           done
           echo "Packaged files:"
           find staging -maxdepth 2
-          (cd staging && cmake -E tar cf "../LiveTrackRNNoise-${{ matrix.os }}.zip" --format=zip .)
+          # Archive names carry the plug-in version and a plain platform
+          # name (LiveTrackRNNoise-v0.0.2-windows.zip), never the CI
+          # runner label (windows-latest etc.), so a downloaded file
+          # says which version it is. Version source of truth is the
+          # CMake project version, same as the editor footer.
+          version=$(sed -n 's/^project(LiveTrackRNNoise VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt)
+          case "${{ matrix.os }}" in
+            windows-*) platform=windows ;;
+            ubuntu-*)  platform=linux ;;
+            macos-*)   platform=macos ;;
+            *)         platform="${{ matrix.os }}" ;;
+          esac
+          archive="LiveTrackRNNoise-v${version}-${platform}.zip"
+          echo "ARCHIVE_NAME=${archive}" >> "$GITHUB_ENV"
+          echo "ARTEFACT_NAME=LiveTrackRNNoise-v${version}-${platform}" >> "$GITHUB_ENV"
+          (cd staging && cmake -E tar cf "../${archive}" --format=zip .)
+          ls -l "${archive}"
 
       - name: Upload artefact
         uses: actions/upload-artifact@v4
         with:
-          name: LiveTrackRNNoise-${{ matrix.os }}
-          path: LiveTrackRNNoise-${{ matrix.os }}.zip
+          name: ${{ env.ARTEFACT_NAME }}
+          path: ${{ env.ARCHIVE_NAME }}
           if-no-files-found: error
 
   release:

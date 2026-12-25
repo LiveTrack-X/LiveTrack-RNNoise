@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(LiveTrackRNNoise VERSION 0.0.1 LANGUAGES C CXX)
+project(LiveTrackRNNoise VERSION 0.0.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -206,9 +206,9 @@ target_link_libraries(LiveTrackRNNoise
         juce::juce_recommended_warning_flags)
 
 # ---------------------------------------------------------------------------
-# Engine tests (no JUCE; see tests/engine_test.cpp)
+# Tests (engine: no JUCE; editor: JUCE GUI, needs a display or Xvfb)
 # ---------------------------------------------------------------------------
-option(LIVETRACK_RNNOISE_BUILD_TESTS "Build DenoiseEngine tests" OFF)
+option(LIVETRACK_RNNOISE_BUILD_TESTS "Build DenoiseEngine and editor tests" OFF)
 if(LIVETRACK_RNNOISE_BUILD_TESTS)
     enable_testing()
     add_executable(livetrack_rnnoise_engine_test
@@ -217,4 +217,15 @@ if(LIVETRACK_RNNOISE_BUILD_TESTS)
     target_include_directories(livetrack_rnnoise_engine_test PRIVATE Source)
     target_link_libraries(livetrack_rnnoise_engine_test PRIVATE rnnoise)
     add_test(NAME engine COMMAND livetrack_rnnoise_engine_test)
+
+    # Regression test for the Model selector showing "(no choices)":
+    # ComboBoxAttachment does not populate items, the editor must.
+    add_executable(livetrack_rnnoise_editor_test
+        tests/editor_test.cpp)
+    target_include_directories(livetrack_rnnoise_editor_test PRIVATE
+        Source
+        "${CMAKE_CURRENT_BINARY_DIR}/LiveTrackRNNoise_artefacts/JuceLibraryCode")
+    target_link_libraries(livetrack_rnnoise_editor_test
+        PRIVATE LiveTrackRNNoise juce::juce_gui_basics rnnoise)
+    add_test(NAME editor COMMAND livetrack_rnnoise_editor_test)
 endif()
