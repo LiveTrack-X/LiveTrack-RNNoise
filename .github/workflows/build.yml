@@ -1,0 +1,99 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed by the release job on tags
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-14: JUCE 7.0.12 predates the newest Xcode on macos-latest.
+        os: [windows-latest, ubuntu-latest, macos-14]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache fetched dependencies (JUCE, RNNoise)
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: deps-${{ matrix.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/RnnoiseGainFloorPatch.cmake') }}
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev libjack-jackd2-dev \
+            libfreetype6-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev \
+            libgl1-mesa-dev libcurl4-openssl-dev
+
+      # VST2 is not built in CI: the VST2 SDK cannot be redistributed.
+      # See the README "VST2" section for local builds with your own SDK.
+      - name: Configure
+        shell: bash
+        run: |
+          extra=""
+          if [ "$RUNNER_OS" = "Linux" ]; then extra="-DLIVETRACK_RNNOISE_BUILD_TESTS=ON"; fi
+          cmake -B build -DCMAKE_BUILD_TYPE=Release $extra
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Engine tests (44.1/48/96 kHz latency, gate, resampling)
+        if: runner.os == 'Linux'
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p staging
+          # JUCE artefact layout: build/LiveTrackRNNoise_artefacts/[Release/]<Format>/
+          for fmt in VST3 AU Standalone; do
+            for dir in "build/LiveTrackRNNoise_artefacts/Release/$fmt" "build/LiveTrackRNNoise_artefacts/$fmt"; do
+              if [ -d "$dir" ]; then
+                cp -R "$dir"/. staging/
+              fi
+            done
+          done
+          echo "Packaged files:"
+          find staging -maxdepth 2
+          cmake -E tar cf "LiveTrackRNNoise-${{ matrix.os }}.zip" --format=zip -C staging .
+
+      - name: Upload artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveTrackRNNoise-${{ matrix.os }}
+          path: LiveTrackRNNoise-${{ matrix.os }}.zip
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artefacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artefacts
+          merge-multiple: true
+
+      - name: Attach to GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artefacts/*.zip
+          generate_release_notes: true
