@@ -1,38 +1,58 @@
 # Project status
 
-Last updated: 2026-12-25 17:07 KST
+Last updated: 2026-12-25 17:10 KST
 
 ## Data
 
 - **Public datasets**: acquisition complete on the training machine,
-  89.6 GB / 69 files (xiph tts_speech 67 GB + background/foreground/
+  89.6 GB / 69 files (xiph tts_speech + background/foreground/
   contrib/synthetic noise + measured RIRs, VocalSet, Zeroth-Korean,
-  FLEURS ko, keyboard/click transients). Common Voice ko is blocked
-  behind an account/consent step and is not included. See the
-  dataset table in [README.md](README.md#training-datasets).
+  FLEURS ko, keyboard/click transients), plus a second public batch
+  (LJSpeech, Choral Singing Dataset, PJS, FSD50K keyboard subset,
+  DEMAND). Common Voice ko is blocked behind an account/consent step
+  and is not included. Non-commercial (NC) singing corpora are
+  excluded from product training. See the dataset table in
+  [README.md](README.md#training-datasets).
 - **AI Hub datasets** (다화자 가창 465, 다음색 가이드보컬 473,
   KsponSpeech 123, 자유대화 스튜디오 109 — 출처: AI 허브,
-  aihub.or.kr): 26 of 28 files downloaded (122 GB). Complete:
-  KsponSpeech 7/7, 다화자 가창 12/12. Two large files remain
-  (가이드보컬 1 file, 자유대화 스튜디오 1 file) and are being
-  re-fetched; training data preparation is proceeding with the
-  completed sets in the meantime.
+  aihub.or.kr): 26 of 28 files downloaded. Complete: KsponSpeech,
+  다화자 가창 (all genres). The two remaining files (가이드보컬
+  training source, 자유대화 스튜디오 studio-1 source) are very large
+  and were **dropped for this training run** after the training
+  machine's disk filled during download; the completed sets already
+  cover Korean singing (465 + 가이드보컬 validation split) and
+  Korean studio speech (자유대화 studio-2), so re-downloading them is
+  optional for a later run, not a blocker. Original AI Hub audio is
+  never redistributed; only derived model weights ship.
 
 ## Training
 
-- Data preparation and pilot pipeline setup are in progress on a
-  local GPU (feature extraction, loudness normalisation, effective
-  voiced-time ratio check for speech 70 % / singing 30 %, fixed
-  listening smoke-test set). The plug-in currently runs the Original
-  RNNoise weights as a placeholder and no retrained-model
-  performance is claimed. The first
-  general-purpose model (speech 70 % / singing 30 %, balanced
-  male/female, largely Korean speech/singing data, keyboard/typing
-  noise emphasised as a priority noise type) will be trained on a
-  local GPU with early stopping. Design goals to verify by A/B
-  listening tests vs. Original: stronger keyboard-noise removal,
-  reduced singing artefacts (long tones/vibrato), reduced
-  high-harmonic damage on female voices, no talk-quality regression.
+- **Pilot run complete** (public data only): speech/singing mix with
+  loudness normalisation (per-clip RMS, segment-wise for long singing
+  takes), RIR reverberation, foreground transient noise raised to
+  25 % of sequences (keyboard/click ≈ 12.5 %). 16,000 feature
+  sequences, 14 epochs, best validation loss 0.0831 (epoch 13;
+  per-condition validation: male/female talk, male/female singing).
+  A/B smoke samples vs. Original (fixed 10-segment set: male/female
+  talk, male/female singing, keyboard+talk, click+talk, soft female
+  long tone, female vibrato, breathy male singing+keyboard, female
+  belt+fan noise) show large singing improvements and roughly neutral
+  talk; full metrics will be published with the main model. The pilot
+  model is not shipped.
+- **Main training started 2026-12-25 ~17:05 KST** on a local GPU:
+  48,000 feature sequences from a 61.5 h clean pool assembled to
+  speech 69.9 % / singing 30.1 % by **effective voiced time**
+  (silence excluded; known-gender voiced time female 26.6 % /
+  male 24.9 %, remainder gender-unlabelled speech). Sources: xiph
+  speech, KsponSpeech, 자유대화 스튜디오, Zeroth-Korean, FLEURS ko,
+  LJSpeech (speech); 다화자 가창, 가이드보컬, VocalSet, Choral
+  Singing Dataset, PJS (singing). Noise: xiph background/contrib/
+  synthetic + DEMAND; foreground 25 % of sequences, of which
+  keyboard/click 15 % (FSD50K real keyboard + synthesised
+  keyboard/click). Batch 64, up to 80 epochs (60,000 updates),
+  early stopping (patience 8) on mean validation loss across six
+  conditions (male/female talk, male/female singing, Korean
+  male/female singing). Progress is recorded here at checkpoints.
 - Later experiments (see README roadmap): loss-function γ tuning.
   RNNoise-Ex feature extension was evaluated, performed worse, and
   has been dropped.
@@ -93,8 +113,8 @@ Last updated: 2026-12-25 17:07 KST
 
 ## Next
 
-1. Finish data downloads; confirm dataset manifest.
-2. Train general-purpose model (early stopping); A/B listening test
-   vs. Original.
-3. Embed model blob, tag a release (CI workflow push needs the
-   `workflow` token scope first).
+1. Main training to early stopping; export quantised weights + blob.
+2. A/B listening test vs. Original on the fixed smoke set; publish
+   metrics with the model.
+3. Embed model blob, rebuild, verify plug-in, tag a release (CI
+   workflow push needs the `workflow` token scope first).
