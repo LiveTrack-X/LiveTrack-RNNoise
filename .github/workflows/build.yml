@@ -14,6 +14,14 @@ jobs:
   build:
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    env:
+      # JUCE 7.0.12 (pinned for VST2) calls CGWindowListCreateImage, which
+      # the macOS 15 SDK marks unavailable at a 15.0 deployment target.
+      # The env var (not just -DCMAKE_OSX_DEPLOYMENT_TARGET) is required
+      # because JUCE's juceaide bootstrap re-invokes CMake without
+      # forwarding cache variables, but inherits the environment.
+      # Ignored on Windows/Linux.
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     strategy:
       fail-fast: false
       matrix:
