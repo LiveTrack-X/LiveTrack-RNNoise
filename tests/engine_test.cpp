@@ -7,6 +7,10 @@
 // quality. Build with -DLIVETRACK_RNNOISE_BUILD_TESTS=ON, run ctest.
 #include "DenoiseEngine.h"
 
+// Embedded retrained-model blob (generated header), for the regression
+// test below: the shipped blob must actually load.
+#include "LiveTrackRNNoiseModelData.h"
+
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -32,10 +36,10 @@ struct Run
 
 /** Feeds mono input (duplicated to stereo) in host-like blocks. */
 Run runEngine (double rate, const std::vector<float>& input, const EngineParams& params,
-               int blockSize = 512)
+               int blockSize = 512, RNNModel* retrainedModel = nullptr)
 {
     DenoiseEngine engine;
-    engine.prepare (rate, 4096, 2, nullptr);
+    engine.prepare (rate, 4096, 2, retrainedModel);
 
     Run run;
     run.latency = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
@@ -407,6 +411,86 @@ int main()
                limRms / maxRms);
         check (limRms / inRms > 0.35 && limRms / inRms < 0.75,
                "6dB limit output near -6dB of input", limRms / inRms);
+    }
+
+    // --- Retrained model blob actually loads and runs -----------------------
+    // Regression test for the v0.0.1/v0.0.2 bug: the shipped blob's
+    // dense_out/vad_dense layers are 1536-wide ([conv2,gru1,gru2,gru3]
+    // concat, the training architecture) but the stock RNNoise v0.2
+    // tarball init expected 384, so rnnoise_create returned NULL and
+    // DenoiseEngine silently fell back to Original -- selecting
+    // "LiveTrack RNNoise" actually ran the stock model. The blob ships
+    // in this repository, so it must be embedded and must load.
+    {
+        check (LIVETRACK_RNNOISE_HAS_MODEL == 1, "retrained model blob embedded",
+               LIVETRACK_RNNOISE_HAS_MODEL);
+#if LIVETRACK_RNNOISE_HAS_MODEL
+        RNNModel* model = rnnoise_model_from_buffer (kLiveTrackRNNoiseModelData,
+                                                     kLiveTrackRNNoiseModelDataSize);
+        check (model != nullptr, "retrained model buffer wrapped");
+        DenoiseState* state = model != nullptr ? rnnoise_create (model) : nullptr;
+        check (state != nullptr, "retrained model state created (not NULL fallback)");
+
+        // Speech-like harmonic + noise input, int16-scaled as RNNoise expects.
+        std::mt19937 rng (2026);
+        std::uniform_real_distribution<float> dist (-2000.0f, 2000.0f);
+        auto makeInput = [&] {
+            std::vector<float> in (48000 * 2);
+            for (size_t i = 0; i < in.size(); ++i)
+                in[i] = 8000.0f * std::sin (2.0f * 3.14159265f * 220.0f
+                                            * static_cast<float> (i) / 48000.0f)
+                      + 3000.0f * std::sin (2.0f * 3.14159265f * 440.0f
+                                            * static_cast<float> (i) / 48000.0f)
+                      + dist (rng);
+            return in;
+        };
+
+        if (state != nullptr)
+        {
+            const auto in = makeInput();
+            std::vector<float> out (in.size(), 0.0f);
+            float vad = -1.0f;
+            for (size_t pos = 0; pos + 480 <= in.size(); pos += 480)
+                vad = rnnoise_process_frame (state, out.data() + pos, in.data() + pos);
+            check (allFinite (out), "retrained model output finite");
+            check (vad >= 0.0f && vad <= 1.0f, "retrained model VAD in [0,1]", vad);
+            check (rms (out, 24000, out.size()) > 0.0, "retrained model output not silent",
+                   rms (out, 24000, out.size()));
+            rnnoise_destroy (state);
+        }
+
+        // Through DenoiseEngine: modelIndex 1 must produce audibly
+        // different output from modelIndex 0 (Original). Identical
+        // output is exactly what the silent-fallback bug produced.
+        {
+            std::vector<float> in (48000 * 2);
+            std::mt19937 rng2 (2026);
+            std::uniform_real_distribution<float> dist2 (-0.06f, 0.06f);
+            for (size_t i = 0; i < in.size(); ++i)
+                in[i] = 0.25f * std::sin (2.0f * 3.14159265f * 220.0f
+                                          * static_cast<float> (i) / 48000.0f)
+                      + 0.09f * std::sin (2.0f * 3.14159265f * 440.0f
+                                          * static_cast<float> (i) / 48000.0f)
+                      + dist2 (rng2);
+            EngineParams p;
+            p.vadGateEnabled = false; // isolate the denoising model itself
+            p.gainFloor = 0.0f;       // MAX: no attenuation limit
+            p.modelIndex = 0;
+            const auto runOriginal = runEngine (48000.0, in, p, 512, model);
+            p.modelIndex = 1;
+            const auto runRetrained = runEngine (48000.0, in, p, 512, model);
+            double maxDiff = 0.0;
+            for (size_t i = 0; i < in.size(); ++i)
+                maxDiff = std::max (maxDiff, std::abs (static_cast<double> (runOriginal.outL[i])
+                                                       - runRetrained.outL[i]));
+            check (allFinite (runRetrained.outL), "engine retrained-model output finite");
+            check (maxDiff > 0.01, "engine model 1 differs from Original (no silent fallback)",
+                   maxDiff);
+        }
+
+        if (model != nullptr)
+            rnnoise_model_free (model);
+#endif
     }
 
     std::printf ("%s (%d failures)\n", failures == 0 ? "ALL PASS" : "FAILURES", failures);

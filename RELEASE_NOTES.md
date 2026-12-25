@@ -1,12 +1,26 @@
-# LiveTrack RNNoise v0.0.2
+# LiveTrack RNNoise v0.0.3
 
 ## English
 
-This release fixes the Model menu appearing empty ("(no choices)") in
-v0.0.1. The menu now shows both choices — **Original** and
-**LiveTrack RNNoise** — and the retrained LiveTrack RNNoise model is
-selected by default. Download file names also carry the version now
-(for example `LiveTrackRNNoise-v0.0.2-windows.zip`).
+**Important fix: the retrained model now actually runs.** In v0.0.1
+and v0.0.2, selecting **LiveTrack RNNoise** in the Model menu silently
+ran the **Original** model instead. The retrained model was trained
+with the current upstream RNNoise training architecture, whose
+`dense_out`/`vad_dense` layers take the concatenation
+[conv2, gru1, gru2, gru3] (1536 inputs), while the stock RNNoise v0.2
+runtime the plug-in was built against only accepts the stock model's
+384-wide dense input — so model creation failed and the engine fell
+back to Original without telling anyone. v0.0.3 patches the RNNoise
+runtime so both models run in one binary (stock arrays keep a
+separate 384-wide init; the retrained blob gets the 1536-wide init
+and concat path, including the current upstream gain smoothing), and
+adds regression tests that fail if the embedded model does not load
+or if its output matches Original. If you compared models on
+v0.0.1/v0.0.2 and heard no difference, that is why — please compare
+again on v0.0.3.
+
+Download file names carry the version
+(for example `LiveTrackRNNoise-v0.0.3-windows.zip`).
 
 VST2 and VST3 builds for Windows / Linux / macOS are attached (plus
 AU / Standalone where the platform supports them). VST2 is built with
@@ -50,7 +64,8 @@ Every parameter is adjustable; these are the recommended defaults.
 
 ### A/B numbers (vs. Original)
 
-Measured on a fixed 10-segment listening set with background noise at
+Measured offline with the retrained model running in the training
+runtime, on a fixed 10-segment listening set with background noise at
 5 dB SNR. Final judgement is by ear.
 
 | Condition | Metric | Original | LiveTrack RNNoise |
@@ -71,11 +86,23 @@ reduced, while talk performance is essentially maintained.
 
 ## 한국어
 
-v0.0.1의 Model 선택 메뉴가 비어 보이던("(no choices)") 버그를 고친
-릴리스입니다. 이제 Model 메뉴에 **Original**과 **LiveTrack RNNoise**
-두 선택지가 표시되고, 기본값은 재학습 모델(LiveTrack RNNoise)입니다.
-다운로드 파일 이름에도 버전이 들어갑니다
-(예: `LiveTrackRNNoise-v0.0.2-windows.zip`).
+**중요 수정: 이제 재학습 모델이 실제로 동작합니다.** v0.0.1과
+v0.0.2에서는 Model 메뉴에서 **LiveTrack RNNoise**를 골라도 실제로는
+**Original** 모델이 조용히 대신 돌고 있었습니다. 재학습 모델은
+현재 upstream RNNoise 학습 아키텍처로 학습됐는데, 이 구조는
+`dense_out`/`vad_dense` 입력이 [conv2, gru1, gru2, gru3] 연결
+(1536차원)인 반면, 플러그인이 빌드된 stock RNNoise v0.2 런타임은
+기존 모델의 384차원 입력만 받아들여서 모델 생성이 실패했고,
+엔진이 아무 표시 없이 Original로 폴백했습니다. v0.0.3은 RNNoise
+런타임을 패치해 두 모델이 한 바이너리에서 모두 돌게 했고(기존
+배열은 384차원 init을 따로 유지, 재학습 블롭은 1536차원 init과
+연결 경로 및 현재 upstream 게인 스무딩 적용), 내장 모델이 로드되지
+않거나 출력이 Original과 같으면 실패하는 회귀 테스트를 추가했습니다.
+v0.0.1/v0.0.2에서 모델을 비교했는데 차이가 없었다면 그 때문입니다.
+v0.0.3에서 다시 비교해 주세요.
+
+다운로드 파일 이름에 버전이 들어갑니다
+(예: `LiveTrackRNNoise-v0.0.3-windows.zip`).
 
 Windows / Linux / macOS용 VST2·VST3(및 플랫폼별 AU·Standalone)
 zip이 첨부되어 있습니다. VST2는 Steinberg SDK 대신 GPL-3.0 FST
@@ -117,7 +144,8 @@ zip이 첨부되어 있습니다. VST2는 Steinberg SDK 대신 GPL-3.0 FST
 
 ### A/B 수치 요약 (Original 대비)
 
-고정 청음 세트 10구간, 배경잡음 5 dB SNR 기준 측정입니다.
+재학습 모델을 학습 런타임에서 실행해 측정한 오프라인 수치입니다.
+고정 청음 세트 10구간, 배경잡음 5 dB SNR 기준입니다.
 최종 판정은 청취 기준입니다.
 
 | 조건 | 지표 | Original | LiveTrack RNNoise |

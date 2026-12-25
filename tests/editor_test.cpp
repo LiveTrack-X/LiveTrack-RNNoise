@@ -61,11 +61,14 @@ int main()
     check (combo->getItemText (1) == "LiveTrack RNNoise",
            "second choice is LiveTrack RNNoise", combo->getItemText (1));
 
-    // The retrained model blob ships in this repository, so it is the
-    // default selection; without a blob the editor must fall back to
-    // Original. Either way the visible selection and the parameter
-    // value have to agree.
-    const int expectedIndex = processor.hasRetrainedModel() ? 1 : 0;
+    // The retrained model blob ships in this repository, so it must
+    // actually load (hasRetrainedModel() probes rnnoise_create, it is
+    // not just "blob present") and be the default selection. In
+    // v0.0.1/v0.0.2 the blob was rejected by the stock init and the
+    // engine silently ran Original; this check would have caught it.
+    check (processor.hasRetrainedModel(),
+           "retrained model loads (state creation succeeds)");
+    const int expectedIndex = 1;
     auto* modelValue = processor.getValueTreeState().getRawParameterValue ("model");
     check (combo->getSelectedItemIndex() == expectedIndex,
            "default model selection is shown",

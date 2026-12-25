@@ -147,6 +147,25 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
     // The embedded buffer is static storage, so it stays valid for the
     // model's whole lifetime as rnnoise_model_from_buffer requires.
     retrainedModel = rnnoise_model_from_buffer (kLiveTrackRNNoiseModelData, kLiveTrackRNNoiseModelDataSize);
+
+    // Probe an actual DenoiseState: rnnoise_model_from_buffer only wraps
+    // the blob, it does not validate it. In v0.0.1/v0.0.2 the blob's
+    // 1536-wide dense/vad layers were rejected by the stock v0.2
+    // init_rnnoise (384-wide), rnnoise_create returned NULL, and the
+    // engine silently fell back to Original while the UI claimed the
+    // retrained model was running. If the probe fails, drop the model
+    // so hasRetrainedModel() is truthful and the editor disables the
+    // choice instead of pretending.
+    if (retrainedModel != nullptr)
+    {
+        if (auto* probe = rnnoise_create (retrainedModel))
+            rnnoise_destroy (probe);
+        else
+        {
+            rnnoise_model_free (retrainedModel);
+            retrainedModel = nullptr;
+        }
+    }
 #endif
 
     // Both affect reported latency: retroactive grace only counts while

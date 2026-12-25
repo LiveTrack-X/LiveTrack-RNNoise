@@ -37,14 +37,21 @@ tarball. RNNoise is licensed under the BSD 3-Clause License:
 The full license text also ships in the RNNoise tarball (`COPYING`).
 
 **Modification:** LiveTrack RNNoise applies a small patch to the fetched
-RNNoise sources at build time (`cmake/RnnoiseGainFloorPatch.cmake`): a
-per-state band-gain floor (`gain_floor`) plus a
+RNNoise sources at build time (`cmake/RnnoiseGainFloorPatch.cmake`):
+a per-state band-gain floor (`gain_floor`) plus a
 `rnnoise_set_gain_floor()` setter, used for the Attenuation Limit
-parameter. The BSD 3-Clause license above permits this modification and
-redistribution; the copyright notices are retained, and neither the
-name of the copyright holder nor contributors is used to endorse this
-project. Model weights and all other processing are unmodified; with
-the limit at MAX the floor is 0 and behaviour is stock RNNoise.
+parameter; and retrained-model support — the shipped LiveTrack model
+was trained with the current upstream training architecture, whose
+`dense_out`/`vad_dense` layers take the concatenation
+[conv2, gru1, gru2, gru3] (1536 inputs), so the patch adds a
+1536-wide init/concat path for the retrained blob (including the
+current upstream energy-compensated gain smoothing on that path)
+while the stock v0.2 arrays keep a separate 384-wide init and stock
+behaviour. The BSD 3-Clause license above permits these modifications
+and redistribution; the copyright notices are retained, and neither
+the name of the copyright holder nor contributors is used to endorse
+this project. With the Attenuation Limit at MAX the floor is 0, and
+the Original model behaves as stock RNNoise v0.2.
 
 ## JUCE
 

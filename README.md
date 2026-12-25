@@ -57,7 +57,7 @@ gate; see Parameters).
 
 Download the zip for your OS from
 [GitHub Releases](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases)
-— file names carry the version, e.g. `LiveTrackRNNoise-v0.0.2-windows.zip`
+— file names carry the version, e.g. `LiveTrackRNNoise-v0.0.3-windows.zip`
 (or build it yourself — see [Building](#building)), then copy the
 plug-in bundle to your host's plug-in folder:
 
@@ -222,7 +222,9 @@ Artefacts in `build/LiveTrackRNNoise_artefacts/Release/`
 `Standalone/LiveTrack RNNoise`). Copy the `.vst3` bundle to `~/.vst3/`.
 
 Tests — engine (latency/alignment at 44.1/48/96 kHz, gate on/off,
-resampling) and editor (Model selector choices and default) — can be
+resampling, and that the embedded retrained model actually loads and
+differs from Original) and editor (Model selector choices, default,
+and retrained-model load) — can be
 built and run with:
 
 ```sh
@@ -278,9 +280,16 @@ speech/singing mix, following the upstream RNNoise training pipeline:
    clean signal with foreground/background noise at varied SNRs,
    applies filtering, pauses, and RIR reverberation, and writes
    training features.
-3. **Training** — `train_rnnoise.py` trains the network (same
-   architecture as stock RNNoise, so latency and CPU cost are
-   unchanged).
+3. **Training** — `train_rnnoise.py` trains the network. Note the
+   current upstream training architecture feeds `dense_out`/`vad_dense`
+   from the concatenation [conv2, gru1, gru2, gru3] (1536 inputs),
+   while the stock RNNoise v0.2 release model uses gru3 alone (384).
+   The build patches the fetched RNNoise sources
+   (`cmake/RnnoiseGainFloorPatch.cmake`) so both run in one binary:
+   the stock arrays keep a separate 384-wide init, the retrained blob
+   gets the 1536-wide init and concat path. (v0.0.1/v0.0.2 lacked
+   this patch, so the retrained model silently failed to load and
+   Original ran instead; fixed in v0.0.3, with regression tests.)
 4. **Export & embedding** — the trained weights are exported as a
    binary blob and embedded into the plug-in at build time
    (`models/livetrack_rnnoise_model.bin`, see

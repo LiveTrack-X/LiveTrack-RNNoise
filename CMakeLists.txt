@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(LiveTrackRNNoise VERSION 0.0.2 LANGUAGES C CXX)
+project(LiveTrackRNNoise VERSION 0.0.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,8 +42,10 @@ FetchContent_Declare(JUCE
 FetchContent_Declare(rnnoise
     URL https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz
     URL_HASH SHA256=90fce4b00b9ff24c08dbfe31b82ffd43bae383d85c5535676d28b0a2b11c0d37
-    # Adds rnnoise_set_gain_floor() for the Attenuation Limit parameter.
-    # BSD-3-Clause permits this modification; see THIRD_PARTY_NOTICES.md.
+    # Adds rnnoise_set_gain_floor() for the Attenuation Limit parameter
+    # and retrained-model support (1536-wide dense/vad; the stock arrays
+    # keep a separate 384-wide init). BSD-3-Clause permits these
+    # modifications; see THIRD_PARTY_NOTICES.md.
     PATCH_COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=<SOURCE_DIR>
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RnnoiseGainFloorPatch.cmake")
@@ -213,8 +215,11 @@ if(LIVETRACK_RNNOISE_BUILD_TESTS)
     enable_testing()
     add_executable(livetrack_rnnoise_engine_test
         tests/engine_test.cpp
-        Source/DenoiseEngine.cpp)
-    target_include_directories(livetrack_rnnoise_engine_test PRIVATE Source)
+        Source/DenoiseEngine.cpp
+        "${LIVETRACK_RNNOISE_MODEL_HEADER}")
+    target_include_directories(livetrack_rnnoise_engine_test PRIVATE
+        Source
+        "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(livetrack_rnnoise_engine_test PRIVATE rnnoise)
     add_test(NAME engine COMMAND livetrack_rnnoise_engine_test)
 
