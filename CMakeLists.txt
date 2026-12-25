@@ -30,7 +30,12 @@ include(FetchContent)
 FetchContent_Declare(JUCE
     GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
     GIT_TAG 7.0.12
-    GIT_SHALLOW TRUE)
+    GIT_SHALLOW TRUE
+    # Lets the VST2 client compile against the vendored FST headers
+    # instead of the Steinberg SDK; see cmake/JuceFstPatch.cmake.
+    PATCH_COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=<SOURCE_DIR>
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/JuceFstPatch.cmake")
 
 # The release tarball (unlike the git tree) contains the generated default
 # model weights, src/rnnoise_data.c.
@@ -186,11 +191,10 @@ else()
     target_compile_definitions(LiveTrackRNNoise PUBLIC JUCE_USE_CURL=0)
 endif()
 
-if(NOT LIVETRACK_RNNOISE_BUILD_VST2)
-    # Without a VST2 SDK, the VST3 client must not try to include VST2
-    # headers for preset compatibility.
-    target_compile_definitions(LiveTrackRNNoise PUBLIC JUCE_VST3_CAN_REPLACE_VST2=0)
-endif()
+# The FST headers have no vstfxstore.h, so the VST3 client must not try
+# to include VST2 headers for preset compatibility (same as
+# werman/noise-suppression-for-voice).
+target_compile_definitions(LiveTrackRNNoise PUBLIC JUCE_VST3_CAN_REPLACE_VST2=0)
 
 target_link_libraries(LiveTrackRNNoise
     PRIVATE
