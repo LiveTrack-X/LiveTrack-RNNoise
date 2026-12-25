@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-25 19:15 KST
+Last updated: 2026-12-25 19:59 KST
 
 ## Data
 
@@ -96,9 +96,10 @@ Last updated: 2026-12-25 19:15 KST
 - Verified locally on Linux: CMake configure + VST3/Standalone build,
   engine tests pass (44.1/48/96 kHz latency & alignment, gate on/off
   incl. gate-off purity and latency, attenuation limit, resampling).
-- CI (`.github/workflows/build.yml`, local commit only — push blocked:
-  the available token lacks Contents/Workflows write permission on
-  this repository, 403 on upload): VST3 (+ AU/Standalone
+- CI (`.github/workflows/build.yml`, pushed 2026-12-25 after the token
+  was granted Contents write permission; first run
+  https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51774237407
+  started the same day): VST3 (+ AU/Standalone
   where supported) matrix for Windows / Linux / macOS-14, engine tests
   on Linux, per-OS zips, GitHub release on `v*` tags. **VST2 cannot be
   built in CI on any platform** (SDK redistribution prohibited since
@@ -129,5 +130,5 @@ Last updated: 2026-12-25 19:15 KST
 
 1. Listening confirmation of the embedded model (talk / singing /
    female voice / keyboard) before tagging a release.
-2. Tag a release (CI workflow push needs the `workflow` token scope
-   first; Windows/macOS builds run in CI once pushed).
+2. Confirm the first CI run (Windows / Linux / macOS-14) passes, then
+   tag a release.
