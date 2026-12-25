@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-25 17:40 KST
+Last updated: 2026-12-25 18:13 KST
 
 ## Data
 
@@ -52,8 +52,8 @@ Last updated: 2026-12-25 17:40 KST
   keyboard/click). Batch 64, up to 80 epochs (60,000 updates),
   early stopping (patience 8) on mean validation loss across six
   conditions (male/female talk, male/female singing, Korean
-  male/female singing). Progress: epoch 10/80 at 17:40 KST,
-  validation loss 0.124 (epoch 1) → 0.0952 (epoch 10, best so far);
+  male/female singing). Progress: epoch 20/80 at 18:13 KST,
+  validation loss 0.124 (epoch 1) → 0.0910 (epoch 19, best so far);
   ~3.3 min/epoch.
 - Later experiments (see README roadmap): loss-function γ tuning.
   RNNoise-Ex feature extension was evaluated, performed worse, and
