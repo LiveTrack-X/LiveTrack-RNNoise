@@ -2,19 +2,44 @@
 // Copyright (C) 2026 LiveTrack
 #include "PluginEditor.h"
 
+#include <initializer_list>
+
 namespace livetrack_rnnoise {
 
 namespace {
-void setupSlider (juce::Slider& slider, juce::Label& label, const juce::String& text,
-                  juce::Component& parent)
-{
-    slider.setSliderStyle (juce::Slider::LinearHorizontal);
-    slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
-    parent.addAndMakeVisible (slider);
+const juce::Colour background { 0xff101819 };
+const juce::Colour surface { 0xff192425 };
+const juce::Colour well { 0xff121d1e };
+const juce::Colour border { 0xff344647 };
+const juce::Colour ink { 0xfff0f7f6 };
+const juce::Colour secondary { 0xffacbfbd };
+const juce::Colour accent { 0xff70dfc3 };
+const juce::Colour warning { 0xffffc581 };
 
+constexpr int inset = 16;
+constexpr int fieldHeight = 43;
+
+void styleLabel (juce::Label& label, const juce::String& text, float size,
+                 juce::Colour colour, int style = juce::Font::plain)
+{
     label.setText (text, juce::dontSendNotification);
-    label.attachToComponent (&slider, true);
-    parent.addAndMakeVisible (label);
+    label.setFont (juce::Font (size, style));
+    label.setColour (juce::Label::textColourId, colour);
+    label.setBorderSize ({});
+    label.setInterceptsMouseClicks (false, false);
+}
+
+void layoutFields (juce::Rectangle<int> row, std::initializer_list<juce::Component*> fields)
+{
+    constexpr int gap = 16;
+    const auto count = static_cast<int> (fields.size());
+    const int width = (row.getWidth() - gap * (count - 1)) / count;
+
+    for (auto* field : fields)
+    {
+        field->setBounds (row.removeFromLeft (width));
+        row.removeFromLeft (gap);
+    }
 }
 
 /** Parses "v1.2.3" / "1.2" into numeric components. Empty on failure. */
@@ -85,116 +110,158 @@ void LiveTrackRNNoiseEditor::UpdateChecker::run()
     });
 }
 
-//==============================================================================
-LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& processor)
-    : AudioProcessorEditor (&processor), processorRef (processor)
+LiveTrackRNNoiseEditor::Panel::Panel (const char* title, const char* id)
 {
-    titleLabel.setText ("LiveTrack RNNoise", juce::dontSendNotification);
-    titleLabel.setFont (juce::Font (22.0f, juce::Font::bold));
-    titleLabel.setJustificationType (juce::Justification::centredLeft);
-    addAndMakeVisible (titleLabel);
+    setComponentID (id);
+    styleLabel (heading, title, 16.0f, ink, juce::Font::bold);
+    addAndMakeVisible (heading);
+}
 
-    // Groups are added first so they draw behind the controls they frame.
-    addAndMakeVisible (denoiseGroup);
-    addAndMakeVisible (gateGroup);
+void LiveTrackRNNoiseEditor::Panel::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (surface);
+    g.fillRoundedRectangle (bounds, 10.0f);
+    g.setColour (border);
+    g.drawRoundedRectangle (bounds, 10.0f, 1.0f);
+    g.drawHorizontalLine (41, static_cast<float> (inset), bounds.getRight() - inset);
+}
 
-    setupSlider (mixSlider, mixLabel, "Mix", *this);
-    setupSlider (attenuationLimitSlider, attenuationLimitLabel, "Attenuation Limit", *this);
-    setupSlider (vadThresholdSlider, vadThresholdLabel, "VAD Threshold", *this);
-    setupSlider (graceSlider, graceLabel, "VAD Grace Period", *this);
-    setupSlider (retroSlider, retroLabel, "Retroactive Grace", *this);
-    setupSlider (gateFloorSlider, gateFloorLabel, "Gate Floor", *this);
-    setupSlider (gateAttackSlider, gateAttackLabel, "Gate Attack", *this);
-    setupSlider (gateReleaseSlider, gateReleaseLabel, "Gate Release", *this);
+void LiveTrackRNNoiseEditor::Panel::resized()
+{
+    heading.setBounds (getLocalBounds().reduced (inset, 0).removeFromTop (41));
+}
 
-    // Units in the value boxes: threshold/mix are percentages
-    // (threshold default 60 %, ~60 for singing/female voices and
-    // higher for talk-only), graces are ms.
-    vadThresholdSlider.setTextValueSuffix (" %");
-    mixSlider.setTextValueSuffix (" %");
-    graceSlider.setTextValueSuffix (" ms");
-    retroSlider.setTextValueSuffix (" ms");
-    gateFloorSlider.setTextValueSuffix (" dB");
-    gateAttackSlider.setTextValueSuffix (" ms");
-    gateReleaseSlider.setTextValueSuffix (" ms");
-    addAndMakeVisible (vadGateButton);
+LiveTrackRNNoiseEditor::SliderField::SliderField (ParameterState& state, const char* id,
+                                                const char* title)
+{
+    styleLabel (caption, title, 13.0f, secondary);
+    slider.setName (title);
+    slider.setComponentID (id);
+    slider.setSliderStyle (juce::Slider::LinearHorizontal);
+    slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 68, 25);
+    const auto unit = state.getParameter (id)->getLabel();
+    if (unit.isNotEmpty())
+        slider.setTextValueSuffix (" " + unit);
 
-    modelLabel.setText ("Model", juce::dontSendNotification);
-    modelLabel.attachToComponent (&modelCombo, true);
-    addAndMakeVisible (modelLabel);
-    addAndMakeVisible (modelCombo);
-    addAndMakeVisible (bypassButton);
+    if (juce::StringRef (id) == juce::StringRef ("vadRetroactiveGracePeriod"))
+        slider.setTooltip ("Opens the gate before detected voice. Adds the same amount of latency.");
 
-    auto& apvts = processorRef.getValueTreeState();
+    addAndMakeVisible (caption);
+    addAndMakeVisible (slider);
+    attachment = std::make_unique<ParameterState::SliderAttachment> (state, id, slider);
 
-    // ComboBoxAttachment only synchronises the selected index; it does
-    // not populate the combo box from an AudioParameterChoice. Add the
-    // parameter's choices (IDs are 1-based) before attaching, otherwise
-    // the editor shows an empty "(no choices)" menu even though the
-    // model parameter itself has a valid default.
-    if (auto* modelParameter = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter ("model")))
-        modelCombo.addItemList (modelParameter->choices, 1);
-    else
-        modelCombo.addItemList ({ "Original", "LiveTrack RNNoise" }, 1);
-
-    vadGateAttachment = std::make_unique<ButtonAttachment> (apvts, "vadGate", vadGateButton);
-    vadThresholdAttachment = std::make_unique<SliderAttachment> (apvts, "vadThreshold", vadThresholdSlider);
-    graceAttachment = std::make_unique<SliderAttachment> (apvts, "vadGracePeriod", graceSlider);
-    retroAttachment = std::make_unique<SliderAttachment> (apvts, "vadRetroactiveGracePeriod", retroSlider);
-    gateFloorAttachment = std::make_unique<SliderAttachment> (apvts, "gateFloor", gateFloorSlider);
-    gateAttackAttachment = std::make_unique<SliderAttachment> (apvts, "gateAttack", gateAttackSlider);
-    gateReleaseAttachment = std::make_unique<SliderAttachment> (apvts, "gateRelease", gateReleaseSlider);
-    mixAttachment = std::make_unique<SliderAttachment> (apvts, "mix", mixSlider);
-    attenuationLimitAttachment = std::make_unique<SliderAttachment> (apvts, "attenuationLimit", attenuationLimitSlider);
-    modelAttachment = std::make_unique<ComboBoxAttachment> (apvts, "model", modelCombo);
-    bypassAttachment = std::make_unique<ButtonAttachment> (apvts, "bypass", bypassButton);
-
-    if (! processorRef.hasRetrainedModel())
+    if (unit == "%")
     {
-        // The choice stays in the parameter (presets/automation remain
-        // compatible with builds that embed the model) but cannot be
-        // picked here, and the engine falls back to Original.
-        modelCombo.setItemEnabled (2, false);
-        noteLabel.setText ("Retrained LiveTrack RNNoise model not included in this build - Original is used.",
-                           juce::dontSendNotification);
+        // The editor uses percentage points, including values from 0 to 1%.
+        slider.valueFromTextFunction = [] (const juce::String& text) {
+            return text.getDoubleValue() / 100.0;
+        };
+        slider.textFromValueFunction = [] (double value) {
+            return juce::String (value * 100.0, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
+        };
+        slider.updateText();
     }
-    else
-    {
-        noteLabel.setText ("RNNoise-based suppression, retrained for speech and singing.",
-                           juce::dontSendNotification);
-    }
-    noteLabel.setFont (juce::Font (12.0f));
-    noteLabel.setColour (juce::Label::textColourId, juce::Colours::grey);
-    addAndMakeVisible (noteLabel);
+}
 
-    // Version comes from the CMake project version (single source of
-    // truth) via JucePlugin_VersionString.
-    footerLabel.setText (juce::String ("Created by LiveTrack  |  LiveTrack RNNoise v")
-                             + JucePlugin_VersionString,
-                         juce::dontSendNotification);
-    footerLabel.setFont (juce::Font (12.0f));
-    footerLabel.setColour (juce::Label::textColourId, juce::Colours::grey);
-    addAndMakeVisible (footerLabel);
+void LiveTrackRNNoiseEditor::SliderField::resized()
+{
+    auto area = getLocalBounds();
+    caption.setBounds (area.removeFromTop (16));
+    slider.setBounds (area);
+}
 
-    updateStatusLabel.setText ("Checking for updates...", juce::dontSendNotification);
-    updateStatusLabel.setFont (juce::Font (12.0f));
-    updateStatusLabel.setColour (juce::Label::textColourId, juce::Colours::grey);
+LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& processor)
+    : AudioProcessorEditor (&processor),
+      mix (processor.getValueTreeState(), "mix", "Mix"),
+      attenuationLimit (processor.getValueTreeState(), "attenuationLimit", "Attenuation Limit"),
+      threshold (processor.getValueTreeState(), "vadThreshold", "Threshold"),
+      grace (processor.getValueTreeState(), "vadGracePeriod", "Grace Period"),
+      gateFloor (processor.getValueTreeState(), "gateFloor", "Closed Level"),
+      attack (processor.getValueTreeState(), "gateAttack", "Attack"),
+      release (processor.getValueTreeState(), "gateRelease", "Release"),
+      retro (processor.getValueTreeState(), "vadRetroactiveGracePeriod", "Lookahead")
+{
+    theme.setColour (juce::Slider::backgroundColourId, border);
+    theme.setColour (juce::Slider::trackColourId, accent);
+    theme.setColour (juce::Slider::thumbColourId, accent);
+    theme.setColour (juce::Slider::textBoxTextColourId, ink);
+    theme.setColour (juce::Slider::textBoxBackgroundColourId, well);
+    theme.setColour (juce::Slider::textBoxOutlineColourId, border);
+    theme.setColour (juce::ComboBox::backgroundColourId, well);
+    theme.setColour (juce::ComboBox::textColourId, ink);
+    theme.setColour (juce::ComboBox::arrowColourId, accent);
+    theme.setColour (juce::ComboBox::outlineColourId, border);
+    theme.setColour (juce::ComboBox::focusedOutlineColourId, accent);
+    theme.setColour (juce::PopupMenu::backgroundColourId, surface);
+    theme.setColour (juce::PopupMenu::textColourId, ink);
+    theme.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent);
+    theme.setColour (juce::PopupMenu::highlightedTextColourId, well);
+    theme.setColour (juce::ToggleButton::textColourId, ink);
+    theme.setColour (juce::ToggleButton::tickColourId, accent);
+    theme.setColour (juce::ToggleButton::tickDisabledColourId, secondary);
+    theme.setColour (juce::TooltipWindow::backgroundColourId, surface);
+    theme.setColour (juce::TooltipWindow::textColourId, ink);
+    theme.setColour (juce::TooltipWindow::outlineColourId, border);
+    setLookAndFeel (&theme);
+
+    styleLabel (titleLabel, "LiveTrack RNNoise", 26.0f, ink, juce::Font::bold);
+    styleLabel (modelLabel, "Model", 13.0f, secondary);
+    styleLabel (footerLabel, juce::String ("Created by LiveTrack   |   v") + JucePlugin_VersionString,
+                12.0f, secondary);
+    styleLabel (updateStatusLabel, "Checking for updates...", 12.0f, secondary);
     updateStatusLabel.setJustificationType (juce::Justification::centredRight);
-    addAndMakeVisible (updateStatusLabel);
 
-    apvts.addParameterListener ("vadGate", this);
-    updateGateControlsEnabled (apvts.getRawParameterValue ("vadGate")->load() > 0.5f);
+    for (auto* component : std::initializer_list<juce::Component*> {
+             &titleLabel, &bypassButton, &denoisePanel, &gatePanel, &footerLabel, &updateStatusLabel })
+        addAndMakeVisible (*component);
 
-    setSize (480, 504);
+    for (auto* component : std::initializer_list<juce::Component*> { &modelField, &mix, &attenuationLimit })
+        denoisePanel.addAndMakeVisible (*component);
 
+    modelCombo.setName ("Model");
+    modelField.addAndMakeVisible (modelLabel);
+    modelField.addAndMakeVisible (modelCombo);
+
+    vadGateButton.setClickingTogglesState (true);
+    vadGateButton.setComponentID ("vadGate");
+    vadGateButton.setTitle ("Enable VAD Gate");
+    gatePanel.addAndMakeVisible (vadGateButton);
+    gatePanel.addAndMakeVisible (gateControls);
+    for (auto* field : { &threshold, &grace, &gateFloor, &attack, &release, &retro })
+        gateControls.addAndMakeVisible (*field);
+
+    auto& state = processor.getValueTreeState();
+    auto& model = static_cast<juce::AudioParameterChoice&> (*state.getParameter ("model"));
+    modelCombo.addItemList (model.choices, 1);
+    modelAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "model", modelCombo);
+    bypassAttachment = std::make_unique<ParameterState::ButtonAttachment> (state, "bypass", bypassButton);
+
+    const bool modelAvailable = processor.hasRetrainedModel();
+    if (! modelAvailable)
+    {
+        modelCombo.setItemEnabled (2, false);
+        styleLabel (noteLabel, "LiveTrack model unavailable. Audio uses Original.", 13.0f, warning);
+        addAndMakeVisible (noteLabel);
+    }
+
+    gateAttachment = std::make_unique<juce::ParameterAttachment> (
+        *state.getParameter ("vadGate"),
+        [this] (float value) { updateGateControls (value > 0.5f); }, state.undoManager);
+    vadGateButton.onClick = [this] {
+        gateAttachment->setValueAsCompleteGesture (vadGateButton.getToggleState() ? 1.0f : 0.0f);
+    };
+    gateAttachment->sendInitialUpdate();
+
+    setSize (604, modelAvailable ? 400 : 426);
     updateChecker.startThread();
 }
 
 LiveTrackRNNoiseEditor::~LiveTrackRNNoiseEditor()
 {
-    processorRef.getValueTreeState().removeParameterListener ("vadGate", this);
     updateChecker.signalThreadShouldExit();
     updateChecker.stopThread (6000);
+    setLookAndFeel (nullptr);
 }
 
 void LiveTrackRNNoiseEditor::setUpdateStatus (const juce::String& text)
@@ -202,94 +269,49 @@ void LiveTrackRNNoiseEditor::setUpdateStatus (const juce::String& text)
     updateStatusLabel.setText (text, juce::dontSendNotification);
 }
 
-void LiveTrackRNNoiseEditor::parameterChanged (const juce::String&, float newValue)
+void LiveTrackRNNoiseEditor::updateGateControls (bool enabled)
 {
-    // May be called from the audio thread (host automation); the visual
-    // state update belongs on the message thread.
-    const bool gateEnabled = newValue > 0.5f;
-    if (juce::MessageManager::getInstance()->isThisTheMessageThread())
-        updateGateControlsEnabled (gateEnabled);
-    else
-    {
-        juce::Component::SafePointer<LiveTrackRNNoiseEditor> safeThis (this);
-        juce::MessageManager::callAsync ([safeThis, gateEnabled] {
-            if (auto* e = safeThis.getComponent())
-                e->updateGateControlsEnabled (gateEnabled);
-        });
-    }
-}
-
-void LiveTrackRNNoiseEditor::updateGateControlsEnabled (bool gateEnabled)
-{
-    // While the gate stage is off its parameters do nothing, so show
-    // them disabled (values are kept for when it is switched back on).
-    for (auto* slider : { &vadThresholdSlider, &graceSlider, &retroSlider, &gateFloorSlider, &gateAttackSlider, &gateReleaseSlider })
-        slider->setEnabled (gateEnabled);
-    for (auto* label : { &vadThresholdLabel, &graceLabel, &retroLabel, &gateFloorLabel, &gateAttackLabel, &gateReleaseLabel })
-        label->setAlpha (gateEnabled ? 1.0f : 0.4f);
+    vadGateButton.setToggleState (enabled, juce::dontSendNotification);
+    gateControls.setEnabled (enabled);
+    gateControls.setAlpha (enabled ? 1.0f : 0.55f);
 }
 
 void LiveTrackRNNoiseEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+    g.fillAll (background);
 }
 
 void LiveTrackRNNoiseEditor::resized()
 {
-    auto area = getLocalBounds().reduced (16);
-    titleLabel.setBounds (area.removeFromTop (32));
-    area.removeFromTop (8);
+    auto area = getLocalBounds().reduced (20);
+    auto header = area.removeFromTop (44);
+    bypassButton.setBounds (header.removeFromRight (92).reduced (0, 6));
+    titleLabel.setBounds (header);
+    area.removeFromTop (14);
 
-    const int labelWidth = 150;
-    const int rowHeight = 36;
-    const int groupHeader = 18;
+    denoisePanel.setBounds (area.removeFromTop (105));
+    auto denoiseFields = denoisePanel.getLocalBounds().reduced (inset, 0).withTrimmedTop (49);
+    layoutFields (denoiseFields.removeFromTop (fieldHeight), { &modelField, &mix, &attenuationLimit });
+    auto modelArea = modelField.getLocalBounds();
+    modelLabel.setBounds (modelArea.removeFromTop (16));
+    modelCombo.setBounds (modelArea.reduced (0, 1));
 
-    // Lays out one group box and returns its inner content area.
-    auto groupArea = [&] (juce::GroupComponent& group, int numRows) {
-        auto bounds = area.removeFromTop (groupHeader + numRows * rowHeight + 6);
-        group.setBounds (bounds);
-        bounds.removeFromTop (groupHeader);
-        return bounds.reduced (10, 0);
-    };
-    auto sliderRow = [&] (juce::Rectangle<int>& content, juce::Slider& slider) {
-        auto row = content.removeFromTop (rowHeight);
-        row.removeFromLeft (labelWidth);
-        slider.setBounds (row);
-    };
+    area.removeFromTop (12);
+    gatePanel.setBounds (area.removeFromTop (154));
+    auto gateArea = gatePanel.getLocalBounds().reduced (inset, 0);
+    vadGateButton.setBounds (gateArea.removeFromTop (41).removeFromRight (92).reduced (0, 6));
+    gateArea.removeFromTop (8);
+    gateControls.setBounds (gateArea);
+    auto gateFields = gateControls.getLocalBounds();
+    layoutFields (gateFields.removeFromTop (fieldHeight), { &threshold, &grace, &gateFloor });
+    gateFields.removeFromTop (7);
+    layoutFields (gateFields.removeFromTop (fieldHeight), { &attack, &release, &retro });
 
-    // Stage 1: noise suppression (always active).
-    {
-        auto content = groupArea (denoiseGroup, 3);
-        auto modelRow = content.removeFromTop (rowHeight);
-        modelRow.removeFromLeft (labelWidth);
-        modelCombo.setBounds (modelRow.removeFromLeft (180).reduced (0, 4));
-        bypassButton.setBounds (modelRow.removeFromLeft (110));
-        sliderRow (content, mixSlider);
-        sliderRow (content, attenuationLimitSlider);
-    }
+    area.removeFromTop (10);
+    if (noteLabel.isVisible())
+        noteLabel.setBounds (area.removeFromTop (26));
 
-    area.removeFromTop (8);
-
-    // Stage 2: optional VAD gate. The enable toggle sits in the group
-    // header, right-aligned; its sliders grey out while it is off.
-    {
-        auto gateBounds = area.removeFromTop (groupHeader + 6 * rowHeight + 6);
-        gateGroup.setBounds (gateBounds);
-        vadGateButton.setBounds (gateBounds.removeFromTop (groupHeader + 2)
-                                     .removeFromRight (110).reduced (4, 0));
-        auto content = gateBounds.reduced (10, 0);
-        sliderRow (content, vadThresholdSlider);
-        sliderRow (content, graceSlider);
-        sliderRow (content, retroSlider);
-        sliderRow (content, gateFloorSlider);
-        sliderRow (content, gateAttackSlider);
-        sliderRow (content, gateReleaseSlider);
-    }
-
-    area.removeFromTop (8);
-    noteLabel.setBounds (area.removeFromTop (20));
-
-    auto footer = area.removeFromBottom (20);
+    auto footer = area.removeFromTop (21);
     updateStatusLabel.setBounds (footer.removeFromRight (200));
     footerLabel.setBounds (footer);
 }

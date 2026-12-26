@@ -37,6 +37,18 @@ juce::ComboBox* findComboBox (juce::Component& component)
 
     return nullptr;
 }
+juce::Component* findControl (juce::Component& component, juce::StringRef id)
+{
+    if (component.getComponentID() == id)
+        return &component;
+
+    for (auto* child : component.getChildren())
+        if (auto* control = findControl (*child, id))
+            return control;
+
+    return nullptr;
+}
+
 } // namespace
 
 int main()
@@ -89,6 +101,48 @@ int main()
            juce::String (modelValue->load()));
     check (combo->getText() == "LiveTrack RNNoise",
            "selected model name is displayed", combo->getText());
+
+    auto* gatePanel = editor->findChildWithID ("vadGatePanel");
+    auto* gate = gatePanel != nullptr
+                     ? dynamic_cast<juce::ToggleButton*> (gatePanel->findChildWithID ("vadGate"))
+                     : nullptr;
+    check (gate != nullptr, "gate toggle belongs to the gate panel");
+    if (gate == nullptr)
+        return 1;
+
+    check (gatePanel->getLocalBounds().reduced (6).contains (gate->getBounds()),
+           "gate toggle sits inside the panel border");
+    check (gate->getToggleState(), "gate starts enabled");
+
+    auto* threshold = dynamic_cast<juce::Slider*> (findControl (*gatePanel, "vadThreshold"));
+    check (threshold != nullptr
+               && threshold->getValueFromText ("1 %") == 0.01
+               && threshold->getValueFromText ("0.5") == 0.005
+               && threshold->getTextFromValue (0.005) == "0.5 %",
+           "percentage fields interpret typed values as percentage points");
+
+    auto* gateParameter = processor.getValueTreeState().getParameter ("vadGate");
+    gate->setToggleState (false, juce::sendNotificationSync);
+    check (gateParameter->getValue() == 0.0f, "gate toggle updates the parameter");
+
+    constexpr const char* gateIds[] {
+        "vadThreshold", "vadGracePeriod", "gateFloor",
+        "gateAttack", "gateRelease", "vadRetroactiveGracePeriod"
+    };
+    for (const auto* id : gateIds)
+    {
+        auto* control = findControl (*gatePanel, id);
+        check (control != nullptr && ! control->isEnabled(), "gate parameter disabled", id);
+    }
+    check (combo->isEnabled(), "model selection stays enabled while the gate is off");
+
+    gateParameter->setValueNotifyingHost (1.0f);
+    check (gate->getToggleState(), "host parameter updates the gate toggle");
+    for (const auto* id : gateIds)
+    {
+        auto* control = findControl (*gatePanel, id);
+        check (control != nullptr && control->isEnabled(), "gate parameter re-enabled", id);
+    }
 
     editor.reset();
 

@@ -3,6 +3,9 @@
 Noise suppression for singing voices, as a VST2 / VST3 (and AU /
 Standalone where supported) plug-in.
 
+[한국어 사용 설명서](docs/USER_GUIDE.ko.md) · Installation, control roles,
+and tuning for speech, singing, and live monitoring.
+
 LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
 recurrent-neural-network noise suppressor originally trained for speech.
 The stock model tends to treat long tones and vibrato as noise and can
@@ -82,30 +85,29 @@ input → [resample to 48 kHz] → RNNoise noise suppression
       → [resample back] → output
 ```
 
-With the **VAD Gate off**, only pure noise suppression runs
-(+ Mix / Attenuation Limit): VAD Threshold, VAD Grace Period,
-Retroactive VAD Grace Period and Gate Floor have no effect on the
-output at all, and
-the retroactive-grace latency disappears too (see Latency). With the
-gate on, it is applied as its own stage after Mix, so at Mix < 100 %
-the dry component is gated as well; at the default Mix = 100 % this is
-identical to gating the wet signal alone. In the editor the gate
-parameters are grouped under **VAD Gate** and grey out while the gate
-is off (their values are kept).
+The **Noise Suppression** panel contains Model, Mix, and Attenuation
+Limit. The **VAD Gate** panel controls how the output level changes
+between detected vocal passages. With **Enabled** off, all six gate
+controls are disabled, their settings are kept, and the additional
+Lookahead latency is removed. With **Enabled** on, the gate is applied
+after Mix, so it also affects any dry signal in the blend.
+
+The table uses the current editor labels. The former labels appear
+in parentheses where they changed.
 
 | Parameter | Range | Default | Notes |
 |---|---|---|---|
-| VAD Gate | on/off | on | Enables the separate VAD gate stage after denoising/Mix. Off = pure noise suppression; the VAD parameters below then do nothing. Defaults to on so existing presets keep their previous behaviour. |
-| VAD Threshold | 0–100 % | 60 % | Gate stage only. If the probability of the sound being voice is below this, the output is gated; higher is stricter. The default is deliberately lower than werman's 85 %: this model is tuned to let singing and female voices through the gate, so **around 60 % is recommended for singing / female voices** (lower it further if soft singing is still being gated). For talk-only use you can raise it towards werman's 85–95 % range for a stricter gate. |
-| VAD Grace Period | 0–5000 ms | 200 ms | Gate stage only. How long after the last voice detection the gate stays open; helps when ends of words/phrases are cut off. Values below 200 ms are raised to 200 ms, as in the original plug-in. |
-| Retroactive VAD Grace Period | 0–100 ms, 10 ms steps | 0 ms | Gate stage only. Like the grace period but for starts of words/phrases: frames just before a voice detection are unmuted. **Adds latency equal to its value** (see Latency). |
-| Gate Floor | −60–0 dB | −20 dB | Gate stage only. Level the closed gate settles at instead of full silence (see Gate floor below). −60 dB is near-mute; 0 dB makes the gate inaudible. |
-| Gate Attack | 0–100 ms | 5 ms | Gate stage only. How fast the gate opens (gain smoothing). 5 ms is fast enough not to chop onsets without clicking; 0 ms is instant. |
-| Gate Release | 0–500 ms | 20 ms | Gate stage only. How fast the gate closes towards the Gate Floor. 20 ms avoids pumping/chopping tails; longer is gentler, 0 ms is instant. |
-| Mix | 0–100 % | 100 % | Dry/wet blend. 0 % is dry input only, 100 % is fully processed. The dry signal is delayed by the same amount as the wet, so they stay aligned. Lowering Mix dilutes artefacts. |
+| Enabled (VAD Gate) | on/off | on | Enables the separate VAD gate after denoising and Mix. Turn it off to hear noise suppression on its own. |
+| Threshold (VAD Threshold) | 0–100 % | 60 % | The minimum voice probability that opens or holds the gate. A lower setting can preserve soft singing; a higher setting can keep the gate closed during noises it mistakes for speech. |
+| Grace Period (VAD Grace Period) | 0–5000 ms | 200 ms | How long the gate stays open after the last voice detection. Values below 200 ms use a 200 ms hold. Increase it to keep short gaps and phrase endings open. |
+| Lookahead (Retroactive VAD Grace Period) | 0–100 ms, 10 ms steps | 0 ms | Opens the gate for queued frames immediately before voice detection. Try it if word starts are clipped. It adds the same amount of latency while the gate is enabled. |
+| Closed Level (Gate Floor) | −60–0 dB | −20 dB | The closed gate's target gain. Lower it for quieter gaps, or raise it to preserve room tone and tails. At 0 dB the closed gate applies unity gain. |
+| Attack (Gate Attack) | 0–100 ms | 5 ms | How quickly the gate moves towards open after detecting voice. Shorter lets onsets through sooner. At 0 ms the gain changes immediately. |
+| Release (Gate Release) | 0–500 ms | 20 ms | How quickly the gate moves towards Closed Level after the Grace Period ends. Longer makes the fade gentler. At 0 ms the gain changes immediately. |
+| Mix | 0–100 % | 100 % | Blends time-aligned dry input (0 %) and denoised audio (100 %) before the gate. Lowering Mix brings back some original noise and voice texture. |
 | Attenuation Limit | 0–40 dB / MAX | 15 dB | Maximum suppression RNNoise may apply, as a floor on its per-band gains. The top of the slider is **MAX** (unlimited, stock RNNoise behaviour). A limit around 15 dB is intended to keep suppression artefacts and pumping down; lower values are gentler. |
 | Model | Original / LiveTrack RNNoise | LiveTrack RNNoise | The retrained model is embedded in the build and selected by default; switch to Original (stock RNNoise v0.2) for a direct A/B comparison. |
-| Bypass | on/off | off | Engine keeps running while bypassed, so re-engaging is seamless. |
+| Bypass | on/off | off | Outputs the unprocessed input directly while the engine keeps running internally. The unprocessed input does not incur the engine delay. |
 
 ### Gate floor (difference from the original)
 
@@ -135,15 +137,14 @@ v0.2 sources at configure time) adds a per-state gain floor and a
 `rnnoise_set_gain_floor()` setter. The broadband alternative was
 rejected because it leaks dry noise under the voice in every band,
 whereas the gain floor only raises bands whose suppression would
-exceed the limit. Model weights are untouched, so Original and
-retrained models behave identically apart from the limit; at MAX the
-floor is 0 and processing is exactly stock RNNoise.
+exceed the limit. The same floor applies to both models. At MAX the
+floor is zero, so each model can apply its full attenuation.
 
 ## Latency
 
 Fixed latency is **30 ms** (1440 samples at 48 kHz: one 10 ms FIFO frame
 + RNNoise's two-frame lookahead) plus — only while the VAD Gate is on —
-the Retroactive VAD Grace Period, in 10 ms steps. For example, 20 ms of
+Lookahead (formerly Retroactive VAD Grace Period), in 10 ms steps. For example, 20 ms of
 retroactive grace gives 50 ms with the gate on, and switching the gate
 off removes that delay again (back to 30 ms) because the retroactive
 look-back queue exists only for the gate stage. Latency is reported to

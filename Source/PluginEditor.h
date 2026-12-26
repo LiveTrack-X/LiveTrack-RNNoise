@@ -8,8 +8,7 @@
 
 namespace livetrack_rnnoise {
 
-class LiveTrackRNNoiseEditor : public juce::AudioProcessorEditor,
-                               private juce::AudioProcessorValueTreeState::Listener
+class LiveTrackRNNoiseEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& processor);
@@ -19,13 +18,31 @@ public:
     void resized() override;
 
 private:
-    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
-    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using ParameterState = juce::AudioProcessorValueTreeState;
 
-    /** One-shot background check of the latest GitHub release. Runs off
-        the message/audio threads; any failure just leaves the status as
-        "could not check". */
+    class Panel : public juce::Component
+    {
+    public:
+        Panel (const char* title, const char* id);
+        void paint (juce::Graphics& g) override;
+        void resized() override;
+
+    private:
+        juce::Label heading;
+    };
+
+    class SliderField : public juce::Component
+    {
+    public:
+        SliderField (ParameterState&, const char* id, const char* title);
+        void resized() override;
+
+    private:
+        juce::Label caption;
+        juce::Slider slider;
+        std::unique_ptr<ParameterState::SliderAttachment> attachment;
+    };
+
     class UpdateChecker : public juce::Thread
     {
     public:
@@ -38,37 +55,25 @@ private:
     };
 
     void setUpdateStatus (const juce::String& text);
-    void parameterChanged (const juce::String& parameterID, float newValue) override;
-    /** Greys out the gate sliders while the VAD gate stage is off. */
-    void updateGateControlsEnabled (bool gateEnabled);
+    void updateGateControls (bool enabled);
 
-    LiveTrackRNNoiseProcessor& processorRef;
-
-    juce::Label titleLabel;
-    // Signal-flow grouping: denoising stage first, then the optional
-    // VAD gate stage (toggle + threshold/grace/retroactive grace).
-    juce::GroupComponent denoiseGroup { {}, "Noise Suppression" };
-    juce::GroupComponent gateGroup { {}, "VAD Gate" };
-    juce::Label vadThresholdLabel, graceLabel, retroLabel, gateFloorLabel, gateAttackLabel, gateReleaseLabel, mixLabel, attenuationLimitLabel, modelLabel;
-    juce::Slider vadThresholdSlider, graceSlider, retroSlider, gateFloorSlider, gateAttackSlider, gateReleaseSlider, mixSlider, attenuationLimitSlider;
+    juce::LookAndFeel_V4 theme;
+    juce::TooltipWindow tooltips { this };
+    juce::Label titleLabel, noteLabel, footerLabel, updateStatusLabel;
+    juce::ToggleButton bypassButton { "Bypass" };
+    Panel denoisePanel { "Noise Suppression", "noiseSuppressionPanel" };
+    Panel gatePanel { "VAD Gate", "vadGatePanel" };
+    juce::Component modelField, gateControls;
+    juce::Label modelLabel;
     juce::ComboBox modelCombo;
     juce::ToggleButton vadGateButton { "Enabled" };
-    juce::ToggleButton bypassButton { "Bypass" };
-    juce::Label noteLabel;
-    juce::Label footerLabel;       // "Created by LiveTrack · vX.Y.Z"
-    juce::Label updateStatusLabel; // update check result
 
-    std::unique_ptr<ButtonAttachment> vadGateAttachment;
-    std::unique_ptr<SliderAttachment> vadThresholdAttachment;
-    std::unique_ptr<SliderAttachment> graceAttachment;
-    std::unique_ptr<SliderAttachment> retroAttachment;
-    std::unique_ptr<SliderAttachment> gateFloorAttachment;
-    std::unique_ptr<SliderAttachment> gateAttackAttachment;
-    std::unique_ptr<SliderAttachment> gateReleaseAttachment;
-    std::unique_ptr<SliderAttachment> mixAttachment;
-    std::unique_ptr<SliderAttachment> attenuationLimitAttachment;
-    std::unique_ptr<ComboBoxAttachment> modelAttachment;
-    std::unique_ptr<ButtonAttachment> bypassAttachment;
+    SliderField mix, attenuationLimit;
+    SliderField threshold, grace, gateFloor, attack, release, retro;
+
+    std::unique_ptr<ParameterState::ComboBoxAttachment> modelAttachment;
+    std::unique_ptr<ParameterState::ButtonAttachment> bypassAttachment;
+    std::unique_ptr<juce::ParameterAttachment> gateAttachment;
 
     UpdateChecker updateChecker { *this };
 

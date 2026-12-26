@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-26 01:42 KST
+Last updated: 2026-12-26
 
 ## Data
 
@@ -91,9 +91,10 @@ Last updated: 2026-12-26 01:42 KST
   Also: Model selector (Original / LiveTrack RNNoise), sample-rate
   adaptation (8–192 kHz → 48 kHz sinc resampling), latency reporting
   (30 ms + retroactive grace while the gate is on + resampler delay;
-  re-reported on gate toggle), editor grouped into Noise Suppression /
-  VAD Gate sections (gate sliders grey out while off), footer with
-  "Created by LiveTrack", version, and GitHub update check.
+  re-reported on gate toggle). The editor separates Noise Suppression and
+  VAD Gate into panels, with the gate toggle inside its panel and the
+  gate controls disabled while off. The footer shows
+  "Created by LiveTrack", the version, and GitHub update status.
 - Verified locally on Linux: CMake configure + VST3/Standalone build,
   engine tests pass (44.1/48/96 kHz latency & alignment, gate on/off
   incl. gate-off purity and latency, attenuation limit, resampling).
@@ -127,12 +128,16 @@ Last updated: 2026-12-26 01:42 KST
   suppression. Deferred until after first-model evaluation and
   introduced separately, to avoid too many variables for attribution.
 
-## Next
+## Releases and next work
 
-1. v0.0.2: fixes the Model selector showing "(no choices)" in
-   v0.0.1 (ComboBoxAttachment does not populate items; the editor now
-   adds the parameter choices before attaching, covered by an editor
-   regression test). Release archives are versioned by name
-   (LiveTrackRNNoise-v0.0.2-<platform>.zip), not by CI runner label.
-2. Listening feedback on v0.0.2, then loss-function experiments
-   (γ / asymmetric / harmonic / temporal, one at a time).
+- v0.0.3 (581f207) fixes loading the embedded LiveTrack model. The
+  engine and editor tests cover model creation, and the engine test
+  checks that the embedded model produces different output from Original.
+- The redesigned editor is based on v0.0.3. Windows x64 Release builds
+  of VST2, VST3 and Standalone succeeded. The engine and editor tests
+  passed. pluginval v1.0.4 passed both plug-in formats at strictness 5,
+  including editor, state and automation tests. The standalone window
+  was checked at 125% display scaling. See the
+  [Korean user guide](docs/USER_GUIDE.ko.md) for controls and tuning.
+- Listening feedback using the embedded model in the intended host is
+  pending. A replacement model is pending selection and listening validation.
