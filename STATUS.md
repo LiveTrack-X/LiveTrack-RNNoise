@@ -87,6 +87,19 @@ passed. Both the bundle and single-file module passed 16 non-GUI
 pluginval checks at strictness 5. This test model remains local while
 speech, singing and simultaneous device noise are evaluated.
 
+Three 12-epoch follow-up runs from v2 epoch 39 (480 updates per epoch,
+half typing/click/quiet-vocal examples and half original task) have
+finished. By the shared selection score (general 50 %, simultaneous
+device noise 35 %, voice preservation 15 %; lower is better) the
+voice-preservation run peaked at epoch 9 (0.948), the plain-loss run
+at epoch 6 (0.953), and the simultaneous-event-weighted run at epoch 8
+(0.957). The same fine-tuning started from the v1 weights instead
+regressed after its first epoch, so it is not a candidate; an
+early-stop probe of that path peaked at 150 updates. The
+event-weighted run has finished training but its export, rendered
+evaluation and listening package are still pending. No candidate has
+passed the listening gate yet, so the embedded model is unchanged.
+
 ## Plug-in
 
 - Plug-in is complete with the retrained LiveTrack RNNoise model
