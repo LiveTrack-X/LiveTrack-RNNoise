@@ -127,16 +127,6 @@ passed the listening gate yet, so the embedded model is unchanged.
 - Verified locally on Linux: CMake configure + VST3/Standalone build,
   engine tests pass (44.1/48/96 kHz latency & alignment, gate on/off
   incl. gate-off purity and latency, attenuation limit, resampling).
-- CI (`.github/workflows/build.yml`, pushed 2026-12-25 after the token
-  was granted Contents write permission; first run
-  https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51774237407
-  started the same day): VST3 (+ AU/Standalone
-  where supported) matrix for Windows / Linux / macOS-15, engine tests
-  on Linux, per-OS zips, GitHub release on `v*` tags. VST2 is built in
-  CI on all three platforms using the vendored FST headers
-  (`thirdparty/FST`, GPL-3.0) instead of the Steinberg SDK, which may
-  not be redistributed; a real SDK can still be supplied via
-  `-DVST2_SDK_PATH=...`.
 - The retrained model is embedded from
   `models/livetrack_rnnoise_model.bin` at build time
   (see [models/README.md](models/README.md)).
