@@ -71,6 +71,22 @@ Last updated: 2026-12-26
   RNNoise-Ex feature extension was evaluated, performed worse, and
   has been dropped.
 
+### Model experiments in progress
+
+The embedded file remains the v1 model from epoch 28. A separate v2
+run used 96,000 feature sequences. It resumed from the saved weights
+at epoch 12 with a fresh AdamW state. Early stopping ended the run at
+epoch 49. Epoch 39 had the lowest mean loss on the six general
+validation conditions (0.09567, compared with 0.08813 for v1).
+
+Follow-up runs mix typing, clicks and quiet vocal examples with the
+original training task. A separate Windows x64 VST3 test build uses
+epoch 9 of the voice-preservation run. It has its own plug-in ID and
+can load alongside the released build. The engine and editor tests
+passed. Both the bundle and single-file module passed 16 non-GUI
+pluginval checks at strictness 5. This test model remains local while
+speech, singing and simultaneous device noise are evaluated.
+
 ## Plug-in
 
 - Plug-in is complete with the retrained LiveTrack RNNoise model
@@ -139,5 +155,8 @@ Last updated: 2026-12-26
   including editor, state and automation tests. The standalone window
   was checked at 125% display scaling. See the
   [Korean user guide](docs/USER_GUIDE.ko.md) for controls and tuning.
+- [Continuous integration for the editor redesign](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51902861467)
+  passed on Windows, Ubuntu and macOS. The editor changes are on
+  `main`. The most recent tagged release remains v0.0.3.
 - Listening feedback using the embedded model in the intended host is
   pending. A replacement model is pending selection and listening validation.

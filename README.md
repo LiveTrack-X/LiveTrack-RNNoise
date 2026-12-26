@@ -109,6 +109,23 @@ in parentheses where they changed.
 | Model | Original / LiveTrack RNNoise | LiveTrack RNNoise | The retrained model is embedded in the build and selected by default; switch to Original (stock RNNoise v0.2) for a direct A/B comparison. |
 | Bypass | on/off | off | Outputs the unprocessed input directly while the engine keeps running internally. The unprocessed input does not incur the engine delay. |
 
+### Typing while speaking
+
+Loop a short recording that includes both typing over speech and typing
+in a pause. Start with LiveTrack RNNoise, Mix at 100%, and the default
+gate settings. Compare **Attenuation Limit** at 15 dB and 24 dB before
+trying MAX. A higher limit lets the model attenuate individual bands
+more strongly. It does not guarantee that much reduction on every key
+press. Listen for lost consonants, softer syllables and changes in tone.
+If the voice sounds thin, move the limit back towards 15 dB.
+
+Use **Closed Level** for noise in the pauses. The gate stays open for
+at least 200 ms after the last voice detection. Raising **Threshold** can
+cut off soft words and offers little help with typing while the gate
+is already open. For sustained singing, compare the same note with the
+gate off and on to check whether **Grace Period** or **Release** needs
+adjustment.
+
 ### Gate floor (difference from the original)
 
 The original plug-in hard-mutes gated audio to silence, block by block.
