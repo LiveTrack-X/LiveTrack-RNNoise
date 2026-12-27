@@ -233,9 +233,12 @@ void LiveTrackRNNoiseProcessor::updateLatency()
 {
     const bool gateEnabled = gateEnabledFromParam();
     const int effectiveRetro = gateEnabled ? retroBlocksFromParam() : 0;
-    setLatencySamples (rateSupported ? engine.getLatencySamples (retroBlocksFromParam(), gateEnabled)
-                                     : DenoiseEngine::kBaseLatency48k
-                                           + effectiveRetro * DenoiseEngine::kFrameSize);
+    const int samples = rateSupported ? engine.getLatencySamples (effectiveRetro, gateEnabled)
+                                      : DenoiseEngine::kBaseLatency48k
+                                            + effectiveRetro * DenoiseEngine::kFrameSize;
+    latencyTenthsMs.store (rateSupported ? juce::roundToInt (samples * 10000.0 / engine.getHostRate()) : -1,
+                           std::memory_order_relaxed);
+    setLatencySamples (samples);
 }
 
 void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -246,6 +249,7 @@ void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPer
     if (! rateSupported)
     {
         engine.release();
+        latencyTenthsMs.store (-1, std::memory_order_relaxed);
         setLatencySamples (0);
         return;
     }
@@ -259,6 +263,8 @@ void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPer
 void LiveTrackRNNoiseProcessor::releaseResources()
 {
     engine.release();
+    rateSupported = false;
+    latencyTenthsMs.store (-1, std::memory_order_relaxed);
     setLatencySamples (0);
 }
 

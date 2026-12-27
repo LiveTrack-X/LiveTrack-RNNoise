@@ -102,6 +102,7 @@ public:
     void release();
 
     bool isPrepared() const { return prepared; }
+    double getHostRate() const { return hostRate; }
 
     /** Total latency in host samples for the given gate state.
         Retroactive grace only counts while the gate is enabled. */

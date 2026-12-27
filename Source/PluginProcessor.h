@@ -70,6 +70,8 @@ public:
 
     juce::AudioProcessorValueTreeState& getValueTreeState() { return apvts; }
     bool hasRetrainedModel() const { return retrainedModel != nullptr; }
+    // One snapshot for the editor, so it never reads mutable resampler state.
+    int getLatencyTenthsMs() const { return latencyTenthsMs.load (std::memory_order_relaxed); }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -96,6 +98,7 @@ private:
     DenoiseEngine engine;
     int provisionedBlockSize = 4096;
     bool rateSupported = false;
+    std::atomic<int> latencyTenthsMs { -1 };
     juce::AudioBuffer<float> dryScratch; // for bypass, sized in prepareToPlay
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LiveTrackRNNoiseProcessor)

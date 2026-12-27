@@ -19,6 +19,13 @@ const juce::Colour warning { 0xffffc581 };
 constexpr int inset = 16;
 constexpr int fieldHeight = 43;
 
+template <typename Control>
+void describe (Control& control, const char* help)
+{
+    control.setTooltip (help);
+    control.setDescription (help);
+}
+
 void styleLabel (juce::Label& label, const juce::String& text, float size,
                  juce::Colour colour, int style = juce::Font::plain)
 {
@@ -133,7 +140,7 @@ void LiveTrackRNNoiseEditor::Panel::resized()
 }
 
 LiveTrackRNNoiseEditor::SliderField::SliderField (ParameterState& state, const char* id,
-                                                const char* title)
+                                                const char* title, const char* help)
 {
     styleLabel (caption, title, 13.0f, secondary);
     slider.setName (title);
@@ -144,8 +151,7 @@ LiveTrackRNNoiseEditor::SliderField::SliderField (ParameterState& state, const c
     if (unit.isNotEmpty())
         slider.setTextValueSuffix (" " + unit);
 
-    if (juce::StringRef (id) == juce::StringRef ("vadRetroactiveGracePeriod"))
-        slider.setTooltip ("Opens the gate before detected voice. Adds the same amount of latency.");
+    describe (slider, help);
 
     addAndMakeVisible (caption);
     addAndMakeVisible (slider);
@@ -173,14 +179,22 @@ void LiveTrackRNNoiseEditor::SliderField::resized()
 
 LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& processor)
     : AudioProcessorEditor (&processor),
-      mix (processor.getValueTreeState(), "mix", "Mix"),
-      attenuationLimit (processor.getValueTreeState(), "attenuationLimit", "Attenuation Limit"),
-      threshold (processor.getValueTreeState(), "vadThreshold", "Threshold"),
-      grace (processor.getValueTreeState(), "vadGracePeriod", "Grace Period"),
-      gateFloor (processor.getValueTreeState(), "gateFloor", "Closed Level"),
-      attack (processor.getValueTreeState(), "gateAttack", "Attack"),
-      release (processor.getValueTreeState(), "gateRelease", "Release"),
-      retro (processor.getValueTreeState(), "vadRetroactiveGracePeriod", "Lookahead")
+      mix (processor.getValueTreeState(), "mix", "Mix",
+           "100% uses the denoised signal. Lower values bring back some voice detail and background noise."),
+      attenuationLimit (processor.getValueTreeState(), "attenuationLimit", "Attenuation Limit",
+                        "Raise this to suppress more noise during speech. MAX removes the limit."),
+      threshold (processor.getValueTreeState(), "vadThreshold", "Threshold",
+                 "Voice confidence needed to open the gate. Lower it if quiet words are cut off."),
+      grace (processor.getValueTreeState(), "vadGracePeriod", "Grace Period",
+             "How long the gate stays open after speech. Increase it to keep the ends of words."),
+      gateFloor (processor.getValueTreeState(), "gateFloor", "Closed Level",
+                 "Output level when the gate is closed. More negative values make pauses quieter."),
+      attack (processor.getValueTreeState(), "gateAttack", "Attack",
+              "How quickly the gate opens. Shorter times preserve the beginning of words."),
+      release (processor.getValueTreeState(), "gateRelease", "Release",
+               "How slowly the gate closes after the grace period. Longer times soften the fade."),
+      retro (processor.getValueTreeState(), "vadRetroactiveGracePeriod", "Lookahead",
+             "Opens the gate before detected voice. Adds the same amount of latency while the gate is enabled.")
 {
     theme.setColour (juce::Slider::backgroundColourId, border);
     theme.setColour (juce::Slider::trackColourId, accent);
@@ -206,6 +220,13 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     setLookAndFeel (&theme);
 
     styleLabel (titleLabel, "LiveTrack RNNoise", 26.0f, ink, juce::Font::bold);
+    styleLabel (latencyLabel, {}, 13.0f, accent);
+    latencyLabel.setComponentID ("reportedLatency");
+    latencyLabel.setJustificationType (juce::Justification::centredRight);
+    latencyLabel.setInterceptsMouseClicks (true, false);
+    describe (latencyLabel, "Delay reported to the host, including active lookahead. Hardware and host buffers add their own delay.");
+    bypassButton.setComponentID ("bypass");
+    describe (bypassButton, "Listen to the unprocessed input. The denoiser keeps running in the background.");
     styleLabel (modelLabel, "Model", 13.0f, secondary);
     styleLabel (footerLabel, juce::String ("Created by LiveTrack   |   v") + JucePlugin_VersionString,
                 12.0f, secondary);
@@ -213,19 +234,21 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     updateStatusLabel.setJustificationType (juce::Justification::centredRight);
 
     for (auto* component : std::initializer_list<juce::Component*> {
-             &titleLabel, &bypassButton, &denoisePanel, &gatePanel, &footerLabel, &updateStatusLabel })
+             &titleLabel, &latencyLabel, &bypassButton, &denoisePanel, &gatePanel, &footerLabel, &updateStatusLabel })
         addAndMakeVisible (*component);
 
     for (auto* component : std::initializer_list<juce::Component*> { &modelField, &mix, &attenuationLimit })
         denoisePanel.addAndMakeVisible (*component);
 
     modelCombo.setName ("Model");
+    describe (modelCombo, "LiveTrack uses retrained speech and singing weights. Original selects the stock RNNoise model.");
     modelField.addAndMakeVisible (modelLabel);
     modelField.addAndMakeVisible (modelCombo);
 
     vadGateButton.setClickingTogglesState (true);
     vadGateButton.setComponentID ("vadGate");
     vadGateButton.setTitle ("Enable VAD Gate");
+    describe (vadGateButton, "Lower the output between phrases. Turning this off keeps noise suppression active and removes lookahead.");
     gatePanel.addAndMakeVisible (vadGateButton);
     gatePanel.addAndMakeVisible (gateControls);
     for (auto* field : { &threshold, &grace, &gateFloor, &attack, &release, &retro })
@@ -254,14 +277,28 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     gateAttachment->sendInitialUpdate();
 
     setSize (604, modelAvailable ? 400 : 426);
+    timerCallback();
+    startTimerHz (4);
     updateChecker.startThread();
 }
 
 LiveTrackRNNoiseEditor::~LiveTrackRNNoiseEditor()
 {
+    stopTimer();
     updateChecker.signalThreadShouldExit();
     updateChecker.stopThread (6000);
     setLookAndFeel (nullptr);
+}
+
+void LiveTrackRNNoiseEditor::timerCallback()
+{
+    const int value = static_cast<LiveTrackRNNoiseProcessor&> (processor).getLatencyTenthsMs();
+    if (value == displayedLatency)
+        return;
+    displayedLatency = value;
+    const auto text = value < 0 ? juce::String ("Latency --")
+                                : "Latency " + juce::String (value / 10.0, 1) + " ms";
+    latencyLabel.setText (text, juce::dontSendNotification);
 }
 
 void LiveTrackRNNoiseEditor::setUpdateStatus (const juce::String& text)
@@ -286,6 +323,8 @@ void LiveTrackRNNoiseEditor::resized()
     auto area = getLocalBounds().reduced (20);
     auto header = area.removeFromTop (44);
     bypassButton.setBounds (header.removeFromRight (92).reduced (0, 6));
+    header.removeFromRight (20);
+    latencyLabel.setBounds (header.removeFromRight (136));
     titleLabel.setBounds (header);
     area.removeFromTop (14);
 

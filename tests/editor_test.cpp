@@ -82,6 +82,8 @@ void checkDefaultsAndRestore (LiveTrackRNNoiseProcessor& processor, juce::Compon
                    && close (state.getRawParameterValue (s.id)->load(), s.initial)
                    && close (slider->getValue(), s.initial),
                "host, processor and slider agree on the initial value", s.id);
+        check (slider->getTooltip().isNotEmpty() && slider->getDescription() == slider->getTooltip(),
+               "slider help is available to mouse and accessibility clients", s.id);
         check (slider->isDoubleClickReturnEnabled()
                    && close (slider->getDoubleClickReturnValue(), s.initial),
                "double-click returns to the initial value", s.id);
@@ -102,11 +104,13 @@ void checkDefaultsAndRestore (LiveTrackRNNoiseProcessor& processor, juce::Compon
 
 } // namespace
 
-int main()
+int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
     LiveTrackRNNoiseProcessor processor;
+    check (processor.getLatencyTenthsMs() < 0, "no measured rate before preparation");
+    processor.prepareToPlay (48000.0, 512);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
     check (editor != nullptr, "editor created");
     if (editor == nullptr)
@@ -114,11 +118,21 @@ int main()
 
     checkDefaultsAndRestore (processor, *editor);
 
+    auto* latency = dynamic_cast<juce::Label*> (findControl (*editor, "reportedLatency"));
+    auto* bypass = dynamic_cast<juce::ToggleButton*> (findControl (*editor, "bypass"));
+    check (latency != nullptr && latency->getText() == "Latency 30.0 ms"
+               && latency->getTooltip().isNotEmpty() && processor.getLatencySamples() == 1440,
+           "active 48 kHz latency shown");
+    check (bypass != nullptr && bypass->getTooltip().isNotEmpty()
+               && latency != nullptr && ! latency->getBounds().intersects (bypass->getBounds()),
+           "bypass help and independent latency readout");
+
     auto* combo = findComboBox (*editor);
     check (combo != nullptr, "model combo box present");
     if (combo == nullptr)
         return 1;
 
+    check (combo->getTooltip().isNotEmpty(), "model selector explains both models");
     check (combo->getNumItems() == 2, "model combo has two choices",
            juce::String (combo->getNumItems()));
     check (combo->getItemText (0) == "Original", "first choice is Original",
@@ -166,6 +180,18 @@ int main()
     check (gatePanel->getLocalBounds().reduced (6).contains (gate->getBounds()),
            "gate toggle sits inside the panel border");
     check (gate->getToggleState(), "gate starts enabled");
+    check (gate->getTooltip().isNotEmpty(), "gate explains its effect on lookahead");
+
+    if (argc == 2)
+    {
+        const juce::File target (juce::String::fromUTF8 (argv[1]));
+        if (target.exists() || ! target.hasFileExtension (".png"))
+            return 1;
+        const auto snapshot = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
+        juce::FileOutputStream output (target);
+        check (output.openedOk() && juce::PNGImageFormat().writeImageToStream (snapshot, output),
+               "write editor preview");
+    }
 
     auto* threshold = dynamic_cast<juce::Slider*> (findControl (*gatePanel, "vadThreshold"));
     check (threshold != nullptr
@@ -175,8 +201,23 @@ int main()
            "percentage fields interpret typed values as percentage points");
 
     auto* gateParameter = processor.getValueTreeState().getParameter ("vadGate");
+    auto* lookahead = processor.getValueTreeState().getParameter ("vadRetroactiveGracePeriod");
+    lookahead->setValueNotifyingHost (lookahead->convertTo0to1 (40.0f));
+    check (processor.getLatencyTenthsMs() == 700 && processor.getLatencySamples() == 3360,
+           "40 ms lookahead adds to the displayed delay");
+    if (latency != nullptr)
+    {
+        for (int i = 0; i < 100 && latency->getText() != "Latency 70.0 ms"; ++i)
+        {
+            juce::Thread::sleep (10);
+            juce::Timer::callPendingTimersSynchronously();
+        }
+        check (latency->getText() == "Latency 70.0 ms", "open editor tracks host changes");
+    }
     gate->setToggleState (false, juce::sendNotificationSync);
     check (gateParameter->getValue() == 0.0f, "gate toggle updates the parameter");
+    check (processor.getLatencyTenthsMs() == 300 && processor.getLatencySamples() == 1440,
+           "gate off removes lookahead from display and host");
 
     constexpr const char* gateIds[] {
         "vadThreshold", "vadGracePeriod", "gateFloor",
@@ -197,6 +238,15 @@ int main()
         check (control != nullptr && control->isEnabled(), "gate parameter re-enabled", id);
     }
 
+    lookahead->setValueNotifyingHost (0.0f);
+    processor.prepareToPlay (44100.0, 256);
+    check (processor.getLatencyTenthsMs() == 335 && processor.getLatencySamples() == 1478,
+           "resampling delay shown at 44.1 kHz");
+    processor.prepareToPlay (96000.0, 64);
+    check (processor.getLatencyTenthsMs() == 323 && processor.getLatencySamples() == 3104,
+           "resampling delay shown at 96 kHz");
+    processor.releaseResources();
+    check (processor.getLatencyTenthsMs() < 0, "stale rate cleared after release");
     editor.reset();
 
     std::printf ("%s (%d failures)\n", failures == 0 ? "ALL PASS" : "FAILURES", failures);

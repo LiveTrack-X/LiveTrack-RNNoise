@@ -10,6 +10,13 @@ Standalone where supported) plug-in.
 [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · Installation, control roles,
 and tuning for speech, singing, and live monitoring.
 
+![V1 editor with reported latency, noise suppression and voice gate controls](docs/images/v1-editor.png)
+
+Hover over the model selector, sliders and switches for help. The
+**Latency** readout includes sample-rate conversion and active lookahead.
+It shows the delay reported to the host, excluding the audio device and
+host buffers. Before the audio engine is ready it shows two dashes.
+
 **Quick start.** Add the plug-in to the microphone track and leave the
 LiveTrack RNNoise model selected. New instances built from `main` start
 at **Mix 95%, Attenuation Limit 30 dB, Attack 3 ms**. To try these

@@ -8,7 +8,7 @@
 
 namespace livetrack_rnnoise {
 
-class LiveTrackRNNoiseEditor : public juce::AudioProcessorEditor
+class LiveTrackRNNoiseEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& processor);
@@ -34,7 +34,7 @@ private:
     class SliderField : public juce::Component
     {
     public:
-        SliderField (ParameterState&, const char* id, const char* title);
+        SliderField (ParameterState&, const char* id, const char* title, const char* help);
         void resized() override;
 
     private:
@@ -56,10 +56,12 @@ private:
 
     void setUpdateStatus (const juce::String& text);
     void updateGateControls (bool enabled);
+    void timerCallback() override;
 
     juce::LookAndFeel_V4 theme;
     juce::TooltipWindow tooltips { this };
-    juce::Label titleLabel, noteLabel, footerLabel, updateStatusLabel;
+    juce::Label titleLabel, latencyLabel, noteLabel, footerLabel, updateStatusLabel;
+    int displayedLatency = -2;
     juce::ToggleButton bypassButton { "Bypass" };
     Panel denoisePanel { "Noise Suppression", "noiseSuppressionPanel" };
     Panel gatePanel { "VAD Gate", "vadGatePanel" };
