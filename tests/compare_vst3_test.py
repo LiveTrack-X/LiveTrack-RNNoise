@@ -74,6 +74,60 @@ class ComparisonTest(unittest.TestCase):
         self.assertAlmostEqual(result["device_gain_db"], -40.0)
         self.assertLess(result["unexplained_to_voice_db"], -180)
 
+    def test_device_change_separates_voice_damage_from_colored_clean_output(self):
+        a, b = self.voice, self.noise
+        _, hits = compare.masks(a, b)
+        clean = 0.8 * a + 0.13 * b
+        change = 0.04 * b
+        change[24000:36000] -= 0.6 * a[24000:36000]
+        result = compare.device_change_score(a, b, clean + change, clean, hits)
+        self.assertEqual(result["valid_frames"], 50)
+        self.assertEqual(result["audible_clean_frames"], 50)
+        self.assertAlmostEqual(result["device_rms_gain_db"], 20 * np.log10(0.04))
+        self.assertAlmostEqual(result["device_p90_gain_db"], 20 * np.log10(0.04))
+        self.assertAlmostEqual(result["extra_voice_drop_pct"], 50.0)
+
+    def test_opposite_polarity_hits_do_not_cancel(self):
+        a, b = self.voice, self.noise
+        _, hits = compare.masks(a, b)
+        change = b.copy()
+        change[24000:36000] *= -1.0
+        result = compare.device_change_score(a, b, a + change, a, hits)
+        self.assertAlmostEqual(result["device_rms_gain_db"], 0.0)
+        self.assertAlmostEqual(result["device_p90_gain_db"], 0.0)
+        self.assertEqual(result["extra_voice_drop_pct"], 0.0)
+        self.assertAlmostEqual(result["change_to_voice_db"],
+                               compare.level(compare.frames(b)[hits]) - compare.level(compare.frames(a)[hits]))
+
+    def test_device_change_highlights_intermittent_leakage(self):
+        a = self.voice
+        b = np.tile(self.noise[24000:24480], 100)
+        a = a[:len(b)]
+        change = b.copy()
+        change[:38400] *= 0.01
+        hits = np.ones(100, dtype=bool)
+        result = compare.device_change_score(a, b, a + change, a, hits)
+        self.assertAlmostEqual(result["device_rms_gain_db"], 10 * np.log10(.2 + .8 * .01 ** 2))
+        self.assertAlmostEqual(result["device_p90_gain_db"], 0.0)
+
+    def test_device_change_reports_unidentifiable_frames_and_closed_gate(self):
+        a, b = self.voice, self.noise.copy()
+        mute = np.zeros_like(a)
+        hits = np.ones(100, dtype=bool)
+        b[24000:36000] = a[24000:36000]
+        result = compare.device_change_score(a, b, mute, mute, hits)
+        self.assertEqual(result["valid_frames"], 25)
+        self.assertEqual(result["skipped_frames"], 75)
+        self.assertEqual(result["audible_clean_frames"], 0)
+        self.assertIsNone(result["extra_voice_drop_pct"])
+        empty = compare.device_change_score(a, a, mute, mute, hits)
+        self.assertEqual(empty["valid_frames"], 0)
+        self.assertIsNone(empty["device_rms_gain_db"])
+        self.assertIsNone(empty["device_p90_gain_db"])
+        json.dumps(empty, allow_nan=False)
+        with self.assertRaises(ValueError):
+            compare.device_change_score(a, b, mute, mute, ~hits)
+
     def test_unsuitable_stems(self):
         a, b = self.voice, self.noise
         for bad in (b[:-1], b * 100, np.zeros_like(a)):
@@ -199,6 +253,9 @@ class ComparisonTest(unittest.TestCase):
             self.assertEqual(report["candidate_matched_minus_livetrack_db"]["overlap_snr_db"], 0.0)
             self.assertEqual(report["candidate_minus_candidate_matched_db"]["overlap_snr_db"], 0.0)
             self.assertEqual(report["livetrack_wet_minus_werman_wet_db"]["overlap_snr_db"], 0.0)
+            self.assertEqual(set(report["device_change"]), set(report["clean"]))
+            self.assertAlmostEqual(report["device_change"]["livetrack"]["device_rms_gain_db"], 0.0, places=5)
+            self.assertEqual(report["device_change"]["candidate_wet"]["valid_frames"], 50)
             self.assertEqual(len(list(folder.glob("*.wav"))), 24)
             self.assertEqual(report["livetrack"]["settings"]["vad_gate"], "On")
             self.assertEqual(report["original_wet"]["settings"]["vad_gate"], "Off")
@@ -237,6 +294,7 @@ class ComparisonTest(unittest.TestCase):
                 report = json.loads((folder / "report.json").read_text())
                 self.assertEqual(report["werman"], report["livetrack"])
                 self.assertEqual(report["frames"], len(self.voice))
+                self.assertNotIn("device_change", report)
                 self.assertFalse(list(folder.glob("*.wav")))
                 with patch("sys.stderr"), self.assertRaises(SystemExit) as error:
                     compare.main()

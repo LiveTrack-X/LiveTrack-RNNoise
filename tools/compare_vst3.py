@@ -71,6 +71,57 @@ def score(voice, noise, output, active, overlap):
     }
 
 
+def device_change_score(voice, noise, mixed_output, clean_output, overlap):
+    """Project the change caused by adding a device onto both inputs, one hit frame at a time.
+
+    The clean pass carries the processor's own coloration. Subtracting it avoids counting
+    that coloration as a click. Nonlinear speech changes can still project onto either stem.
+    """
+    v, n, y, clean = (frames(x)[overlap].astype(np.float64, copy=False)
+                      for x in (voice, noise, mixed_output, clean_output))
+    if not len(v):
+        raise ValueError("Need overlapping speech and device frames.")
+
+    def dot(a, b):
+        return np.einsum("ij,ij->i", a, b)
+
+    change = y - clean
+    ss, nn, sn = dot(v, v), dot(n, n), dot(v, n)
+    valid = (ss > 1e-13) & (nn > 1e-13) & (sn * sn < 0.99 * ss * nn)
+    result = {
+        "valid_frames": int(valid.sum()),
+        "skipped_frames": int((~valid).sum()),
+        "change_to_voice_db": float(level(change) - level(v)),
+        "device_rms_gain_db": None,
+        "device_p90_gain_db": None,
+        "audible_clean_frames": 0,
+        "extra_voice_drop_pct": None,
+    }
+    if not valid.any():
+        return result
+
+    # Keep amplitudes signed until calculating energy. A polarity change between
+    # adjacent hits must not cancel out two large leaks in the aggregate.
+    v, n, c, delta = (x[valid] for x in (v, n, clean, change))
+    ss, nn, sn = (x[valid] for x in (ss, nn, sn))
+    dv, dn = dot(delta, v), dot(delta, n)
+    beta = (ss * dn - sn * dv) / (ss * nn - sn * sn)
+    alpha = (dv - beta * sn) / ss
+    result["device_rms_gain_db"] = float(db(np.sqrt(np.average(beta ** 2, weights=nn))))
+    result["device_p90_gain_db"] = float(db(np.percentile(np.abs(beta), 90)))
+
+    # A gate that already shut on the clean utterance cannot be credited for
+    # preserving those frames. Report how much of the clean pass was usable.
+    before = dot(c, v) / ss
+    threshold = 10.0 ** (-6.0 / 20.0)
+    audible = before >= threshold
+    result["audible_clean_frames"] = int(audible.sum())
+    if audible.any():
+        drop = before + alpha < threshold * before
+        result["extra_voice_drop_pct"] = float(100.0 * np.mean(drop[audible]))
+    return result
+
+
 def clean_score(reference, output, active):
     """Use only reference timing and level to choose frames, even if the output is muted."""
     v, y = frames(reference), frames(output)
@@ -191,7 +242,7 @@ def main():
     p.add_argument("--wet", action="store_true",
                    help="Add fully processed paths with LiveTrack gate off or werman threshold at zero.")
     p.add_argument("--clean", action="store_true",
-                   help="Also measure the voice stem alone with a fresh instance per setting.")
+                   help="Measure clean voice and the effect of adding device noise with fresh instances.")
     p.add_argument("--candidate", type=Path, help="Add a LiveTrack VST3 at startup, with V1 values (--controls) or fully wet (--wet).")
     args = p.parse_args()
     if args.out.exists() or args.out.is_symlink():
@@ -217,6 +268,7 @@ def main():
     trials = {name: {} for name in files}
     if args.clean:
         report["clean"] = {}
+        report["device_change"] = {}
     if args.controls:
         trials.update(original={"original": True}, livetrack_max={"unlimited": True},
                       original_max={"original": True, "unlimited": True})
@@ -239,6 +291,7 @@ def main():
             if controls != meta:
                 raise ValueError("The clean and mixed passes used different settings or latency.")
             report["clean"][name] = clean_score(voice, clean, active)
+            report["device_change"][name] = device_change_score(voice, noise, y, clean, overlap)
             if args.audio:
                 audio[name + "_clean"] = clean
         if hashes[product]:
