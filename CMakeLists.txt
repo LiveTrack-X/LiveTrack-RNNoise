@@ -85,6 +85,7 @@ if(LIVETRACK_RNNOISE_AVX AND _lt_native_x64)
     set(_lt_pitch "${CMAKE_CURRENT_BINARY_DIR}/generated/pitch_x64.c")
     file(CONFIGURE OUTPUT "${_lt_pitch}"
         CONTENT "#include \"pitch_rows.h\"\n${_pitch_body}" @ONLY)
+    list(APPEND _lt_pitch cmake/rnnoise-shim/pitch_rows.c)
     unset(_pitch_source)
     unset(_pitch_body)
 
