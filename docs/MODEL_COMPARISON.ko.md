@@ -1,5 +1,7 @@
 # LiveTrack RNNoise 모델 비교와 검증
 
+V1 v0.0.1은 현재 공개 전입니다. 이 문서에서 v0.0.3은 기존에 보관해 둔 빌드 `581f207`을 가리킵니다. 과거 릴리즈와 태그는 정리했습니다.
+
 일반용 빌드는 v1 가중치를 유지하고 초기값을 Mix 95%, Attenuation Limit 30 dB, Attack 3 ms로 바꿨습니다. 아래 배포판 비교에는 당시 설정인 100%, 15 dB, 5 ms를 사용했습니다. [같은 모델로 설정만 바꾼 결과](DEFAULTS.ko.md)와 이 문서 끝의 새 설정 비교를 함께 참고하세요.
 
 Windows용 v0.0.3과 `LiveTrack RNNoise v2 Test`의 `Balance 09` 빌드를 비교했습니다. `Model`이 **LiveTrack RNNoise**이면 각 파일에 내장된 가중치로 처리합니다. `Balance 09`의 `Test` 표시는 학습 후보를 배포판과 함께 불러올 수 있게 붙인 이름입니다.
@@ -14,7 +16,7 @@ Windows용 v0.0.3과 `LiveTrack RNNoise v2 Test`의 `Balance 09` 빌드를 비�
 
 ## 모델 로딩 검증
 
-GitHub에서 받은 [v0.0.3 Windows 배포본](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.3)의 ZIP을 공개 SHA-256과 대조했습니다. 두 VST3 바이너리 안에서 해당 모델 파일의 전체 바이트를 찾아 일치 여부를 확인한 뒤, 같은 입력을 오프라인 호스트에서 처리했습니다. 두 플러그인의 기본 설정은 Mix 100%, Attenuation Limit 15 dB, VAD Gate 켜짐과 임계값 60%, Lookahead 0 ms였습니다. 48 kHz 스테레오 1,556,736프레임을 512샘플 블록으로 처리하고 지연을 정렬했습니다.
+GitHub에서 받았던 [이전 Windows 빌드의 소스](https://github.com/LiveTrack-X/LiveTrack-RNNoise/commit/581f207301e041ff0eadcf5a552fb1ef82e79bcd)를 확인하고 보관한 ZIP을 당시 공개 SHA-256과 대조했습니다. 두 VST3 바이너리 안에서 해당 모델 파일의 전체 바이트를 찾아 일치 여부를 확인한 뒤, 같은 입력을 오프라인 호스트에서 처리했습니다. 당시 두 플러그인의 기본 설정은 Mix 100%, Attenuation Limit 15 dB, VAD Gate 켜짐과 임계값 60%, Lookahead 0 ms였습니다. 48 kHz 스테레오 1,556,736프레임을 512샘플 블록으로 처리하고 지연을 정렬했습니다.
 
 | 지연을 정렬한 출력 비교 | 결과 |
 |---|---|

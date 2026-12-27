@@ -148,7 +148,7 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
         c.hostQueueWrite = static_cast<uint32_t> (hostPrime);
     }
 
-    if (channels[0].states[0] == nullptr)
+    if (channels[0].states[0] == nullptr || (numChannels == 2 && channels[1].states[0] == nullptr))
         return; // prepared stays false; processor passes audio through
 
     // Warm up the networks on silence so the first real audio does not hit
@@ -168,6 +168,7 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
     queueSize = 0;
     currentRetroBlocks = 0;
     currentModel = 0;
+    sharedHistory[0] = sharedHistory[1] = numChannels == 2;
     inputFifoWrite = 0;
     frameIndex = 0;
     lastVoiceFrame = 0;
@@ -251,19 +252,40 @@ void DenoiseEngine::processFrame (const EngineParams& params)
     Frame& frame = frameQueue[(queueHead + queueSize) % frameQueue.size()];
     ++queueSize;
 
+    // A mono microphone is often delivered as two identical channels. Share
+    // inference only while every frame seen by this model has matched exactly.
+    // Fork BEFORE processing the first different frame, even for one sample.
+    auto& shared = sharedHistory[currentModel];
+    if (shared && std::memcmp (channels[0].inputFifo, channels[1].inputFifo,
+                               sizeof (channels[0].inputFifo)) != 0)
+    {
+        // Pinned RNNoise v0.2 stores its mutable history inline. Both states
+        // already reference the same read-only model. Recheck this on upgrades.
+        std::memcpy (channels[1].states[currentModel], channels[0].states[currentModel],
+                     static_cast<size_t> (rnnoise_get_size()));
+        shared = false;
+    }
+
     float maxVad = 0.0f;
     for (int ch = 0; ch < numChannels; ++ch)
     {
         auto& c = channels[ch];
-        float rnnIn[kFrameSize];
-        for (int j = 0; j < kFrameSize; ++j)
-            rnnIn[j] = c.inputFifo[j] * kScale;
+        if (ch == 1 && shared)
+        {
+            std::copy_n (frame.wet[0], kFrameSize, frame.wet[1]);
+        }
+        else
+        {
+            float rnnIn[kFrameSize];
+            for (int j = 0; j < kFrameSize; ++j)
+                rnnIn[j] = c.inputFifo[j] * kScale;
 
-        const float vad = rnnoise_process_frame (c.states[currentModel], frame.wet[ch], rnnIn);
-        maxVad = std::max (maxVad, vad);
+            const float vad = rnnoise_process_frame (c.states[currentModel], frame.wet[ch], rnnIn);
+            maxVad = std::max (maxVad, vad);
 
-        for (int j = 0; j < kFrameSize; ++j)
-            frame.wet[ch][j] *= kInvScale;
+            for (int j = 0; j < kFrameSize; ++j)
+                frame.wet[ch][j] *= kInvScale;
+        }
 
         // Time-aligned dry: the wet frame corresponds to input from two
         // frames ago (RNNoise lookahead).
@@ -375,7 +397,8 @@ void DenoiseEngine::process (const float* const* in, float* const* out, int numS
     // Model switch is a pointer swap (both states pre-created). Drop the
     // partial frame and gate history so the new model judges fresh audio.
     // If the singing model is not embedded, fall back to Original.
-    const int wanted = (params.modelIndex == 1 && channels[0].states[1] != nullptr) ? 1 : 0;
+    const int wanted = (params.modelIndex == 1 && channels[0].states[1] != nullptr
+                        && (numChannels == 1 || channels[1].states[1] != nullptr)) ? 1 : 0;
     if (wanted != currentModel)
     {
         currentModel = wanted;

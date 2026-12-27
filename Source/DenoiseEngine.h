@@ -173,6 +173,9 @@ private:
 
     Channel channels[2];
     int currentModel = 0;
+    // Each model keeps its history across switches. Once the channels differ
+    // for that model, equal input alone cannot prove equal history again.
+    bool sharedHistory[2] = {};
     int inputFifoWrite = 0; // shared: channels advance in lockstep
 
     std::vector<Frame> frameQueue; // ring

@@ -151,7 +151,7 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
     retrainedModel = rnnoise_model_from_buffer (kLiveTrackRNNoiseModelData, kLiveTrackRNNoiseModelDataSize);
 
     // Probe an actual DenoiseState: rnnoise_model_from_buffer only wraps
-    // the blob, it does not validate it. In v0.0.1/v0.0.2 the blob's
+    // the blob, it does not validate it. At 46b2879 and eda85a8 the blob's
     // 1536-wide dense/vad layers were rejected by the stock v0.2
     // init_rnnoise (384-wide), rnnoise_create returned NULL, and the
     // engine silently fell back to Original while the UI claimed the

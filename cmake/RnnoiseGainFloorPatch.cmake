@@ -8,8 +8,8 @@
 #      v0.2 tarball's init_rnnoise/compute_rnn only know the stock
 #      model's 384-wide dense input (gru3 alone). Without this patch
 #      rnnoise_create() rejects the retrained blob (NULL state) and
-#      the plug-in silently falls back to Original -- the v0.0.1/v0.0.2
-#      bug. The patch keeps the stock arrays on a separate
+#      the plug-in silently falls back to Original as in the withdrawn
+#      builds 46b2879 and eda85a8. The patch keeps the stock arrays on a separate
 #      init_rnnoise_original() (384) and makes init_rnnoise() accept
 #      the retrained 1536-wide dense/vad layers; compute_rnn() picks
 #      the path from dense_out.nb_inputs, so both models run in one

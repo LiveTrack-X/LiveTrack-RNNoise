@@ -1,5 +1,9 @@
 # LiveTrack RNNoise
 
+**V1 · v0.0.1 · In development.** Earlier release files and tags were
+withdrawn. This version is being evaluated locally and has no published
+release. Use the build instructions below for the current source.
+
 Noise suppression for singing voices, as a VST2 / VST3 (and AU /
 Standalone where supported) plug-in.
 
@@ -9,15 +13,23 @@ and tuning for speech, singing, and live monitoring.
 **Quick start.** Add the plug-in to the microphone track and leave the
 LiveTrack RNNoise model selected. New instances built from `main` start
 at **Mix 95%, Attenuation Limit 30 dB, Attack 3 ms**. To try these
-settings on v0.0.3, change those three controls from 100%, 15 dB and
+settings on an archived v0.0.3 build, change those controls from 100%, 15 dB and
 5 ms. Existing sessions retain their saved values. See the
 [measurements and compatibility checks](docs/DEFAULTS.ko.md) (Korean).
 
+**How does this compare with werman?** In an offline test with both
+Windows VST3s at their startup settings, V1 kept more of the soft
+singing examples. werman v1.22 did better on quiet speech mixed with
+typing. Normal speech with typing was close. Read the
+[paired measurements and limitations](docs/WERMAN_COMPARISON.ko.md)
+(Korean) or [compare your own audio locally](tools/compare_vst3.py).
+The Original entry in LiveTrack selects the stock Xiph weights inside
+this plug-in. The werman comparison loads a separate VST3.
+
 LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
 recurrent-neural-network noise suppressor originally trained for speech.
-The stock model tends to treat long tones and vibrato as noise and can
-damage high harmonics of female voices, so this project retrains RNNoise
-and ships both models in one plug-in for direct A/B comparison:
+To address loss of sustained notes and high harmonics, this project
+retrains RNNoise and ships both models for direct A/B comparison:
 
 - **Original** — the stock RNNoise v0.2 model.
 - **LiveTrack RNNoise** — a general-purpose retrained model (speech 70 % /
@@ -65,11 +77,11 @@ gate; see Parameters).
 
 ## Installation
 
-Download the zip for your OS from
-[GitHub Releases](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases)
-— file names carry the version, e.g. `LiveTrackRNNoise-v0.0.3-windows.zip`
-(or build it yourself — see [Building](#building)), then copy the
-plug-in bundle to your host's plug-in folder:
+Use a local build (see [Building](#building)). Extract the ZIP if
+applicable, then copy the VST3 bundle to the appropriate host folder.
+Keep only one copy with the same plug-in ID. A withdrawn build also
+used version 0.0.1, so check the source revision or binary checksum
+before replacing a local file and rescan the plug-in in the host.
 
 | OS | VST3 location |
 |---|---|
@@ -77,8 +89,8 @@ plug-in bundle to your host's plug-in folder:
 | macOS | `~/Library/Audio/Plug-Ins/VST3/` (AU: `~/Library/Audio/Plug-Ins/Components/`) |
 | Linux | `~/.vst3/` |
 
-A standalone app is included in each zip for quick testing without a
-host. Both models are included: **LiveTrack RNNoise** (retrained,
+The default build also produces a standalone app for testing without a
+host. Both models are included, **LiveTrack RNNoise** (retrained,
 default) and **Original** (stock RNNoise v0.2) for direct A/B
 comparison.
 
@@ -192,7 +204,8 @@ background and shows whether an update is available in the footer
 (next to "Created by LiveTrack" and the version). The check never
 blocks audio; if it fails (for example while offline), the footer simply
 says the check was unavailable. On Linux this needs libcurl at build
-time (see below); without it the check is unavailable.
+time (see below). The check is also unavailable while there is no
+published release. This does not interrupt processing.
 
 ## Building
 
@@ -200,6 +213,13 @@ Requirements: CMake ≥ 3.22 and a C++17 compiler. JUCE 7.0.12 and RNNoise
 v0.2 are fetched automatically at configure time (network access needed
 on first configure). The plug-in version is the CMake project version
 in `CMakeLists.txt` — the single place to bump it.
+
+Native x64 builds on Windows and Linux check CPU and OS support for AVX
+when preparing RNNoise. The optimized float kernels keep the reference
+accumulation order. Pass `-DLIVETRACK_RNNOISE_AVX=OFF` to build only the
+reference path. On all platforms, identical left/right input shares a
+single inference until the first differing frame for each model.
+Enable the regression tests with `-DLIVETRACK_RNNOISE_BUILD_TESTS=ON`.
 
 ### Windows (Visual Studio 2022)
 
@@ -308,9 +328,9 @@ speech/singing mix, following the upstream RNNoise training pipeline:
    The build patches the fetched RNNoise sources
    (`cmake/RnnoiseGainFloorPatch.cmake`) so both run in one binary:
    the stock arrays keep a separate 384-wide init, the retrained blob
-   gets the 1536-wide init and concat path. (v0.0.1/v0.0.2 lacked
-   this patch, so the retrained model silently failed to load and
-   Original ran instead; fixed in v0.0.3, with regression tests.)
+   gets the 1536-wide init and concat path. The withdrawn builds
+   `46b2879` and `eda85a8` fell back to Original. Commit `581f207`
+   fixed the loader and added regression tests. V1 includes that fix.
 4. **Export & embedding** — the trained weights are exported as a
    binary blob and embedded into the plug-in at build time
    (`models/livetrack_rnnoise_model.bin`, see

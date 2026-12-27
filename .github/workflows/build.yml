@@ -87,11 +87,15 @@ jobs:
           echo "Packaged files:"
           find staging -maxdepth 2
           # Archive names carry the plug-in version and a plain platform
-          # name (LiveTrackRNNoise-v0.0.2-windows.zip), never the CI
+          # name (LiveTrackRNNoise-v0.0.1-windows.zip), never the CI
           # runner label (windows-latest etc.), so a downloaded file
           # says which version it is. Version source of truth is the
           # CMake project version, same as the editor footer.
           version=$(sed -n 's/^project(LiveTrackRNNoise VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt)
+          if [[ -z "$version" || ( "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$version" ) ]]; then
+            echo "The CMake version must be present and match any release tag."
+            exit 1
+          fi
           case "${{ matrix.os }}" in
             windows-*) platform=windows ;;
             ubuntu-*)  platform=linux ;;

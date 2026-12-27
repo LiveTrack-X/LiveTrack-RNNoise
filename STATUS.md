@@ -2,10 +2,14 @@
 
 Last updated: 2026-12-27
 
-## Current defaults on main
+## V1 · v0.0.1 development status
+
+Earlier releases and tags were withdrawn. V1 uses version **v0.0.1**.
+The same number appeared on a withdrawn build at `46b2879`. Identify
+local builds by their revision and hash. No new release is published.
 
 New instances use **Mix 95%, Attenuation Limit 30 dB and Gate Attack
-3 ms** with the same embedded v1 weights. The tagged v0.0.3 build
+3 ms** with the same embedded v1 weights. The archived build at `581f207`
 starts at 100%, 15 dB and 5 ms. Saved values take precedence.
 
 The Windows VST3 comparison covered 35 combinations, including 10
@@ -17,7 +21,26 @@ room noise, typing and clicks, mean active-speech SNR rose from
 a largest drop of about 0.03 dB. See the
 [method, trade-offs and measurements](docs/DEFAULTS.ko.md).
 
-The local Windows Release build passed the engine and editor tests.
+### Comparison with werman v1.22
+
+Separate Windows VST3s at startup settings produced nearly the same
+overlap SNR on regular speech with typing (9.89 dB each). With quiet
+speech and typing werman scored 4.57 dB and V1 scored 3.56 dB. For
+regular speech with mouse clicks the scores were 13.00 and 13.44 dB.
+For 12 noisy singing scenes they were 8.32 and 12.58 dB. The
+[detailed comparison](docs/WERMAN_COMPARISON.ko.md) includes uncertainty,
+limitations, matched controls, and an offline comparison tool.
+
+### CPU and compatibility
+
+On one Windows Ryzen 7 5800X, median offline processing time fell
+21–28% for mono and 26–32% for different left and right signals. Two
+identical channels took 58–61% less time than before. The VST3 output
+matched the previous arithmetic sample for sample in the tests, including
+a one-sample difference between channels. Real-time scheduling and other
+processors still need independent checks.
+
+The local Windows Release build passed the linear, engine and editor tests.
 pluginval at strictness 5 passed 19 checks each for VST2 and VST3,
 including the editor, and 16 non-GUI checks for the single VST3.
 Restoring state and VST3 presets from v0.0.3 reproduced its samples.
@@ -99,18 +122,18 @@ host still needs a listening check.
 The embedded file remains the v1 model from epoch 28. A separate v2
 run used 96,000 feature sequences. It resumed from the saved weights
 at epoch 12 with a fresh AdamW state. Early stopping ended the run at
-epoch 49. Epoch 39 had the lowest mean loss on the six general
-validation conditions (0.09567, compared with 0.08813 for v1).
+epoch 49. Its lowest mean loss on the six general validation
+conditions was 0.09567, compared with 0.08813 for v1.
 
 Follow-up runs mix typing, clicks and quiet vocal examples with the
 original training task. A separate Windows x64 VST3 test build uses
 epoch 9 of the voice-preservation run. It has its own plug-in ID and
-can load alongside the released build. The engine and editor tests
+can load alongside V1. The engine and editor tests
 passed. Both the bundle and single-file module passed 16 non-GUI
 pluginval checks at strictness 5. This test model remains local while
 speech, singing and simultaneous device noise are evaluated.
 
-Three 12-epoch follow-up runs from v2 epoch 39 (480 updates per epoch,
+Three 12-epoch follow-up runs from the best v2 weights (480 updates per epoch,
 half typing/click/quiet-vocal examples and half original task) have
 finished. By the shared selection score (general 50 %, simultaneous
 device noise 35 %, voice preservation 15 %; lower is better) the
@@ -131,9 +154,9 @@ Keys 150 model. A gain-only follow-up completed 1,440 updates with the
 convolution, recurrent layers and voice activity detector frozen.
 
 The gains in simultaneous typing and clicks were small and varied
-with voice level and model. The released embedded model remains v1.
+with voice level and model. The embedded model remains v1.
 See the [model comparison and verification](docs/MODEL_COMPARISON.ko.md)
-for the measurements and the checks against the actual v0.0.3 binary.
+for the measurements and the checks against the archived v0.0.3 binary.
 
 ## Plug-in
 
@@ -184,10 +207,10 @@ for the measurements and the checks against the actual v0.0.3 binary.
 
 ## Releases and next work
 
-- v0.0.3 (581f207) fixes loading the embedded LiveTrack model. The
+- Commit `581f207` fixed loading the embedded LiveTrack model. The
   engine and editor tests cover model creation, and the engine test
   checks that the embedded model produces different output from Original.
-- The redesigned editor is based on v0.0.3. Windows x64 Release builds
+- The redesigned editor includes that fix. Windows x64 Release builds
   of VST2, VST3 and Standalone succeeded. The engine and editor tests
   passed. pluginval v1.0.4 passed both plug-in formats at strictness 5,
   including editor, state and automation tests. The standalone window
@@ -195,6 +218,6 @@ for the measurements and the checks against the actual v0.0.3 binary.
   [Korean user guide](docs/USER_GUIDE.ko.md) for controls and tuning.
 - [Continuous integration for the editor redesign](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51902861467)
   passed on Windows, Ubuntu and macOS. The editor changes are on
-  `main`. The most recent tagged release remains v0.0.3.
+  `main`.
 - Listening feedback using the embedded model in the intended host is
   pending. A replacement model is pending selection and listening validation.

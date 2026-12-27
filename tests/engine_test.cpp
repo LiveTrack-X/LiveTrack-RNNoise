@@ -66,6 +66,51 @@ int argMaxAbs (const std::vector<float>& v)
     return best;
 }
 
+// Compare both stereo outputs against independent mono histories. Include a
+// return to identical samples after divergence, and switch models twice.
+void checkStereoHistory (double rate, RNNModel* model)
+{
+    constexpr int block = 257;
+    DenoiseEngine stereo, left, right;
+    stereo.prepare (rate, block, 2, model);
+    left.prepare (rate, block, 1, model);
+    right.prepare (rate, block, 1, model);
+    EngineParams params;
+    params.vadGateEnabled = false;
+    params.mix = 0.95f;
+    std::mt19937 rng (819);
+    std::uniform_real_distribution<float> noise (-0.04f, 0.04f);
+    bool matches = true, differs = false;
+    for (int b = 0; b < 180; ++b)
+    {
+        float l[block], r[block], outL[block], outR[block], refL[block], refR[block];
+        for (int j = 0; j < block; ++j)
+        {
+            l[j] = 0.14f * std::sin (0.031f * static_cast<float> (b * block + j)) + noise (rng);
+            r[j] = l[j];
+        }
+        if (b == 42 || b == 98)
+            r[201] += 0.45f;
+        if (b >= 134 && b < 151)
+            for (auto& x : r)
+                x = noise (rng);
+        params.modelIndex = model != nullptr && (b < 64 || b >= 120) ? 1 : 0;
+        params.gainFloor = (b / 18) % 2 == 0 ? 0.0f : 0.04f;
+        const float* inputs[] = { l, r };
+        float* outputs[] = { outL, outR };
+        float* refs[] = { refL, refR };
+        stereo.process (inputs, outputs, block, params);
+        left.process (inputs, refs, block, params);
+        right.process (inputs + 1, refs + 1, block, params);
+        for (int j = 0; j < block; ++j)
+        {
+            matches &= outL[j] == refL[j] && outR[j] == refR[j];
+            differs |= refL[j] != refR[j];
+        }
+    }
+    check (matches && differs, "stereo split, rejoin and model histories match independent mono", rate);
+}
+
 double rms (const std::vector<float>& v, size_t from, size_t to)
 {
     double sum = 0.0;
@@ -85,6 +130,7 @@ bool allFinite (const std::vector<float>& v)
 
 int main()
 {
+    checkStereoHistory (48000.0, nullptr);
     // --- Defaults: VAD threshold 60 % (not werman's 85 %) -------------------
     // Lower than the original plug-in so singing / female voices pass
     // the gate; the adjustable range stays 0-100 %.
@@ -414,7 +460,7 @@ int main()
     }
 
     // --- Retrained model blob actually loads and runs -----------------------
-    // Regression test for the v0.0.1/v0.0.2 bug: the shipped blob's
+    // Regression test for the withdrawn builds 46b2879 and eda85a8. The blob's
     // dense_out/vad_dense layers are 1536-wide ([conv2,gru1,gru2,gru3]
     // concat, the training architecture) but the stock RNNoise v0.2
     // tarball init expected 384, so rnnoise_create returned NULL and
@@ -489,7 +535,11 @@ int main()
         }
 
         if (model != nullptr)
+        {
+            for (double rate : { 44100.0, 48000.0, 96000.0 })
+                checkStereoHistory (rate, model);
             rnnoise_model_free (model);
+        }
 #endif
     }
 

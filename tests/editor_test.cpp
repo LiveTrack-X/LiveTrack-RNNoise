@@ -5,7 +5,7 @@
 // JUCE's ComboBoxAttachment
 // synchronises the selected index but does not populate the combo box,
 // so the editor must add the AudioParameterChoice items itself. The
-// shipped v0.0.1 editor showed "(no choices)" because of this.
+// withdrawn build 46b2879 showed "(no choices)" because of this.
 // Build with -DLIVETRACK_RNNOISE_BUILD_TESTS=ON; on headless Linux run
 // under xvfb-run (the CI workflow does).
 #include "PluginEditor.h"
@@ -129,7 +129,7 @@ int main()
     // The retrained model blob ships in this repository, so it must
     // actually load (hasRetrainedModel() probes rnnoise_create, it is
     // not just "blob present") and be the default selection. In
-    // v0.0.1/v0.0.2 the blob was rejected by the stock init and the
+    // the withdrawn builds 46b2879 and eda85a8 the blob was rejected by the stock init and the
     // engine silently ran Original; this check would have caught it.
     check (processor.hasRetrainedModel(),
            "retrained model loads (state creation succeeds)");

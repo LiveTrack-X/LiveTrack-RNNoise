@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(LiveTrackRNNoise VERSION 0.0.3 LANGUAGES C CXX)
+project(LiveTrackRNNoise VERSION 0.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,11 +55,33 @@ FetchContent_MakeAvailable(JUCE rnnoise)
 # ---------------------------------------------------------------------------
 # RNNoise (BSD-3-Clause, see THIRD_PARTY_NOTICES.md)
 # ---------------------------------------------------------------------------
-add_library(rnnoise STATIC
-    ${rnnoise_SOURCE_DIR}/src/celt_lpc.c
+option(LIVETRACK_RNNOISE_AVX "Use AVX for float linear layers on supported x64 processors" ON)
+set(_lt_avx OFF)
+set(_lt_inference
     ${rnnoise_SOURCE_DIR}/src/denoise.c
+    ${rnnoise_SOURCE_DIR}/src/nnet.c)
+if(LIVETRACK_RNNOISE_AVX AND CMAKE_SIZEOF_VOID_P EQUAL 8
+        AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$"
+        AND NOT CMAKE_GENERATOR_PLATFORM MATCHES "[Aa][Rr][Mm]"
+        AND NOT APPLE AND NOT CMAKE_CROSSCOMPILING
+        AND CMAKE_C_COMPILER_ID MATCHES "^(MSVC|Clang|GNU)$")
+    # Only this translation unit receives the AVX compiler option.
+    # Keep separate multiply and add, as in the SSE2 reference path.
+    set(_lt_avx ON)
+    set(_lt_kernel cmake/rnnoise-shim/float_rows_avx.c)
+    set(_lt_inference cmake/rnnoise-shim/denoise_dispatch.c
+                      cmake/rnnoise-shim/nnet_dispatch.c ${_lt_kernel})
+    if(MSVC)
+        set_source_files_properties(${_lt_kernel} PROPERTIES COMPILE_OPTIONS "/arch:AVX;/fp:precise")
+    else()
+        set_source_files_properties(${_lt_kernel} PROPERTIES COMPILE_OPTIONS "-mavx;-mno-avx2;-mno-fma;-ffp-contract=off")
+    endif()
+endif()
+
+add_library(rnnoise STATIC
+    ${_lt_inference}
+    ${rnnoise_SOURCE_DIR}/src/celt_lpc.c
     ${rnnoise_SOURCE_DIR}/src/kiss_fft.c
-    ${rnnoise_SOURCE_DIR}/src/nnet.c
     ${rnnoise_SOURCE_DIR}/src/nnet_default.c
     ${rnnoise_SOURCE_DIR}/src/parse_lpcnet_weights.c
     ${rnnoise_SOURCE_DIR}/src/pitch.c
@@ -213,6 +235,13 @@ target_link_libraries(LiveTrackRNNoise
 option(LIVETRACK_RNNOISE_BUILD_TESTS "Build DenoiseEngine and editor tests" OFF)
 if(LIVETRACK_RNNOISE_BUILD_TESTS)
     enable_testing()
+    if(_lt_avx)
+        add_executable(livetrack_linear_test tests/linear_test.c)
+        target_include_directories(livetrack_linear_test PRIVATE
+            ${rnnoise_SOURCE_DIR}/src cmake/rnnoise-shim)
+        target_link_libraries(livetrack_linear_test PRIVATE rnnoise)
+        add_test(NAME linear_dispatch COMMAND livetrack_linear_test)
+    endif()
     add_executable(livetrack_rnnoise_engine_test
         tests/engine_test.cpp
         Source/DenoiseEngine.cpp
