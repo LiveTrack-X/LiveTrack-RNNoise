@@ -24,6 +24,25 @@ class Passthrough:
         return data
 
 
+class Switch:
+    def __init__(self, off, on, default):
+        self.values = (off, on)
+        self.raw_value = default
+
+    @property
+    def string_value(self):
+        return self.values[int(self.raw_value)]
+
+
+class LiveTrack(Passthrough):
+    def __init__(self):
+        self.parameters = {
+            "model": Switch("Original", "LiveTrack RNNoise", 1.0),
+            "attenuation_limit": Switch("30.0 dB", "MAX", 0.75),
+            "mix": Switch("95", "100", 0.95),
+        }
+
+
 class ComparisonTest(unittest.TestCase):
     def setUp(self):
         rng = np.random.default_rng(104)
@@ -55,6 +74,49 @@ class ComparisonTest(unittest.TestCase):
         with patch.object(compare.pedalboard, "load_plugin", return_value=plugin):
             with self.assertRaises(ValueError):
                 compare.render(Path("fixture.vst3"), self.voice)
+
+    def test_matched_controls_are_isolated(self):
+        with patch.object(compare.pedalboard, "load_plugin", side_effect=lambda _: LiveTrack()):
+            for original in (False, True):
+                for unlimited in (False, True):
+                    _, meta = compare.render(Path("local.vst3"), self.voice, original=original,
+                                             unlimited=unlimited)
+                    self.assertEqual(meta["settings"], {
+                        "model": "Original" if original else "LiveTrack RNNoise",
+                        "attenuation_limit": "MAX" if unlimited else "30.0 dB",
+                        "mix": "95",
+                    })
+
+    def test_unsupported_control_and_changed_settings_rejected(self):
+        with patch.object(compare.pedalboard, "load_plugin", return_value=Passthrough()):
+            with self.assertRaisesRegex(ValueError, "trained model"):
+                compare.render(Path("fixture.vst3"), self.voice, original=True)
+        plugin = LiveTrack()
+
+        def shift(data, *args, **kwargs):
+            plugin.parameters["mix"].raw_value = 1.0
+            return data
+
+        with patch.object(compare.pedalboard, "load_plugin", return_value=plugin), \
+                patch.object(plugin, "process", side_effect=shift):
+            with self.assertRaisesRegex(ValueError, "unchanged settings"):
+                compare.render(Path("fixture.vst3"), self.voice, unlimited=True)
+
+    def test_reject_bundle_and_its_own_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / "example.vst3"
+            binary = bundle / "Contents" / "x86_64-win" / bundle.name
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"identical")
+            args = ["compare_vst3.py", "--werman", str(bundle), "--livetrack", str(binary),
+                    "--voice", "a.wav", "--noise", "b.wav", "--out", str(root / "out")]
+            with patch.object(sys, "platform", "win32"):
+                self.assertEqual(compare.plugin_path(bundle), binary)
+                with patch.object(sys, "argv", args), patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                    compare.main()
+            self.assertEqual(error.exception.code, 2)
+            self.assertFalse((root / "out").exists())
 
     def test_same_input_preserved_and_no_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:

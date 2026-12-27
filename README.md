@@ -32,6 +32,9 @@ typing. Normal speech with typing was close. Read the
 (Korean) or [compare your own audio locally](tools/compare_vst3.py).
 The Original entry in LiveTrack selects the stock Xiph weights inside
 this plug-in. The werman comparison loads a separate VST3.
+Add `--controls` to the [comparison command](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
+to test both LiveTrack models with the factory attenuation limit and
+with MAX. This keeps Mix and all gate parameters fixed.
 
 LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
 recurrent-neural-network noise suppressor originally trained for speech.
