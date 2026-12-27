@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 LiveTrack
 #include "DenoiseEngine.h"
+#include "RnnoiseStream.h"
 
 #include <algorithm>
 #include <cmath>
@@ -205,7 +206,7 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
     queueSize = 0;
     currentRetroBlocks = 0;
     currentModel = 0;
-    sharedHistory[0] = sharedHistory[1] = numChannels == 2;
+    sharedHistory = numChannels == 2;
     inputFifoWrite = 0;
     frameIndex = 0;
     lastVoiceFrame = 0;
@@ -289,25 +290,36 @@ void DenoiseEngine::processFrame (const EngineParams& params)
     Frame& frame = frameQueue[(queueHead + queueSize) % frameQueue.size()];
     ++queueSize;
 
+    // Switch only at a complete input frame. Do not abandon a partial block
+    // or play the old overlap-add samples of a previously selected model.
+    const int wanted = (params.modelIndex == 1 && channels[0].states[1] != nullptr
+                        && (numChannels == 1 || channels[1].states[1] != nullptr)) ? 1 : 0;
+    if (wanted != currentModel)
+    {
+        if (frameIndex != 0)
+            for (int ch = 0; ch < (sharedHistory ? 1 : numChannels); ++ch)
+                livetrack_continue_stream (channels[ch].states[wanted], channels[ch].states[currentModel]);
+        currentModel = wanted;
+    }
+
     // A mono microphone is often delivered as two identical channels. Share
-    // inference only while every frame seen by this model has matched exactly.
+    // inference only while every input frame has matched exactly.
     // Fork BEFORE processing the first different frame, even for one sample.
-    auto& shared = sharedHistory[currentModel];
-    if (shared && std::memcmp (channels[0].inputFifo, channels[1].inputFifo,
+    if (sharedHistory && std::memcmp (channels[0].inputFifo, channels[1].inputFifo,
                                sizeof (channels[0].inputFifo)) != 0)
     {
         // Pinned RNNoise v0.2 stores its mutable history inline. Both states
         // already reference the same read-only model. Recheck this on upgrades.
         std::memcpy (channels[1].states[currentModel], channels[0].states[currentModel],
                      static_cast<size_t> (rnnoise_get_size()));
-        shared = false;
+        sharedHistory = false;
     }
 
     float maxVad = 0.0f;
     for (int ch = 0; ch < numChannels; ++ch)
     {
         auto& c = channels[ch];
-        if (ch == 1 && shared)
+        if (ch == 1 && sharedHistory)
         {
             std::copy_n (frame.wet[0], kFrameSize, frame.wet[1]);
         }
@@ -429,18 +441,6 @@ void DenoiseEngine::process (const float* const* in, float* const* out, int numS
             if (in[ch] != out[ch] && numSamples > 0)
                 std::memcpy (out[ch], in[ch], sizeof (float) * static_cast<size_t> (numSamples));
         return;
-    }
-
-    // Model switch is a pointer swap (both states pre-created). Drop the
-    // partial frame and gate history so the new model judges fresh audio.
-    // If the singing model is not embedded, fall back to Original.
-    const int wanted = (params.modelIndex == 1 && channels[0].states[1] != nullptr
-                        && (numChannels == 1 || channels[1].states[1] != nullptr)) ? 1 : 0;
-    if (wanted != currentModel)
-    {
-        currentModel = wanted;
-        inputFifoWrite = 0;
-        hasVoiceFrame = false;
     }
 
     // Re-enabling the gate starts from fresh gate history rather than

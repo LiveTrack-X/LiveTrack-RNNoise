@@ -58,9 +58,7 @@ FetchContent_MakeAvailable(JUCE rnnoise)
 option(LIVETRACK_RNNOISE_AVX "Use AVX for float linear layers on supported x64 processors" ON)
 set(_lt_avx OFF)
 set(_lt_native_x64 OFF)
-set(_lt_inference
-    ${rnnoise_SOURCE_DIR}/src/denoise.c
-    ${rnnoise_SOURCE_DIR}/src/nnet.c)
+set(_lt_inference ${rnnoise_SOURCE_DIR}/src/nnet.c)
 if(CMAKE_SIZEOF_VOID_P EQUAL 8
         AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$"
         AND NOT CMAKE_GENERATOR_PLATFORM MATCHES "[Aa][Rr][Mm]"
@@ -73,8 +71,7 @@ if(LIVETRACK_RNNOISE_AVX AND _lt_native_x64)
     # Keep separate multiply and add, as in the SSE2 reference path.
     set(_lt_avx ON)
     set(_lt_kernel cmake/rnnoise-shim/float_rows_avx.c)
-    set(_lt_inference cmake/rnnoise-shim/denoise_dispatch.c
-                      cmake/rnnoise-shim/nnet_dispatch.c ${_lt_kernel})
+    set(_lt_inference cmake/rnnoise-shim/nnet_dispatch.c ${_lt_kernel})
     if(MSVC)
         set_source_files_properties(${_lt_kernel} PROPERTIES COMPILE_OPTIONS "/arch:AVX;/fp:precise")
     else()
@@ -83,6 +80,7 @@ if(LIVETRACK_RNNOISE_AVX AND _lt_native_x64)
 endif()
 
 add_library(rnnoise STATIC
+    cmake/rnnoise-shim/denoise_dispatch.c
     ${_lt_inference}
     ${rnnoise_SOURCE_DIR}/src/celt_lpc.c
     ${rnnoise_SOURCE_DIR}/src/kiss_fft.c
@@ -93,11 +91,16 @@ add_library(rnnoise STATIC
     ${rnnoise_SOURCE_DIR}/src/rnnoise_data.c
     ${rnnoise_SOURCE_DIR}/src/rnnoise_tables.c)
 
+if(_lt_avx)
+    target_compile_definitions(rnnoise PRIVATE LIVETRACK_AVX_DISPATCH=1)
+endif()
+
 target_include_directories(rnnoise
     PUBLIC ${rnnoise_SOURCE_DIR}/include
     # cmake/rnnoise-shim provides os_support.h, missing from the
     # RNNoise 0.2 tarball but included by its scalar/NEON vec paths.
     PRIVATE ${rnnoise_SOURCE_DIR}/src
+            ${CMAKE_CURRENT_SOURCE_DIR}/Source
             ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rnnoise-shim)
 
 set_target_properties(rnnoise PROPERTIES POSITION_INDEPENDENT_CODE ON)

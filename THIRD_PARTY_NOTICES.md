@@ -53,6 +53,11 @@ the name of the copyright holder nor contributors is used to endorse
 this project. With the Attenuation Limit at MAX the floor is 0, and
 the Original model behaves as stock RNNoise v0.2.
 
+The local wrapper in `cmake/rnnoise-shim/denoise_dispatch.c` carries the
+current stream's signal history across a model change and resets learned
+layer state. It uses the internal layout pinned to RNNoise v0.2. The
+optional x64 AVX path also provides locally optimized float linear layers.
+
 ## JUCE
 
 LiveTrack RNNoise is built with [JUCE](https://juce.com) 7.0.12, fetched at build

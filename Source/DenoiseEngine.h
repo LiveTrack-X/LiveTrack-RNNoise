@@ -176,9 +176,9 @@ private:
 
     Channel channels[2];
     int currentModel = 0;
-    // Each model keeps its history across switches. Once the channels differ
-    // for that model, equal input alone cannot prove equal history again.
-    bool sharedHistory[2] = {};
+    // The audio history follows the stream across model changes. Once the
+    // channels differ, equal input alone cannot prove equal history again.
+    bool sharedHistory = false;
     int inputFifoWrite = 0; // shared: channels advance in lockstep
 
     std::vector<Frame> frameQueue; // ring

@@ -126,6 +126,69 @@ bool allFinite (const std::vector<float>& v)
             return false;
     return true;
 }
+
+void checkModelTiming (double rate, RNNModel* model)
+{
+    constexpr int block = 257;
+    DenoiseEngine fixed, switching;
+    fixed.prepare (rate, block, 1, model);
+    switching.prepare (rate, block, 1, model);
+    EngineParams p;
+    p.vadGateEnabled = false;
+    p.mix = 0.0f;
+    std::mt19937 rng (409);
+    std::uniform_real_distribution<float> noise (-0.07f, 0.07f);
+    bool aligned = true;
+    const int blocks = static_cast<int> (rate / block);
+    for (int b = 0; b < blocks; ++b)
+    {
+        float input[block], ref[block], out[block];
+        for (auto& sample : input)
+            sample = noise (rng);
+        const float* read[] = { input };
+        float* a[] = { ref };
+        float* z[] = { out };
+        p.modelIndex = 1;
+        fixed.process (read, a, block, p);
+        if (b > blocks / 3)
+            p.modelIndex = (b / 13) % 2;
+        switching.process (read, z, block, p);
+        for (int j = 0; j < block; ++j)
+            aligned &= ref[j] == out[j];
+    }
+    check (aligned, "mid-frame model switches preserve dry timing", rate);
+}
+
+void checkModelReturn (int initial, RNNModel* model)
+{
+    DenoiseEngine engine;
+    engine.prepare (48000.0, 480, 1, model);
+    EngineParams p;
+    p.vadGateEnabled = false;
+    p.gainFloor = 1.0f;
+    p.mix = 1.0f;
+    float lastPeak = 0.0f, firstPeak = 0.0f;
+    for (int b = 0; b < 170; ++b)
+    {
+        float input[480] {}, output[480];
+        if (b < 50)
+            for (int j = 0; j < 480; ++j)
+                input[j] = 0.15f * std::sin (0.0284f * static_cast<float> (b * 480 + j));
+        p.modelIndex = (b < 50 || b >= 150) ? initial : 1 - initial;
+        const float* read[] = { input };
+        float* write[] = { output };
+        engine.process (read, write, 480, p);
+        for (float sample : output)
+        {
+            if (b == 51)
+                firstPeak = std::max (firstPeak, std::abs (sample));
+            if (b >= 149)
+                lastPeak = std::max (lastPeak, std::abs (sample));
+        }
+    }
+    check (firstPeak > 0.08f, "in-flight wet audio survives model switch", firstPeak);
+    check (lastPeak < 1.0e-5f, "returning to a model cannot replay old audio", lastPeak);
+}
 } // namespace
 
 int main()
@@ -557,7 +620,12 @@ int main()
         if (model != nullptr)
         {
             for (double rate : { 44100.0, 48000.0, 96000.0 })
+            {
                 checkStereoHistory (rate, model);
+                checkModelTiming (rate, model);
+            }
+            checkModelReturn (0, model);
+            checkModelReturn (1, model);
             rnnoise_model_free (model);
         }
 #endif
