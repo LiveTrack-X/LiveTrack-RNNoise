@@ -24,6 +24,20 @@ from 100% to 97% recovered 0.16 dB of the estimated speech component and
 8.03 dB of typing in this set. A separate wireless keyboard test produced
 different levels. See [the two tests](docs/DEFAULTS.ko.md).
 
+For that wireless keyboard test, a local Korean recognizer made 266
+character errors at 100% and 237 at 97% on 1,050 reference characters.
+The earlier 30 dB, 95% setting had 212 errors and werman had 295.
+The 100% comparison against werman was inconclusive at the sentence
+level. The same 24 quiet utterances without typing had 42 errors at
+either MAX setting. These are development clips and one decoder.
+[Counts and limitations](docs/WERMAN_COMPARISON.ko.md#작은-한국어-말에서-들리는-자음과-말끝)
+
+The local [voice comparison](tools/compare_voice.py) adds a clean pass,
+paired voice-loss estimates and optional blind listening for each MAX
+setting. The Windows run verified five conditions, ten pairs and twelve
+WAV files with two additional plug-in binaries. The offline player was
+checked in muted Chromium across nine viewport widths.
+
 In the [werman comparison](docs/WERMAN_COMPARISON.ko.md) the difference
 with quiet typing was inconclusive. V1 averaged 4.19 dB higher on 12 noisy
 singing scenes and 0.44 dB lower on 14 noisy speech scenes. At 100% Mix,

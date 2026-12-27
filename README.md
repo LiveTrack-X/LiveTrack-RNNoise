@@ -21,7 +21,14 @@ host buffers. Before the audio engine is ready it shows two dashes.
 약해지거나 자음이 흐려지면 **MAX는 유지하고 Mix만 97%**로 낮추세요.
 원음 3%가 더해져 목소리와 함께 타건도 일부 돌아옵니다. 기존 프로젝트에는
 저장한 값이 적용됩니다. 게이트가 닫힐 때만 첫소리가 약해지면 Threshold도 확인하세요.
-[설정별 비교와 한계](docs/DEFAULTS.ko.md) · [werman과 같은 조건에서 비교](docs/WERMAN_COMPARISON.ko.md)
+[설정별 비교와 한계](docs/DEFAULTS.ko.md) · [werman 기본값과 비교](docs/WERMAN_COMPARISON.ko.md)
+· [내 목소리로 100%와 97% 비교](docs/WERMAN_COMPARISON.ko.md#목소리를-먼저-비교하려면)
+
+작은 한국어 말과 무선 키보드가 겹친 24문장에서 [자동 인식 오류](docs/WERMAN_COMPARISON.ko.md#작은-한국어-말에서-들리는-자음과-말끝)는
+1,050자 중 MAX 100%에서 266개, MAX 97%에서 237개였습니다. 같은 조건에서
+werman 기본값은 295개, 이전 V1 30 dB·95%는 212개였습니다. 97%에서는
+[타건과 클릭도 더 남았습니다](docs/DEFAULTS.ko.md#현재-v1에서-mix를-97로-낮추면).
+음성 인식 결과만으로 음질을 판단하기 어려우니 작은 발음과 말끝을 직접 비교하세요.
 
 **민감한 내용을 입력하기 전에는 송출 앱에서 마이크를 음소거하세요.**
 조용해진 타건에도 입력 시점이나 소리의 특징이 남을 수 있습니다.
@@ -44,6 +51,21 @@ SNRs. Higher scores mean less total error from voice changes and
 residual noise. They cannot establish listening preference. See the
 [paired measurements and limitations](docs/WERMAN_COMPARISON.ko.md)
 (Korean) or [compare your own audio locally](tools/compare_vst3.py).
+
+For a direct test of the two MAX settings, use the [voice comparison
+tool](tools/compare_voice.py) with time-aligned mono 48 kHz inputs and a
+new output folder. Install the dependencies in the [comparison guide](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법).
+
+```powershell
+python tools/compare_voice.py --livetrack "LiveTrack RNNoise.vst3" --voice ../voice.wav --noise ../keys.wav --out build/my-comparison --audio
+```
+
+Open `build/my-comparison/listen.html` to compare both settings without seeing their names.
+Switch between speech alone and speech with noise at the same playback
+position. Add `--werman PATH` for a separate werman VST3 or
+`--candidate PATH` for another LiveTrack build at both Mix values.
+Omit `--audio` to save only the JSON measurements. Audio exports include
+the unprocessed speech. Keep private recordings local.
 The Original entry in LiveTrack selects the stock Xiph weights inside
 this plug-in. The werman comparison loads a separate VST3.
 Add `--controls` to the [comparison command](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)

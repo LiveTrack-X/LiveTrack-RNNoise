@@ -22,6 +22,28 @@
 
 이 표의 위 네 줄은 동일한 [FLEURS 한국어](https://huggingface.co/datasets/google/fleurs) 24문장으로, 목소리와 장치 소리가 동시에 난 10 ms 프레임만 비교했습니다. 보통 말은 −24 dBFS, 작은 말은 −36 dBFS로 맞췄습니다. 아래 세 줄은 음성이 활성화된 구간의 결과입니다. 기준과 출력의 차이에 음성 손상과 잔류 잡음이 모두 들어갑니다. 같은 파일끼리 짝지은 dB 차이를 20,000회 복원 추출해 평균 차이의 2.5·97.5백분위를 계산했습니다. 개발용 표본에 대한 구간이므로 다른 화자나 다른 키보드에서 같은 결과를 보장하지 않습니다.
 
+### 작은 한국어 말에서 들리는 자음과 말끝
+
+작은 목소리와 무선 키보드 소리가 겹친 문장에서 V1의 Mix를 100%에서 97%로 바꾸니 **인식 오류가 29개 줄었습니다.** 이전 30 dB·95% 설정은 오류가 더 적었지만 타건이 더 남았습니다. 타건 억제와 발음 보존은 따로 들어 보세요.
+
+| 같은 24문장 · 작은 말과 타건 | 글자 오류 / 1,050 | 초성 자음 오류 / 778 | 받침 오류 / 450 | 글자 오류율 |
+|---|---:|---:|---:|---:|
+| werman v1.22 기본값 | 295 | 185 | 101 | 28.10% |
+| V1 MAX 100% | 266 | 160 | 97 | 25.33% |
+| V1 MAX 97% | 237 | 139 | 82 | 22.57% |
+| 이전 V1 30 dB·95% | 212 | 126 | 61 | 20.19% |
+| 개발 후보 Arc MAX 100% | 224 | 127 | 72 | 21.33% |
+| 개발 후보 Arc MAX 97% | 215 | 118 | 69 | 20.48% |
+
+V1 97%의 글자 오류율에서 100%의 오류율을 뺀 값은 −2.76%p였고, 문장 쌍을 20,000회 복원 추출한 95% 구간은 −5.34~−0.40%p였습니다. 24개 중 11문장에서 오류가 줄고 3문장에서는 늘었습니다. 타건 없이 작은 말만 넣으면 두 설정 모두 42개였습니다. 보통 말과 타건은 1,008자에서 64개와 57개였습니다.
+
+V1 MAX 100%의 작은 말과 타건 오류율은 werman보다 2.76%p 낮았으나 95% 구간은 −6.50~+0.65%p로 0을 포함했습니다. 타건에 마우스 클릭까지 겹치면 오류 수가 werman 304개, V1 100% 262개, V1 97% 239개였습니다. 개발 후보는 작은 말에서 좋은 결과가 나왔지만 [클릭 때 목소리가 약해지는 문제](DEFAULTS.ko.md#첫소리와-타건이-겹친-순간의-차이)가 남아 있습니다.
+
+- 개발용 한국어 48문장을 성별과 발성 크기(작은 말·보통 말)에 따라 네 집단으로 나눴습니다. 집단마다 12문장씩 평가했습니다. 작은 말은 −36 dBFS, 보통 말은 −24 dBFS를 목표로 삼았습니다. 장치음은 활성 구간에서 −21, −27, −33 dBFS로 나눴습니다. 피크가 너무 클 때는 음성과 장치음에 같은 배율을 적용했습니다. 앞의 24문장 SNR 표와 아래의 이전 실험은 장치음 출처 또는 합성 조건이 다릅니다.
+- 48 kHz Windows VST3 출력을 지연 보정한 후 16 kHz로 변환했습니다. 동일한 오프라인 한국어 인식기(`faster-whisper` 1.2.1, 모델 리비전 `edaa852e`, FP16, 빔 3, 온도 0, VAD 끔)를 사용했습니다. 표의 각 설정에서 목소리만, 타건 포함, 타건과 클릭 포함으로 나눠 144개씩 검사했습니다. 이전 설정과 현 V1에서 같은 값을 복원한 결과는 인식기 입력 144개가 모두 일치했습니다.
+- 글자는 유니코드 NFKC 정규화와 소문자 변환 후 글자와 숫자만 남기고 삽입·삭제·치환을 셌습니다. 정렬된 한글에서 초성 자음은 소리가 없는 초성 ㅇ을 제외했고, 받침은 기준 글자에 받침이 있는 경우만 셌습니다. 한 글자에서 두 항목이 모두 틀릴 수 있어 열별 수치를 합산하지 않습니다.
+- 인식기는 문맥에 따라 단어를 복원하기도 합니다. 같은 발음도 표기가 다르면 오류로 집계됩니다. 이 수치는 사람의 청취 선호, 노래의 자연스러움, 타건을 통한 입력 내용 추정 가능성을 측정하지 않습니다.
+
 ### 첫소리와 높은 여성 보컬
 
 | 별도 개발 표본 | werman | V1 100% | V1 97% | 해석 |
@@ -277,7 +299,7 @@ V1은 48 kHz에서 10 ms마다 20 ms 길이의 신호를 분석합니다. 이때
 
 ```powershell
 python -m pip install pedalboard==0.9.26 numpy scipy soundfile
-python tools/compare_vst3.py --werman "C:\Audio\rnnoise.vst3" --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --voice "voice.wav" --noise "keys.wav" --out "comparison-01" --audio
+python tools/compare_vst3.py --werman "C:\Audio\rnnoise.vst3" --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --voice "C:\Audio\voice.wav" --noise "C:\Audio\keys.wav" --out "build/comparison-01" --audio
 ```
 
 1. 한 트랙에는 깨끗한 음성만, 다른 트랙에는 타건이나 클릭만 넣습니다. 겹치는 위치가 맞도록 같은 시작점과 길이로 각각 내보냅니다. 두 파일 모두 **48 kHz 모노, 1초 이상**이어야 합니다. 합친 파형에 피크 여유를 두세요. 이미 섞인 하나의 녹음으로는 음성 손상과 장치 소리를 따로 측정할 수 없습니다.
@@ -285,6 +307,21 @@ python tools/compare_vst3.py --werman "C:\Audio\rnnoise.vst3" --livetrack "C:\Au
 3. `report.json`의 `settings`에서 모델과 실제 초기값을 확인하세요. `overlap_snr_db`는 동시 구간, `active_snr_db`는 말하는 전체 구간입니다. `voice_gain_db`는 0에 가까울수록, `device_gain_db`와 설명되지 않은 잔여음 `unexplained_to_voice_db`는 낮을수록 좋습니다. `livetrack_minus_werman_db`는 같은 지표의 LiveTrack 값에서 werman 값을 뺀 수치입니다.
 4. `--audio`를 붙이면 `reference.wav`(원래 목소리), `mixture.wav`(소음 포함 입력), `werman.wav`, `livetrack.wav`를 로컬에 남깁니다. 같은 재생 레벨로 발음 시작, 타건 순간, 말끝을 비교하세요. 옵션을 빼면 수치만 저장합니다.
 5. 같은 입력의 결과만 비교하세요. 위 표는 여러 문장의 평균입니다. 도구는 48 kHz에서 두 플러그인 모두 1,440샘플을 보고하는 조건을 확인하며, 다른 지연이나 다른 샘플레이트의 플러그인에는 그대로 적용할 수 없습니다.
+
+### 목소리를 먼저 비교하려면
+
+[음성 보존 비교 도구](../tools/compare_voice.py)는 현재 V1의 MAX 100%와 97%를 한 번에 검사합니다. 위와 같은 두 원본과 아직 존재하지 않는 출력 경로를 사용합니다. 두 WAV는 같은 폴더에 있을 필요가 없습니다.
+
+```powershell
+python tools/compare_voice.py --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --voice "C:\Audio\voice.wav" --noise "C:\Audio\keys.wav" --werman "C:\Audio\rnnoise.vst3" --out "build/voice-01" --audio
+```
+
+1. `--werman`은 선택 사항입니다. 별도의 LiveTrack 개발 빌드가 있다면 `--candidate "C:\Audio\Candidate.vst3"`를 더합니다. 개발 빌드에는 현재 V1과 동일한 설정을 적용합니다. 비교할 때마다 각 플러그인에 원래 목소리와 소음을 섞은 음성, 목소리 단독을 각각 새 상태에서 넣습니다.
+2. `--audio`를 빼면 수치와 설정이 담긴 `report.json`만 저장합니다. 옵션을 켜면 원음, 혼합음, 출력 WAV와 오프라인 청취 화면 `listen.html`을 같은 폴더에 저장합니다. 저장소 루트에서 실행한 예시의 `build/`는 Git이 무시합니다. 파일은 자동 재생되지 않습니다. 민감한 녹음이 들어 있다면 이 폴더를 공유하지 마세요.
+3. `listen.html`을 열고 **목소리만**에서 자음과 말끝이 잘 들리는 설정을 표시하세요. **목소리와 소음**으로 전환해 같은 글자를 다시 들을 수 있습니다. 재생 중 숫자 키로 설정을 바꾸고 R로 원음과 전환하면 재생 위치가 유지됩니다. **구간 반복**은 현재 위치부터 약 3초를 반복합니다.
+4. **설정과 수치 보기**를 눌러 결과를 확인합니다. 파일 생성 시 순서를 한 번 섞습니다. 두 입력의 선호 표시는 따로 관리되고 화면을 닫으면 사라집니다. 소스별 음량 보정은 하지 않습니다.
+5. `trials`의 `overlap.below_6db_pct`와 `below_12db_pct`는 원래 음성에 비해 약해진 구간의 비율입니다. `extra_voice_drop_pct`는 장치음을 넣기 전까지 보존한 구간 중 장치음 때문에 추가로 6 dB 넘게 약해진 비율입니다. `pairs`는 두 설정이 모두 목소리를 보존한 `common_frames`만 고릅니다. `right_minus_left_pp`가 음수면 오른쪽 설정에서 추가 손상이 덜 잦았습니다. 공통 구간이 없으면 `null`로 표시합니다.
+6. 무선 키보드와 마우스 개발 실험에 맞춰 장치음의 2~14.5 kHz 레벨이 최고치보다 **18 dB 이내**인 구간까지 검사합니다. 위의 `compare_vst3.py`는 더 강한 소리에 집중해 **12 dB 이내**를 씁니다. 두 도구에서 겹친 구간 수와 SNR이 다를 수 있습니다.
 
 ### 모델과 설정의 효과를 따로 확인하기
 
@@ -307,7 +344,7 @@ python tools/compare_vst3.py --werman "C:\Audio\rnnoise.vst3" --livetrack "C:\Au
 같은 목소리와 타건을 두 파일로 준비하고 아래처럼 실행하세요. `--candidate`는 별도로 받은 VST3가 있을 때만 사용합니다. 기본값끼리의 차이와 조건을 맞춘 차이를 한 폴더에서 볼 수 있습니다.
 
 ```powershell
-python tools/compare_vst3.py --werman "C:\Audio\rnnoise.vst3" --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --candidate "C:\Audio\candidate.vst3" --voice "voice.wav" --noise "keys.wav" --out "comparison-02" --controls --wet --clean --audio
+python tools/compare_vst3.py --werman "C:\Audio\rnnoise.vst3" --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --candidate "C:\Audio\candidate.vst3" --voice "C:\Audio\voice.wav" --noise "C:\Audio\keys.wav" --out "build/comparison-02" --controls --wet --clean --audio
 ```
 
 | 옵션 | 추가 결과 | 읽는 법 |
@@ -347,7 +384,7 @@ python tools/compare_vst3.py --werman "C:\Audio\rnnoise.vst3" --livetrack "C:\Au
 위 명령에서 `--audio`로 생성한 폴더와 당시 쓴 두 원본을 그대로 지정합니다. [분석 도구](../tools/analyze_overlap.py)는 기존 WAV 파일과 `report.json`을 대조한 뒤 각 조건의 결과를 화면에 출력합니다. 플러그인을 다시 열거나 파일을 수정하지 않습니다.
 
 ```powershell
-python tools/analyze_overlap.py --comparison "comparison-01" --voice "voice.wav" --noise "keys.wav"
+python tools/analyze_overlap.py --comparison "build/comparison-01" --voice "C:\Audio\voice.wav" --noise "C:\Audio\keys.wav"
 ```
 
 `parts_pct_of_voice`의 네 항목을 더하면 `error_energy_pct_of_voice`가 됩니다. 기준은 깨끗한 원래 음성의 에너지입니다. 오차가 원음 에너지보다 크면 100%를 넘을 수 있습니다. 출력이 음소거 상태라면 목소리가 전부 사라지므로 평균 음성 배율 오차만 100%가 됩니다.

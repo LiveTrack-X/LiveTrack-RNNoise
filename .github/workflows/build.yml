@@ -30,6 +30,7 @@ jobs:
           python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy==2.5.5 scipy==1.18.1 soundfile==0.14.0
           python -B tests/compare_vst3_test.py
           python -B tests/analyze_overlap_test.py
+          python -B tests/compare_voice_test.py
 
   build:
     name: Build (${{ matrix.os }})
