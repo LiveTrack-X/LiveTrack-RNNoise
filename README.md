@@ -42,6 +42,12 @@ V1 setting into the candidate and verify the values. Adding `--wet`
 also tests the candidate at Mix 100%, MAX and Gate Off. Inspect the
 recorded settings alongside each score.
 
+With `--audio`, you can also [break down overlap error](tools/analyze_overlap.py)
+using the same voice and noise stems. This shows how much of the error
+tracks the voice level, changing attenuation, and device waveform, and
+how much remains unexplained. It reads local WAV files and never runs the
+plug-ins a second time.
+
 LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
 recurrent-neural-network noise suppressor originally trained for speech.
 To address loss of sustained notes and high harmonics, this project
