@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## V1 · v0.0.1 development status
 
@@ -40,8 +40,8 @@ matched the previous arithmetic in the CPU optimization tests, including
 a one-sample difference between channels. Real-time scheduling and other
 processors still need independent checks.
 
-The current development build adds stereo inference with separate
-histories and vectorizes coarse pitch search. On the same PC at 48 kHz,
+Build `c215eb5` added stereo inference with separate
+histories and vectorized coarse pitch search. On the same PC at 48 kHz,
 the Windows VST3 built from `c215eb5` used 19.2% less time for different
 stereo channels, 5.8% less for mono and 6.2% less for identical channels.
 Some processing blocks still exceeded their time budget under load.
@@ -49,13 +49,23 @@ The two builds produced matching samples in all 1,632 timed
 comparisons, plus 180 stereo checks. See the [timing method and
 limitations](docs/WERMAN_COMPARISON.ko.md#v1-스테레오-추론과-음높이-검색).
 
-Under concurrent training, the 48 kHz stereo engine exceeded the time
+In that test under concurrent training, the 48 kHz stereo engine exceeded the time
 of a 128-sample block on 13 of 60,240 calls, down from 34. At 64
 samples the count rose from 54 to 59 of 120,460. At 96 kHz, some block
 sizes also had more overruns. Offline timing includes scheduling delays.
 We have no device dropout count from a live DAW for this build.
 
-The local Windows Release build passed the linear, engine, stereo and editor tests.
+A subsequent x64 update vectorizes the 960-point FFT. With the same
+weights and settings at 48 kHz and 128 samples, median paired time in
+the VST3 process call fell 20.15% for different stereo signals, 15.64%
+for identical signals and 15.25% for mono, relative to `c215eb5`.
+The two builds produced identical output in all 216 timed pairs.
+The measurement covers offline VST3 callbacks under load. See the
+[method and limitations](docs/WERMAN_COMPARISON.ko.md#960점-fft-최적화와-vst3-직접-측정).
+
+The local Windows build passed the linear, FFT, engine, stereo and editor tests.
+GCC on Linux also passed the FFT, linear, engine and stereo tests with
+AddressSanitizer and UndefinedBehaviorSanitizer.
 The build without AVX passed the engine and stereo tests.
 pluginval at strictness 5 passed 19 checks each for VST2 and VST3,
 including the editor, and 16 non-GUI checks for the single VST3.

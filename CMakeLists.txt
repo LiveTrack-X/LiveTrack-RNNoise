@@ -91,7 +91,9 @@ if(LIVETRACK_RNNOISE_AVX AND _lt_native_x64)
 
     set(_lt_kernel cmake/rnnoise-shim/float_rows_avx.c
                    cmake/rnnoise-shim/paired_rows_avx.c)
-    set(_lt_inference cmake/rnnoise-shim/nnet_dispatch.c ${_lt_kernel})
+    # The 960-point transform uses the x64 SSE2 baseline.
+    set(_lt_inference cmake/rnnoise-shim/nnet_dispatch.c
+                      cmake/rnnoise-shim/fft960.c ${_lt_kernel})
     if(MSVC)
         set_source_files_properties(${_lt_kernel} PROPERTIES COMPILE_OPTIONS "/arch:AVX;/fp:precise")
     else()
@@ -275,6 +277,12 @@ if(LIVETRACK_RNNOISE_BUILD_TESTS)
             ${rnnoise_SOURCE_DIR}/src cmake/rnnoise-shim)
         target_link_libraries(livetrack_linear_test PRIVATE rnnoise)
         add_test(NAME linear_dispatch COMMAND livetrack_linear_test)
+
+        add_executable(livetrack_fft_test tests/fft_test.c)
+        target_include_directories(livetrack_fft_test PRIVATE
+            ${rnnoise_SOURCE_DIR}/src cmake/rnnoise-shim)
+        target_link_libraries(livetrack_fft_test PRIVATE rnnoise)
+        add_test(NAME fft_parity COMMAND livetrack_fft_test)
     endif()
     add_executable(livetrack_rnnoise_engine_test
         tests/engine_test.cpp

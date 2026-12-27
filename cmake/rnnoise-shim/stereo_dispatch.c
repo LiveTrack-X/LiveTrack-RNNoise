@@ -32,12 +32,25 @@
    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+#if defined(LIVETRACK_AVX_DISPATCH)
+/* The v0.2 analysis and synthesis paths both use the same forward plan.
+ * This hook is local to denoise.c. Leave the generic FFT available for
+ * the reference test, other plans and non-x64 builds. */
+#include "fft960.h"
+#undef rnn_fft
+#define rnn_fft(plan, in, out, arch) ((void)(arch), livetrack_fft960(plan, in, out))
+#endif
+
 /* Compile in one translation unit to reuse RNNoise's private frame functions
  * and state layout. The stock single-channel entry point stays available. */
 #include "denoise_dispatch.c"
 #include <stdlib.h>
 
 #if defined(LIVETRACK_AVX_DISPATCH)
+#undef rnn_fft
+#if WINDOW_SIZE != 960
+#error Review the FFT plan for this RNNoise revision.
+#endif
 #if CONV1_IN_SIZE + CONV1_STATE_SIZE > CONV2_IN_SIZE + CONV2_STATE_SIZE || CONV1_OUT_SIZE != CONV2_IN_SIZE
 #error Review the V1 stereo convolution buffer sizes for this RNNoise revision.
 #endif

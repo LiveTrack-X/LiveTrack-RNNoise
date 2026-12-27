@@ -252,9 +252,15 @@ reported latency and saved parameters stay the same.
 
 The same x64 build also evaluates 16 pitch lags at once using baseline
 SSE2. Each lag visits samples in order. The remaining lags use the
-upstream function. Disable the optimized paths with the same CMake
-option above.
+upstream function. The 960-point analysis and synthesis FFT uses four
+SSE2 lanes on these builds. It retains the original twiddle factors
+and arithmetic order. The weights, mix and reported latency stay the same.
+See the [VST3 timing comparison](docs/WERMAN_COMPARISON.ko.md#960점-fft-최적화와-vst3-직접-측정).
+
+Use the CMake option above to disable the x64 optimizations.
 Enable the regression tests with `-DLIVETRACK_RNNOISE_BUILD_TESTS=ON`.
+On optimized x64 builds, `fft_parity` compares every complex output
+against the original transform on 2,433 inputs.
 
 ### Windows (Visual Studio 2022)
 
