@@ -39,7 +39,7 @@ Run runEngine (double rate, const std::vector<float>& input, const EngineParams&
                int blockSize = 512, RNNModel* retrainedModel = nullptr)
 {
     DenoiseEngine engine;
-    engine.prepare (rate, 4096, 2, retrainedModel);
+    engine.prepare (rate, blockSize, 2, retrainedModel);
 
     Run run;
     run.latency = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
@@ -173,6 +173,26 @@ int main()
             std::snprintf (name, sizeof (name), "retro latency exact at block %d", block);
             check (argMaxAbs (r.outL) == 10000 + 2400, name, argMaxAbs (r.outL));
         }
+    }
+
+    // Exercise startup and repeated history, dry, output and host-queue
+    // wraps with very different capacities. Include partial final blocks.
+    for (double rate : { 8000.0, 44100.0, 48000.0, 96000.0, 192000.0 })
+    {
+        std::vector<float> input (static_cast<size_t> (rate / 2) + 311);
+        std::mt19937 rng (514);
+        std::uniform_real_distribution<float> dist (-0.2f, 0.2f);
+        for (auto& sample : input)
+            sample = dist (rng);
+        EngineParams p;
+        p.mix = 0.73f;
+        p.vadGateEnabled = false;
+        const auto large = runEngine (rate, input, p, 4096);
+        const auto small = runEngine (rate, input, p, 37);
+        check (large.latency == small.latency && allFinite (small.outL)
+                   && small.outL == large.outL && small.outR == large.outR
+                   && rms (small.outL, small.outL.size() / 2, small.outL.size()) > 0.001,
+               "sample rings independent of capacity and block boundaries", rate);
     }
 
     // --- Gate: loud noise, strict threshold attenuates hard ----------------

@@ -129,12 +129,14 @@ private:
 
         double step = 1.0;          // input samples per output sample
         std::vector<float> coeffs;  // (kPhases+1) x kTaps
-        std::vector<float> history; // ring, power-of-two capacity
+        std::vector<float> history; // power-of-two ring plus kTaps-1 mirrored samples
+        uint64_t historyMask = 0;
         uint64_t written = 0;       // absolute input samples pushed
         double nextOutPos = 0.0;    // absolute input position of next output
 
         void prepare (double inRate, double outRate, int maxBlock);
         void reset();
+        template <int Count> void render (float* out);
         int process (const float* in, int n, float* out);
     };
 

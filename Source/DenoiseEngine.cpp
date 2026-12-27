@@ -55,7 +55,9 @@ void DenoiseEngine::SincResampler::prepare (double inRate, double outRate, int m
             coeffs[static_cast<size_t> (phase * kTaps + tap)] /= static_cast<float> (sum);
     }
 
-    history.assign (nextPow2 (static_cast<size_t> (maxBlock) + 4 * kTaps), 0.0f);
+    const size_t capacity = nextPow2 (static_cast<size_t> (maxBlock) + 4 * kTaps);
+    historyMask = capacity - 1;
+    history.assign (capacity + kTaps - 1, 0.0f);
     reset();
 }
 
@@ -66,39 +68,74 @@ void DenoiseEngine::SincResampler::reset()
     nextOutPos = -static_cast<double> (kHalfLength); // stream delay = kHalfLength input samples
 }
 
-int DenoiseEngine::SincResampler::process (const float* in, int n, float* out)
+template <int Count>
+void DenoiseEngine::SincResampler::render (float* out)
 {
-    const auto cap = static_cast<uint64_t> (history.size());
-    for (int i = 0; i < n; ++i)
-        history[(written + static_cast<uint64_t> (i)) % cap] = in[i];
-    written += static_cast<uint64_t> (n);
-
-    int produced = 0;
-    // An output at position p needs input up to p + kHalfLength.
-    while (nextOutPos + kHalfLength < static_cast<double> (written))
+    // Independent outputs can run in parallel without reordering any sums.
+    // Advance the position once per sample, including at block boundaries.
+    const float* samples[Count];
+    const float* kernel[Count];
+    float blend[Count];
+    bool interpolate = false;
+    for (int i = 0; i < Count; ++i)
     {
         const double base = std::floor (nextOutPos);
         const double frac = nextOutPos - base;
         const int phase = std::min (kPhases - 1, static_cast<int> (frac * kPhases));
-        const float blend = static_cast<float> (frac * kPhases - phase);
-        const float* a = coeffs.data() + static_cast<size_t> (phase * kTaps);
-        const float* b = a + kTaps;
+        blend[i] = static_cast<float> (frac * kPhases - phase);
+        interpolate = interpolate || blend[i] != 0.0f;
+        kernel[i] = coeffs.data() + static_cast<size_t> (phase * kTaps);
 
-        float result = 0.0f;
-        for (int tap = 0; tap < kTaps; ++tap)
-        {
-            // Tap index -> absolute input position. Tap kHalfLength-1 sits
-            // at floor(p), tap kHalfLength at floor(p)+1, etc. Positions
-            // before the stream start read as the zero-filled history
-            // (negative indices wrap onto zeros that were never written
-            // as long as the ring is larger than the kernel span).
-            const int64_t pos = static_cast<int64_t> (base) + (tap - kHalfLength + 1);
-            const float sample = history[static_cast<uint64_t> (pos) % cap];
-            result += sample * (a[tap] + blend * (b[tap] - a[tap]));
-        }
-        out[produced++] = result;
+        // Before the stream starts, negative positions wrap onto zeros.
+        const auto first = static_cast<uint64_t> (static_cast<int64_t> (base) - kHalfLength + 1);
+        samples[i] = history.data() + (first & historyMask);
         nextOutPos += step;
     }
+
+    float sums[Count] {};
+    if (interpolate)
+    {
+        for (int tap = 0; tap < kTaps; ++tap)
+            for (int i = 0; i < Count; ++i)
+            {
+                const float a = kernel[i][tap];
+                const float b = kernel[i][tap + kTaps];
+                sums[i] += samples[i][tap] * (a + blend[i] * (b - a));
+            }
+    }
+    else
+    {
+        // Exact table phases, e.g. 48 <-> 96 kHz.
+        for (int tap = 0; tap < kTaps; ++tap)
+            for (int i = 0; i < Count; ++i)
+                sums[i] += samples[i][tap] * kernel[i][tap];
+    }
+    std::copy_n (sums, Count, out);
+}
+
+int DenoiseEngine::SincResampler::process (const float* in, int n, float* out)
+{
+    for (int i = 0; i < n; ++i)
+        history[(written + static_cast<uint64_t> (i)) & historyMask] = in[i];
+
+    // Mirror the ring's first 127 samples after its end. This keeps every
+    // 128-tap input window contiguous, even if it straddles the wrap point.
+    const auto start = written & historyMask;
+    if (start < kTaps - 1 || start + static_cast<uint64_t> (n) > historyMask + 1)
+        std::copy_n (history.data(), kTaps - 1, history.data() + historyMask + 1);
+    written += static_cast<uint64_t> (n);
+
+    int produced = 0;
+    const double end = static_cast<double> (written);
+    // Leave a step of headroom for rounding, then finish one output at a
+    // time. Never wait for a full group or add a sample of buffering.
+    while (nextOutPos + kHalfLength + 4 * step < end)
+    {
+        render<4> (out + produced);
+        produced += 4;
+    }
+    while (nextOutPos + kHalfLength < end)
+        render<1> (out + produced++);
     return produced;
 }
 
@@ -290,10 +327,10 @@ void DenoiseEngine::processFrame (const EngineParams& params)
         // Time-aligned dry: the wet frame corresponds to input from two
         // frames ago (RNNoise lookahead).
         const uint64_t frameStart = c.dryWritten - kFrameSize;
-        const auto histCap = static_cast<uint64_t> (c.dryHistory.size());
+        const auto histMask = static_cast<uint64_t> (c.dryHistory.size() - 1);
         for (int j = 0; j < kFrameSize; ++j)
             frame.dry[ch][j] = frameStart >= kAlgorithmDelay
-                ? c.dryHistory[(frameStart - kAlgorithmDelay + static_cast<uint64_t> (j)) % histCap]
+                ? c.dryHistory[(frameStart - kAlgorithmDelay + static_cast<uint64_t> (j)) & histMask]
                 : 0.0f;
     }
     for (int ch = numChannels; ch < 2; ++ch)
@@ -376,7 +413,7 @@ void DenoiseEngine::renderFrame (const Frame& frame, const EngineParams& params)
             const auto cap = static_cast<uint32_t> (c.outputFifo.size());
             if (c.outputWrite - c.outputRead < cap)
             {
-                c.outputFifo[c.outputWrite % cap] = mixed;
+                c.outputFifo[c.outputWrite & (cap - 1)] = mixed;
                 ++c.outputWrite;
             }
         }
@@ -446,7 +483,7 @@ void DenoiseEngine::process (const float* const* in, float* const* out, int numS
         {
             auto& c = channels[ch];
             const float sample = c.scratch48In[static_cast<size_t> (i)];
-            c.dryHistory[c.dryWritten % static_cast<uint64_t> (c.dryHistory.size())] = sample;
+            c.dryHistory[c.dryWritten & (c.dryHistory.size() - 1)] = sample;
             ++c.dryWritten;
             c.inputFifo[inputFifoWrite] = sample;
         }
@@ -472,7 +509,7 @@ void DenoiseEngine::process (const float* const* in, float* const* out, int numS
         {
             if (c.outputWrite - c.outputRead > 0)
             {
-                c.scratch48Out[static_cast<size_t> (i)] = c.outputFifo[c.outputRead % cap];
+                c.scratch48Out[static_cast<size_t> (i)] = c.outputFifo[c.outputRead & (cap - 1)];
                 ++c.outputRead;
             }
             else
@@ -499,7 +536,7 @@ void DenoiseEngine::process (const float* const* in, float* const* out, int numS
         {
             if (c.hostQueueWrite - c.hostQueueRead < cap)
             {
-                c.hostQueue[c.hostQueueWrite % cap] = c.scratchHostOut[static_cast<size_t> (i)];
+                c.hostQueue[c.hostQueueWrite & (cap - 1)] = c.scratchHostOut[static_cast<size_t> (i)];
                 ++c.hostQueueWrite;
             }
         }
@@ -507,7 +544,7 @@ void DenoiseEngine::process (const float* const* in, float* const* out, int numS
         {
             if (c.hostQueueWrite - c.hostQueueRead > 0)
             {
-                out[ch][i] = c.hostQueue[c.hostQueueRead % cap];
+                out[ch][i] = c.hostQueue[c.hostQueueRead & (cap - 1)];
                 ++c.hostQueueRead;
             }
             else
