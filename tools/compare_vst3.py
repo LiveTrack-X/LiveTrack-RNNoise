@@ -71,6 +71,34 @@ def score(voice, noise, output, active, overlap):
     }
 
 
+def clean_score(reference, output, active):
+    """Use only reference timing and level to choose frames, even if the output is muted."""
+    v, y = frames(reference), frames(output)
+    selected = np.flatnonzero(active)
+    if not len(selected):
+        raise ValueError("Need active frames in the reference voice.")
+    first = selected[selected < selected[0] + 12]
+    last = selected[selected > selected[-1] - 12]
+    delta = level(y[active], axis=1) - level(v[active], axis=1)
+    result = {
+        "active_snr_db": float(level(v[active]) - level(y[active] - v[active])),
+        "onset_gain_db": float(level(y[first]) - level(v[first])),
+        "tail_gain_db": float(level(y[last]) - level(v[last])),
+        "loss_over_12_db_pct": float(100 * np.mean(delta < -12.0)),
+    }
+    for low, high in ((2000, 7600), (8000, 12000), (12000, 16000)):
+        band = signal.butter(5, (low, high), btype="bandpass", fs=RATE, output="sos")
+        a, b = (frames(signal.sosfilt(band, data)) for data in (reference, output))
+        mask = active & (level(a, axis=1) > -78)
+        count = int(mask.sum())
+        result[f"band_{low}_{high}_hz"] = {
+            "frames_10ms": count,
+            "snr_db": float(level(a[mask]) - level(b[mask] - a[mask])) if count >= 10 else None,
+            "gain_db": float(level(b[mask]) - level(a[mask])) if count >= 10 else None,
+        }
+    return result
+
+
 def plugin_path(file):
     # Pedalboard on Windows can reject a .vst3 directory even when it
     # accepts the executable inside it. Load and hash the same file.
@@ -88,36 +116,65 @@ def file_identity(file):
     return None
 
 
-def render(file, mix, *, original=False, unlimited=False):
+def render(file, mix, *, original=False, unlimited=False, wet=None, match=None):
     plugin = pedalboard.load_plugin(str(plugin_path(file).resolve()))
 
     def settings():
         return {k: p.string_value for k, p in plugin.parameters.items()}
 
+    def raw_values():
+        return {k: float(p.raw_value) for k, p in plugin.parameters.items()}
+
     defaults = settings()
     before = dict(defaults)
-    if original or unlimited:
+    if match is not None:
+        if (original or unlimited or wet or defaults.get("model") != "LiveTrack RNNoise"
+                or match["settings"].get("model") != "LiveTrack RNNoise"
+                or defaults.keys() != match["settings"].keys()
+                or defaults.keys() != match["raw_values"].keys()):
+            raise ValueError("Expected the same LiveTrack controls for a matched candidate.")
+        for key, value in match["raw_values"].items():
+            plugin.parameters[key].raw_value = value
+        before = dict(match["settings"])
+        if raw_values() != match["raw_values"]:
+            raise ValueError("The candidate did not accept the LiveTrack parameter values.")
+    if wet not in (None, "livetrack", "werman"):
+        raise ValueError("Unknown wet comparison.")
+    if wet == "werman":
+        if original or unlimited or not {"vad_threshold", "mix"} <= defaults.keys() or "model" in defaults:
+            raise ValueError("Expected the werman threshold and Mix controls.")
+        plugin.parameters["vad_threshold"].raw_value = 0.0
+        plugin.parameters["mix"].raw_value = 1.0
+        before.update(vad_threshold="0.00", mix="1.00")
+    if original or unlimited or wet == "livetrack":
         if defaults.get("model") != "LiveTrack RNNoise" or "attenuation_limit" not in defaults:
             raise ValueError("Matched controls require the LiveTrack plug-in with its trained model selected.")
         if original:
             plugin.parameters["model"].raw_value = 0.0
             before["model"] = "Original"
-        if unlimited:
+        if unlimited or wet == "livetrack":
             plugin.parameters["attenuation_limit"].raw_value = 1.0
             before["attenuation_limit"] = "MAX"
-        if settings() != before:
-            raise ValueError("Could not set the requested control independently.")
+        if wet == "livetrack":
+            if not {"vad_gate", "mix"} <= defaults.keys():
+                raise ValueError("Expected the LiveTrack gate and Mix controls.")
+            plugin.parameters["vad_gate"].raw_value = 0.0
+            plugin.parameters["mix"].raw_value = 1.0
+            before.update(vad_gate="Off", mix="100")
+    if settings() != before:
+        raise ValueError("Could not set the requested controls independently.")
+    raw = raw_values()
     # Pedalboard compensates reported latency. Keep a silent tail, and never
     # shift an output to improve the score. Fail on a changed host contract.
     padded = np.pad(mix.astype(np.float32), (0, TAIL))
     result = plugin.process(padded, RATE, buffer_size=BLOCK, reset=True)
     latency = plugin.reported_latency_samples
-    if latency != 1440 or result.size != padded.size or settings() != before:
+    if latency != 1440 or result.size != padded.size or settings() != before or raw_values() != raw:
         raise ValueError("Expected unchanged settings and 1,440 samples of VST3 latency.")
-    y = result.reshape(-1)[:len(mix)].astype(np.float64)
-    if not np.isfinite(y).all():
+    if not np.isfinite(result).all():
         raise ValueError("The rendered audio contains non-finite samples.")
-    return y, {"settings": before, "latency_samples": int(latency)}
+    y = result.reshape(-1)[:len(mix)].astype(np.float64)
+    return y, {"settings": before, "raw_values": raw, "latency_samples": int(latency)}
 
 
 def difference(report, left, right):
@@ -131,12 +188,20 @@ def main():
     p.add_argument("--audio", action="store_true", help="Also write local float WAV comparisons.")
     p.add_argument("--controls", action="store_true",
                    help="Also compare Original and the trained model with the factory limit and MAX.")
+    p.add_argument("--wet", action="store_true",
+                   help="Add fully processed paths with LiveTrack gate off or werman threshold at zero.")
+    p.add_argument("--clean", action="store_true",
+                   help="Also measure the voice stem alone with a fresh instance per setting.")
+    p.add_argument("--candidate", type=Path, help="Add a LiveTrack VST3 at startup, with V1 values (--controls) or fully wet (--wet).")
     args = p.parse_args()
     if args.out.exists() or args.out.is_symlink():
         p.error("Choose an unused output path. Existing results are kept.")
-    hashes = {key: file_identity(getattr(args, key)) for key in ("werman", "livetrack")}
-    if args.werman.resolve() == args.livetrack.resolve() or (
-            hashes["werman"] is not None and hashes["werman"] == hashes["livetrack"]):
+    files = {"werman": args.werman, "livetrack": args.livetrack}
+    if args.candidate:
+        files["candidate"] = args.candidate
+    hashes = {key: file_identity(file) for key, file in files.items()}
+    known = [h for h in hashes.values() if h is not None]
+    if len({file.resolve() for file in files.values()}) < len(files) or len(set(known)) != len(known):
         p.error("Provide different VST3 binaries.")
     voice, noise = map(read_mono, (args.voice, args.noise))
     active, overlap = masks(voice, noise)
@@ -149,13 +214,33 @@ def main():
         "input": score(voice, noise, mix, active, overlap),
     }
     audio = {"reference": voice, "mixture": mix}
-    trials = {"werman": {}, "livetrack": {}}
+    trials = {name: {} for name in files}
+    if args.clean:
+        report["clean"] = {}
     if args.controls:
         trials.update(original={"original": True}, livetrack_max={"unlimited": True},
                       original_max={"original": True, "unlimited": True})
+    if args.controls and args.candidate:
+        trials["candidate_matched"] = {}
+    if args.wet:
+        trials.update(werman_wet={"wet": "werman"}, livetrack_wet={"wet": "livetrack"},
+                      original_wet={"wet": "livetrack", "original": True})
+        if args.candidate:
+            trials["candidate_wet"] = {"wet": "livetrack"}
     for name, overrides in trials.items():
-        product = "werman" if name == "werman" else "livetrack"
-        y, meta = render(getattr(args, product), mix, **overrides)
+        product = name.split("_", 1)[0]
+        if product == "original":
+            product = "livetrack"
+        if name == "candidate_matched":
+            overrides = {"match": report["livetrack"]}
+        y, meta = render(files[product], mix, **overrides)
+        if args.clean:
+            clean, controls = render(files[product], voice, **overrides)
+            if controls != meta:
+                raise ValueError("The clean and mixed passes used different settings or latency.")
+            report["clean"][name] = clean_score(voice, clean, active)
+            if args.audio:
+                audio[name + "_clean"] = clean
         if hashes[product]:
             meta["binary_sha256"] = hashes[product]
         report[name] = {**meta, **score(voice, noise, y, active, overlap)}
@@ -165,6 +250,20 @@ def main():
         for left, right in (("livetrack", "original"), ("livetrack_max", "original_max"),
                             ("livetrack_max", "livetrack"), ("original_max", "original")):
             report[f"{left}_minus_{right}_db"] = difference(report, left, right)
+    if args.wet:
+        for right in ("original_wet", "werman_wet", "livetrack"):
+            report[f"livetrack_wet_minus_{right}_db"] = difference(report, "livetrack_wet", right)
+    if args.candidate:
+        for right in ("livetrack", "werman"):
+            report[f"candidate_minus_{right}_db"] = difference(report, "candidate", right)
+        if args.controls:
+            report["candidate_matched_minus_livetrack_db"] = difference(report, "candidate_matched", "livetrack")
+            report["candidate_minus_candidate_matched_db"] = difference(report, "candidate", "candidate_matched")
+        if args.wet:
+            for right in ("livetrack_wet", "werman_wet"):
+                report[f"candidate_wet_minus_{right}_db"] = difference(report, "candidate_wet", right)
+    if any(hashes[key] != file_identity(file) for key, file in files.items()):
+        raise ValueError("A plug-in file changed during the comparison.")
     text = json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False)
     args.out.mkdir(parents=True, exist_ok=False)
     (args.out / "report.json").write_text(text + "\n", encoding="utf8")

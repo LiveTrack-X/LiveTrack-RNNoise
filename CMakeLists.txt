@@ -56,6 +56,7 @@ FetchContent_MakeAvailable(JUCE rnnoise)
 # RNNoise (BSD-3-Clause, see THIRD_PARTY_NOTICES.md)
 # ---------------------------------------------------------------------------
 option(LIVETRACK_RNNOISE_AVX "Use AVX for float linear layers on supported x64 processors" ON)
+set(_lt_pitch "${rnnoise_SOURCE_DIR}/src/pitch.c")
 set(_lt_avx OFF)
 set(_lt_native_x64 OFF)
 set(_lt_inference ${rnnoise_SOURCE_DIR}/src/nnet.c)
@@ -67,10 +68,28 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8
     set(_lt_native_x64 ON)
 endif()
 if(LIVETRACK_RNNOISE_AVX AND _lt_native_x64)
-    # Only this translation unit receives the AVX compiler option.
+    # Only the two linear kernels receive the AVX compiler option.
     # Keep separate multiply and add, as in the SSE2 reference path.
     set(_lt_avx ON)
-    set(_lt_kernel cmake/rnnoise-shim/float_rows_avx.c)
+
+    # The pinned pitch search has no dispatch hook. Change only its coarse
+    # correlation call in a build-local copy, keeping the original for tails.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_lt_pitch}")
+    file(READ "${_lt_pitch}" _pitch_source)
+    set(_coarse_args "x_lp4, y_lp4, xcorr, len>>2, max_pitch>>2")
+    string(REPLACE "rnn_pitch_xcorr(${_coarse_args})" "livetrack_pitch_xcorr(${_coarse_args})"
+        _pitch_body "${_pitch_source}")
+    if(_pitch_body STREQUAL _pitch_source)
+        message(FATAL_ERROR "Review the RNNoise coarse pitch search before building the x64 path")
+    endif()
+    set(_lt_pitch "${CMAKE_CURRENT_BINARY_DIR}/generated/pitch_x64.c")
+    file(CONFIGURE OUTPUT "${_lt_pitch}"
+        CONTENT "#include \"pitch_rows.h\"\n${_pitch_body}" @ONLY)
+    unset(_pitch_source)
+    unset(_pitch_body)
+
+    set(_lt_kernel cmake/rnnoise-shim/float_rows_avx.c
+                   cmake/rnnoise-shim/paired_rows_avx.c)
     set(_lt_inference cmake/rnnoise-shim/nnet_dispatch.c ${_lt_kernel})
     if(MSVC)
         set_source_files_properties(${_lt_kernel} PROPERTIES COMPILE_OPTIONS "/arch:AVX;/fp:precise")
@@ -80,13 +99,13 @@ if(LIVETRACK_RNNOISE_AVX AND _lt_native_x64)
 endif()
 
 add_library(rnnoise STATIC
-    cmake/rnnoise-shim/denoise_dispatch.c
+    cmake/rnnoise-shim/stereo_dispatch.c
     ${_lt_inference}
     ${rnnoise_SOURCE_DIR}/src/celt_lpc.c
     ${rnnoise_SOURCE_DIR}/src/kiss_fft.c
     ${rnnoise_SOURCE_DIR}/src/nnet_default.c
     ${rnnoise_SOURCE_DIR}/src/parse_lpcnet_weights.c
-    ${rnnoise_SOURCE_DIR}/src/pitch.c
+    ${_lt_pitch}
     ${rnnoise_SOURCE_DIR}/src/rnn.c
     ${rnnoise_SOURCE_DIR}/src/rnnoise_data.c
     ${rnnoise_SOURCE_DIR}/src/rnnoise_tables.c)
@@ -117,7 +136,7 @@ else()
         # A compiler that defaults to x86-64-v3 would select RNNoise's
         # FMA intrinsics even in compute_linear_c. Keep the baseline safe
         # before the CPU probe and use the same rounding with AVX on/off.
-        # The per-source option above enables AVX only for the float kernel.
+        # The per-source option above enables AVX only for the two linear kernels.
         target_compile_options(rnnoise PRIVATE -march=x86-64 -mno-avx -mno-fma -ffp-contract=off)
     endif()
     target_link_libraries(rnnoise PUBLIC m)
@@ -265,6 +284,15 @@ if(LIVETRACK_RNNOISE_BUILD_TESTS)
         "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(livetrack_rnnoise_engine_test PRIVATE rnnoise)
     add_test(NAME engine COMMAND livetrack_rnnoise_engine_test)
+
+    add_executable(livetrack_stereo_test tests/stereo_test.cpp)
+    add_dependencies(livetrack_stereo_test livetrack_model_header)
+    target_include_directories(livetrack_stereo_test PRIVATE Source "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    if(_lt_avx)
+        target_compile_definitions(livetrack_stereo_test PRIVATE LIVETRACK_AVX_DISPATCH=1)
+    endif()
+    target_link_libraries(livetrack_stereo_test PRIVATE rnnoise)
+    add_test(NAME stereo_parity COMMAND livetrack_stereo_test)
 
     # Regression test for the Model selector showing "(no choices)":
     # ComboBoxAttachment does not populate items, the editor must.

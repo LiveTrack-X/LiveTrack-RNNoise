@@ -40,7 +40,22 @@ matched the previous arithmetic in the CPU optimization tests, including
 a one-sample difference between channels. Real-time scheduling and other
 processors still need independent checks.
 
-The local Windows Release build passed the linear, engine and editor tests.
+The current development build adds stereo inference with separate
+histories and vectorizes coarse pitch search. On the same PC at 48 kHz,
+the VST3 took another 18.9% less time for different stereo channels,
+5.6% less for mono and 5.6% less for identical channels. The previous
+and current versions produced matching samples in all 1,632 timed
+comparisons, plus 180 stereo checks. See the [timing method and
+limitations](docs/WERMAN_COMPARISON.ko.md#v1-스테레오-추론과-음높이-검색).
+
+Under concurrent training, the 48 kHz stereo engine exceeded the time
+of a 128-sample block on 13 of 60,240 calls, down from 34. At 64
+samples the count rose from 54 to 59 of 120,460. At 96 kHz, some block
+sizes also had more overruns. Offline timing includes scheduling delays.
+We have no device dropout count from a live DAW for this build.
+
+The local Windows Release build passed the linear, engine, stereo and editor tests.
+The build without AVX passed the engine and stereo tests.
 pluginval at strictness 5 passed 19 checks each for VST2 and VST3,
 including the editor, and 16 non-GUI checks for the single VST3.
 The latest engine initializes Mix and the gate from the first rendered

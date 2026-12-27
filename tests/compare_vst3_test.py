@@ -43,6 +43,20 @@ class LiveTrack(Passthrough):
         }
 
 
+class LiveTrackGate(LiveTrack):
+    def __init__(self):
+        super().__init__()
+        self.parameters["vad_gate"] = Switch("Off", "On", 1.0)
+
+
+class Werman(Passthrough):
+    def __init__(self):
+        self.parameters = {
+            "vad_threshold": Switch("0.00", "0.85", 1.0),
+            "mix": Switch("0.00", "1.00", 1.0),
+        }
+
+
 class ComparisonTest(unittest.TestCase):
     def setUp(self):
         rng = np.random.default_rng(104)
@@ -101,6 +115,96 @@ class ComparisonTest(unittest.TestCase):
                 patch.object(plugin, "process", side_effect=shift):
             with self.assertRaisesRegex(ValueError, "unchanged settings"):
                 compare.render(Path("fixture.vst3"), self.voice, unlimited=True)
+
+    def test_wet_controls_read_back_exactly(self):
+        for params in (dict(wet="livetrack"), dict(wet="livetrack", original=True)):
+            with patch.object(compare.pedalboard, "load_plugin", return_value=LiveTrackGate()):
+                _, meta = compare.render(Path("live.vst3"), self.voice, **params)
+                self.assertEqual(meta["settings"], {
+                    "model": "Original" if params.get("original") else "LiveTrack RNNoise",
+                    "vad_gate": "Off", "mix": "100", "attenuation_limit": "MAX",
+                })
+        with patch.object(compare.pedalboard, "load_plugin", return_value=Werman()):
+            _, meta = compare.render(Path("w.vst3"), self.voice, wet="werman")
+            self.assertEqual(meta["settings"], {"mix": "1.00", "vad_threshold": "0.00"})
+
+    def test_reject_unsupported_wet_controls(self):
+        for fake, mode in ((LiveTrack(), "livetrack"), (LiveTrackGate(), "werman"),
+                           (Werman(), "livetrack"), (Werman(), "unknown")):
+            with patch.object(compare.pedalboard, "load_plugin", return_value=fake), self.assertRaises(ValueError):
+                compare.render(Path("fixture.vst3"), self.voice, wet=mode)
+
+    def test_clean_voice_keeps_muted_parts_in_denominator(self):
+        active, _ = compare.masks(self.voice, self.noise)
+        out = self.voice.copy()
+        out[:12 * compare.HOP] *= 0.5
+        out[88 * compare.HOP:] = 0
+        result = compare.clean_score(self.voice, out, active)
+        self.assertAlmostEqual(result["onset_gain_db"], -6.020599913)
+        self.assertLess(result["tail_gain_db"], -120)
+        self.assertEqual(result["loss_over_12_db_pct"], 12.0)
+        self.assertEqual(result["band_12000_16000_hz"]["frames_10ms"], 100)
+        self.assertTrue(np.isfinite(result["band_12000_16000_hz"]["snr_db"]))
+
+    def test_clean_voice_does_not_invent_missing_band_scores(self):
+        tone = np.sin(2 * np.pi * 400 * np.arange(48000) / 48000) * 0.05
+        result = compare.clean_score(tone, tone, np.ones(100, dtype=bool))
+        for band in ("band_8000_12000_hz", "band_12000_16000_hz"):
+            self.assertLess(result[band]["frames_10ms"], 10)
+            self.assertIsNone(result[band]["snr_db"])
+            self.assertIsNone(result[band]["gain_db"])
+
+    def test_candidate_must_accept_identical_controls(self):
+        with patch.object(compare.pedalboard, "load_plugin", return_value=LiveTrackGate()):
+            _, meta = compare.render(Path("local.vst3"), self.voice)
+        bad_scale = LiveTrackGate()
+        bad_scale.parameters["mix"] = Switch("90", "100", 1.0)
+        for wrong in (Werman(), LiveTrack(), bad_scale):
+            with patch.object(compare.pedalboard, "load_plugin", return_value=wrong), self.assertRaises(ValueError):
+                compare.render(Path("trial.vst3"), self.voice, match=meta)
+
+    def test_candidate_and_clean_wet_passes_use_fresh_instances(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, x in (("voice", self.voice), ("noise", self.noise)):
+                sf.write(root / (name + ".wav"), x, 48000, subtype="FLOAT")
+            folder = root / "result"
+            args = ["compare_vst3.py", "--werman", "a.vst3", "--livetrack", "b.vst3",
+                    "--candidate", "c.vst3", "--wet", "--controls", "--clean", "--audio",
+                    "--voice", str(root / "voice.wav"), "--noise", str(root / "noise.wav"),
+                    "--out", str(folder)]
+            loaded = []
+
+            def instance(file):
+                loaded.append(Path(file).name)
+                if loaded[-1] == "a.vst3":
+                    return Werman()
+                plugin = LiveTrackGate()
+                if loaded[-1] == "c.vst3":
+                    plugin.parameters["attenuation_limit"].raw_value = 1.0
+                return plugin
+
+            with patch.object(compare.pedalboard, "load_plugin", side_effect=instance), \
+                    patch.object(sys, "argv", args), patch("builtins.print"):
+                compare.main()
+            self.assertEqual([loaded.count(k + ".vst3") for k in "abc"], [4, 12, 6])
+            report = json.loads((folder / "report.json").read_text())
+            self.assertEqual(len(report["clean"]), 11)
+            self.assertEqual(report["candidate_minus_livetrack_db"]["overlap_snr_db"], 0.0)
+            self.assertEqual(report["candidate"]["settings"]["attenuation_limit"], "MAX")
+            self.assertEqual(report["candidate_matched"]["settings"]["attenuation_limit"], "30.0 dB")
+            self.assertEqual(report["candidate_matched"]["raw_values"], report["livetrack"]["raw_values"])
+            self.assertEqual(report["candidate_wet"]["settings"], report["livetrack_wet"]["settings"])
+            self.assertEqual(report["candidate_wet_minus_livetrack_wet_db"]["overlap_snr_db"], 0.0)
+            self.assertEqual(report["candidate_matched_minus_livetrack_db"]["overlap_snr_db"], 0.0)
+            self.assertEqual(report["candidate_minus_candidate_matched_db"]["overlap_snr_db"], 0.0)
+            self.assertEqual(report["livetrack_wet_minus_werman_wet_db"]["overlap_snr_db"], 0.0)
+            self.assertEqual(len(list(folder.glob("*.wav"))), 24)
+            self.assertEqual(report["livetrack"]["settings"]["vad_gate"], "On")
+            self.assertEqual(report["original_wet"]["settings"]["vad_gate"], "Off")
+            clean, rate = sf.read(folder / "candidate_clean.wav", dtype="float32")
+            self.assertEqual(rate, 48000)
+            np.testing.assert_array_equal(clean, self.voice.astype("float32"))
 
     def test_reject_bundle_and_its_own_executable(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -35,6 +35,12 @@ this plug-in. The werman comparison loads a separate VST3.
 Add `--controls` to the [comparison command](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
 to test both LiveTrack models with the factory attenuation limit and
 with MAX. This keeps Mix and all gate parameters fixed.
+Use `--wet` to compare fully processed signals, `--clean` to check
+speech by itself, and `--candidate` to test an additional VST3 at its
+own defaults. Combine `--candidate` with `--controls` to copy every
+V1 setting into the candidate and verify the values. Adding `--wet`
+also tests the candidate at Mix 100%, MAX and Gate Off. Inspect the
+recorded settings alongside each score.
 
 LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
 recurrent-neural-network noise suppressor originally trained for speech.
@@ -234,7 +240,20 @@ Native x64 builds on Windows and Linux check CPU and OS support for AVX
 when preparing RNNoise. The optimized float kernels keep the reference
 accumulation order. Pass `-DLIVETRACK_RNNOISE_AVX=OFF` to build only the
 reference path. On all platforms, identical left/right input shares a
-single inference until the first differing frame for each model.
+single inference until the first differing frame. Histories then stay
+separate, even when the two inputs become identical again.
+
+On supported x64 systems, V1 can reuse a weight load across two active
+channels. Each channel keeps its own pitch, recurrent state and band gains.
+The linked gate uses the higher voice probability. The plug-in reserves
+about 48 KiB of scratch space during stereo preparation. If preparation
+cannot reserve that space, the two channels run independently. The
+reported latency and saved parameters stay the same.
+
+The same x64 build also evaluates 16 pitch lags at once using baseline
+SSE2. Each lag visits samples in order. The remaining lags use the
+upstream function. Disable the optimized paths with the same CMake
+option above.
 Enable the regression tests with `-DLIVETRACK_RNNOISE_BUILD_TESTS=ON`.
 
 ### Windows (Visual Studio 2022)

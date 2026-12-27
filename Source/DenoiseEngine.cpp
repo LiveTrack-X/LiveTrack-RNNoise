@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 LiveTrack
 #include "DenoiseEngine.h"
-#include "RnnoiseStream.h"
 
 #include <algorithm>
 #include <cmath>
@@ -189,6 +188,9 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
     if (channels[0].states[0] == nullptr || (numChannels == 2 && channels[1].states[0] == nullptr))
         return; // prepared stays false; processor passes audio through
 
+    if (numChannels == 2)
+        stereoWork = livetrack_create_pair (channels[0].states[1], channels[1].states[1]);
+
     // Prime analysis history with silence. RNNoise skips its recurrent
     // layers on silent input, so their first active frame still starts at zero.
     {
@@ -221,6 +223,8 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
 
 void DenoiseEngine::release()
 {
+    livetrack_destroy_pair (stereoWork);
+    stereoWork = nullptr;
     for (auto& c : channels)
         for (auto*& st : c.states)
         {
@@ -314,26 +318,31 @@ void DenoiseEngine::processFrame (const EngineParams& params)
         sharedHistory = false;
     }
 
+    const int streams = sharedHistory ? 1 : numChannels;
+    // This queue slot is free. Use its two dry buffers for the scaled
+    // inputs until we fill them from the time-aligned history below.
+    auto& input = frame.dry;
+    for (int ch = 0; ch < streams; ++ch)
+        for (int j = 0; j < kFrameSize; ++j)
+            input[ch][j] = channels[ch].inputFifo[j] * kScale;
+
     float maxVad = 0.0f;
+    if (streams == 2 && currentModel == 1)
+        maxVad = livetrack_process_pair (stereoWork, channels[0].states[1], channels[1].states[1],
+                                         frame.wet[0], frame.wet[1], input[0], input[1]);
+    else
+        for (int ch = 0; ch < streams; ++ch)
+            maxVad = std::max (maxVad, rnnoise_process_frame (channels[ch].states[currentModel],
+                                                              frame.wet[ch], input[ch]));
+
     for (int ch = 0; ch < numChannels; ++ch)
     {
         auto& c = channels[ch];
         if (ch == 1 && sharedHistory)
-        {
             std::copy_n (frame.wet[0], kFrameSize, frame.wet[1]);
-        }
         else
-        {
-            float rnnIn[kFrameSize];
-            for (int j = 0; j < kFrameSize; ++j)
-                rnnIn[j] = c.inputFifo[j] * kScale;
-
-            const float vad = rnnoise_process_frame (c.states[currentModel], frame.wet[ch], rnnIn);
-            maxVad = std::max (maxVad, vad);
-
             for (int j = 0; j < kFrameSize; ++j)
                 frame.wet[ch][j] *= kInvScale;
-        }
 
         // Time-aligned dry: the wet frame corresponds to input from two
         // frames ago (RNNoise lookahead).

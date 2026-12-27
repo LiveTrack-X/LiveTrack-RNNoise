@@ -2,7 +2,7 @@
 // Copyright (C) 2026 LiveTrack
 #pragma once
 
-#include <rnnoise.h>
+#include "RnnoiseStream.h"
 
 #include <cstdint>
 #include <vector>
@@ -174,6 +174,7 @@ private:
     int hostPrime = 0;
 
     Channel channels[2];
+    LiveTrackPair* stereoWork = nullptr;
     int currentModel = 0;
     // The audio history follows the stream across model changes. Once the
     // channels differ, equal input alone cannot prove equal history again.
