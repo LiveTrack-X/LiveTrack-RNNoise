@@ -1,6 +1,29 @@
 # Project status
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
+
+## Current defaults on main
+
+New instances use **Mix 95%, Attenuation Limit 30 dB and Gate Attack
+3 ms** with the same embedded v1 weights. The tagged v0.0.3 build
+starts at 100%, 15 dB and 5 ms. Saved values take precedence.
+
+The Windows VST3 comparison covered 35 combinations, including 10
+full evaluations. On 24 Korean sentences mixed with recorded typing,
+overlap SNR rose from 9.02 to 9.89 dB for regular speech and from
+0.89 to 3.56 dB for quiet speech. On 40 additional sentences with
+room noise, typing and clicks, mean active-speech SNR rose from
+12.72 to 13.09 dB. Three of 30 broader scenes had lower SNR, with
+a largest drop of about 0.03 dB. See the
+[method, trade-offs and measurements](docs/DEFAULTS.ko.md).
+
+The local Windows Release build passed the engine and editor tests.
+pluginval at strictness 5 passed 19 checks each for VST2 and VST3,
+including the editor, and 16 non-GUI checks for the single VST3.
+Restoring state and VST3 presets from v0.0.3 reproduced its samples.
+Latency stayed unchanged across nine sample-rate and block-size
+combinations. These are offline checks. Live monitoring in the intended
+host still needs a listening check.
 
 ## Data
 
@@ -116,8 +139,8 @@ for the measurements and the checks against the actual v0.0.3 binary.
 
 - Plug-in is complete with the retrained LiveTrack RNNoise model
   embedded (default selection) and the Original model kept for A/B
-  comparison. Signal flow: input → [resample] → RNNoise denoising →
-  Mix / Attenuation Limit → [optional VAD gate stage] → output. The
+  comparison. Signal flow: input → [resample] → RNNoise with Attenuation
+  Limit → Mix → [optional VAD gate stage] → output. The
   VAD gate is a separate stage with its own **VAD Gate on/off**
   parameter (default on, preserving previous behaviour/presets);
   off = pure noise suppression, VAD Threshold (0–100 %, default
@@ -125,7 +148,7 @@ for the measurements and the checks against the actual v0.0.3 binary.
   pass the gate; ~60 % recommended for singing/female voices,
   talk-only use can raise it towards 85–95 %) / Grace /
   Retroactive Grace / Gate Floor (−60–0 dB, default −20 dB; closed
-  gate is not full silence) / Gate Attack (0–100 ms, default 5 ms) /
+  gate is not full silence) / Gate Attack (0–100 ms, default 3 ms) /
   Gate Release (0–500 ms, default 20 ms) inert and
   retroactive-grace latency removed. Every parameter is adjustable
   with a recommended default.

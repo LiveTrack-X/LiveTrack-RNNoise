@@ -6,6 +6,13 @@ Standalone where supported) plug-in.
 [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · Installation, control roles,
 and tuning for speech, singing, and live monitoring.
 
+**Quick start.** Add the plug-in to the microphone track and leave the
+LiveTrack RNNoise model selected. New instances built from `main` start
+at **Mix 95%, Attenuation Limit 30 dB, Attack 3 ms**. To try these
+settings on v0.0.3, change those three controls from 100%, 15 dB and
+5 ms. Existing sessions retain their saved values. See the
+[measurements and compatibility checks](docs/DEFAULTS.ko.md) (Korean).
+
 LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
 recurrent-neural-network noise suppressor originally trained for speech.
 The stock model tends to treat long tones and vibrato as noise and can
@@ -80,8 +87,8 @@ comparison.
 Signal flow — denoising and gating are separate stages:
 
 ```
-input → [resample to 48 kHz] → RNNoise noise suppression
-      → Mix / Attenuation Limit → [optional VAD gate stage]
+input → [resample to 48 kHz] → RNNoise with Attenuation Limit
+      → Mix with aligned input → [optional VAD gate stage]
       → [resample back] → output
 ```
 
@@ -102,22 +109,21 @@ in parentheses where they changed.
 | Grace Period (VAD Grace Period) | 0–5000 ms | 200 ms | How long the gate stays open after the last voice detection. Values below 200 ms use a 200 ms hold. Increase it to keep short gaps and phrase endings open. |
 | Lookahead (Retroactive VAD Grace Period) | 0–100 ms, 10 ms steps | 0 ms | Opens the gate for queued frames immediately before voice detection. Try it if word starts are clipped. It adds the same amount of latency while the gate is enabled. |
 | Closed Level (Gate Floor) | −60–0 dB | −20 dB | The closed gate's target gain. Lower it for quieter gaps, or raise it to preserve room tone and tails. At 0 dB the closed gate applies unity gain. |
-| Attack (Gate Attack) | 0–100 ms | 5 ms | How quickly the gate moves towards open after detecting voice. Shorter lets onsets through sooner. At 0 ms the gain changes immediately. |
+| Attack (Gate Attack) | 0–100 ms | 3 ms | How quickly the gate moves towards open after detecting voice. Shorter lets onsets through sooner. At 0 ms the gain changes immediately. |
 | Release (Gate Release) | 0–500 ms | 20 ms | How quickly the gate moves towards Closed Level after the Grace Period ends. Longer makes the fade gentler. At 0 ms the gain changes immediately. |
-| Mix | 0–100 % | 100 % | Blends time-aligned dry input (0 %) and denoised audio (100 %) before the gate. Lowering Mix brings back some original noise and voice texture. |
-| Attenuation Limit | 0–40 dB / MAX | 15 dB | Maximum suppression RNNoise may apply, as a floor on its per-band gains. The top of the slider is **MAX** (unlimited, stock RNNoise behaviour). A limit around 15 dB is intended to keep suppression artefacts and pumping down; lower values are gentler. |
+| Mix | 0–100 % | 95 % | Blends time-aligned dry input (0 %) and denoised audio (100 %) before the gate. The default blends in 5% dry input to help preserve quiet syllables. Some original noise also returns. |
+| Attenuation Limit | 0–40 dB / MAX | 30 dB | Caps the attenuation of each RNNoise band before Mix. Higher values allow deeper suppression. **MAX** removes the cap. Actual reduction depends on the input, the model and Mix. |
 | Model | Original / LiveTrack RNNoise | LiveTrack RNNoise | The retrained model is embedded in the build and selected by default; switch to Original (stock RNNoise v0.2) for a direct A/B comparison. |
 | Bypass | on/off | off | Outputs the unprocessed input directly while the engine keeps running internally. The unprocessed input does not incur the engine delay. |
 
 ### Typing while speaking
 
 Loop a short recording that includes both typing over speech and typing
-in a pause. Start with LiveTrack RNNoise, Mix at 100%, and the default
-gate settings. Compare **Attenuation Limit** at 15 dB and 24 dB before
-trying MAX. A higher limit lets the model attenuate individual bands
-more strongly. It does not guarantee that much reduction on every key
-press. Listen for lost consonants, softer syllables and changes in tone.
-If the voice sounds thin, move the limit back towards 15 dB.
+in a pause. Start with the defaults. If typing still comes through
+during speech, try **Mix** at 97% and then 100%. Another option is to
+keep Mix at 95% and raise **Attenuation Limit** to 36 dB. Listen for
+lost consonants, softer syllables and changes in tone. If the voice
+sounds thin, return Mix to 95% and try 24 dB or 15 dB.
 
 Use **Closed Level** for noise in the pauses. The gate stays open for
 at least 200 ms after the last voice detection. Raising **Threshold** can
@@ -131,7 +137,7 @@ adjustment.
 The original plug-in hard-mutes gated audio to silence, block by block.
 LiveTrack RNNoise instead closes the gate to an adjustable **Gate Floor**
 (**−20 dB by default**, −60–0 dB) with adjustable attack/release
-smoothing (Gate Attack / Gate Release, defaults 5 ms / 20 ms) — so a
+smoothing (Gate Attack / Gate Release, defaults 3 ms / 20 ms) — so a
 closed gate is not complete silence unless you
 turn the floor down towards −60 dB. Rationale: hard muting chops
 singing tails and reverb and can click at block boundaries, which
@@ -145,17 +151,14 @@ is set to 0 ms).
 
 ### Attenuation Limit implementation
 
-RNNoise's public API only exposes processed audio, not its per-band
-gains, so a true attenuation limit needs either (a) mixing dry signal
-back in broadband as a floor, or (b) clamping the band gains inside
-RNNoise. This plug-in does (b): a small patch
+The plug-in clamps band gains inside RNNoise. A small patch
 (`cmake/RnnoiseGainFloorPatch.cmake`, applied to the fetched RNNoise
 v0.2 sources at configure time) adds a per-state gain floor and a
-`rnnoise_set_gain_floor()` setter. The broadband alternative was
-rejected because it leaks dry noise under the voice in every band,
-whereas the gain floor only raises bands whose suppression would
-exceed the limit. The same floor applies to both models. At MAX the
-floor is zero, so each model can apply its full attenuation.
+`rnnoise_set_gain_floor()` setter. The floor raises only the bands
+whose suppression would exceed the limit. The same floor applies to
+both models. At MAX the floor is zero, so each model can apply its
+full attenuation. Mix then blends the result with the aligned input
+across all bands. Use Mix 100% to hear only the denoised signal.
 
 ## Latency
 
@@ -241,8 +244,8 @@ Artefacts in `build/LiveTrackRNNoise_artefacts/Release/`
 
 Tests — engine (latency/alignment at 44.1/48/96 kHz, gate on/off,
 resampling, and that the embedded retrained model actually loads and
-differs from Original) and editor (Model selector choices, default,
-and retrained-model load) — can be
+differs from Original) and editor (model choices, parameter defaults,
+slider reset values and saved settings) — can be
 built and run with:
 
 ```sh
