@@ -71,7 +71,7 @@ Last updated: 2026-12-26
   RNNoise-Ex feature extension was evaluated, performed worse, and
   has been dropped.
 
-### Model experiments in progress
+### Model experiments
 
 The embedded file remains the v1 model from epoch 28. A separate v2
 run used 96,000 feature sequences. It resumed from the saved weights
@@ -93,12 +93,24 @@ finished. By the shared selection score (general 50 %, simultaneous
 device noise 35 %, voice preservation 15 %; lower is better) the
 voice-preservation run peaked at epoch 9 (0.948), the plain-loss run
 at epoch 6 (0.953), and the simultaneous-event-weighted run at epoch 8
-(0.957). The same fine-tuning started from the v1 weights instead
-regressed after its first epoch, so it is not a candidate; an
-early-stop probe of that path peaked at 150 updates. The
-event-weighted run has finished training but its export, rendered
-evaluation and listening package are still pending. No candidate has
-passed the listening gate yet, so the embedded model is unchanged.
+(0.957). All three candidates were exported and tested with the same
+speech, device-noise and singing inputs.
+
+The 12-epoch fine-tune from v1 regressed after its first epoch. After
+480 updates, an eager replay matched the accelerated run's weights,
+mean loss and validation scores. Its highest-ranked checkpoint was
+at update 150. A separate overlap-weighted
+run starting from v1 also selected update 150. Its **Keys 150** Windows
+VST3 test build uses a distinct plug-in ID. The engine and editor tests
+and 16 non-GUI pluginval checks passed for both the bundle and the
+single-file module. Both rendered the same samples as the verified
+Keys 150 model. A gain-only follow-up completed 1,440 updates with the
+convolution, recurrent layers and voice activity detector frozen.
+
+The gains in simultaneous typing and clicks were small and varied
+with voice level and model. The released embedded model remains v1.
+See the [model comparison and verification](docs/MODEL_COMPARISON.ko.md)
+for the measurements and the checks against the actual v0.0.3 binary.
 
 ## Plug-in
 
