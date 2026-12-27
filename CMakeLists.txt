@@ -57,14 +57,18 @@ FetchContent_MakeAvailable(JUCE rnnoise)
 # ---------------------------------------------------------------------------
 option(LIVETRACK_RNNOISE_AVX "Use AVX for float linear layers on supported x64 processors" ON)
 set(_lt_avx OFF)
+set(_lt_native_x64 OFF)
 set(_lt_inference
     ${rnnoise_SOURCE_DIR}/src/denoise.c
     ${rnnoise_SOURCE_DIR}/src/nnet.c)
-if(LIVETRACK_RNNOISE_AVX AND CMAKE_SIZEOF_VOID_P EQUAL 8
+if(CMAKE_SIZEOF_VOID_P EQUAL 8
         AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$"
         AND NOT CMAKE_GENERATOR_PLATFORM MATCHES "[Aa][Rr][Mm]"
         AND NOT APPLE AND NOT CMAKE_CROSSCOMPILING
         AND CMAKE_C_COMPILER_ID MATCHES "^(MSVC|Clang|GNU)$")
+    set(_lt_native_x64 ON)
+endif()
+if(LIVETRACK_RNNOISE_AVX AND _lt_native_x64)
     # Only this translation unit receives the AVX compiler option.
     # Keep separate multiply and add, as in the SSE2 reference path.
     set(_lt_avx ON)
@@ -106,6 +110,13 @@ if(MSVC)
     target_compile_definitions(rnnoise PRIVATE __SSE2__=1)
 else()
     target_compile_options(rnnoise PRIVATE -w)
+    if(_lt_native_x64)
+        # A compiler that defaults to x86-64-v3 would select RNNoise's
+        # FMA intrinsics even in compute_linear_c. Keep the baseline safe
+        # before the CPU probe and use the same rounding with AVX on/off.
+        # The per-source option above enables AVX only for the float kernel.
+        target_compile_options(rnnoise PRIVATE -march=x86-64 -mno-avx -mno-fma -ffp-contract=off)
+    endif()
     target_link_libraries(rnnoise PUBLIC m)
 endif()
 
