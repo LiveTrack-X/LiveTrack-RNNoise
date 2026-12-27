@@ -36,17 +36,22 @@ limitations, matched controls, and an offline comparison tool.
 On one Windows Ryzen 7 5800X, median offline processing time fell
 21–28% for mono and 26–32% for different left and right signals. Two
 identical channels took 58–61% less time than before. The VST3 output
-matched the previous arithmetic sample for sample in the tests, including
+matched the previous arithmetic in the CPU optimization tests, including
 a one-sample difference between channels. Real-time scheduling and other
 processors still need independent checks.
 
 The local Windows Release build passed the linear, engine and editor tests.
 pluginval at strictness 5 passed 19 checks each for VST2 and VST3,
 including the editor, and 16 non-GUI checks for the single VST3.
-Restoring state and VST3 presets from v0.0.3 reproduced its samples.
-Latency stayed unchanged across nine sample-rate and block-size
-combinations. These are offline checks. Live monitoring in the intended
-host still needs a listening check.
+The latest engine initializes Mix and the gate from the first rendered
+frame. Previously the gain could start low even with the gate off.
+At 48 kHz with Mix at 0% and the gate off, the delay-compensated output
+now matches the input from the first sample. This intentionally changes
+startup audio for some presets. The new VST3 restored four sets of
+values through both state and preset data. The bundle and single file
+matched in 15 sample-rate, channel and block-size combinations.
+These are offline checks. Live monitoring in the intended host still
+needs a listening check.
 
 ## Data
 

@@ -116,7 +116,6 @@ public:
 
 private:
     static constexpr int kAlgorithmDelay = 960; // RNNoise lookahead, 2 frames
-    static constexpr float kDefaultGateFloorGain = 0.1f; // -20 dB, until params arrive
 
     /** Streaming Blackman-windowed sinc resampler. prepare() allocates;
         process() never does. Output is delayed by kHalfLength input
@@ -190,7 +189,8 @@ private:
     bool hasVoiceFrame = false;
     bool gateWasEnabled = true; // to reset gate history on re-enable
 
-    float gateGain = kDefaultGateFloorGain;
+    bool levelsInitialized = false;
+    float gateGain = 1.0f;
     float mixSmoothed = 1.0f;
     float mixSmooth = 0.0f; // set in prepare(); gate coeffs derive from params per frame
 };

@@ -8,6 +8,7 @@
 
 - 새 인스턴스는 Mix 95%, Attenuation Limit 30 dB, Gate Attack 3 ms로 시작합니다. 음성 감지 임계값은 60%, 유지 시간은 200 ms입니다.
 - 기존 프로젝트를 열면 호스트가 저장한 설정을 사용합니다. 감쇠와 게이트를 개별 조정할 수 있으며 48 kHz에서 기본 처리 지연은 30 ms입니다.
+- 시작할 때 저장한 Mix와 게이트 설정을 첫 처리 프레임부터 적용합니다. 게이트가 꺼져 있어도 첫 소리가 작아지던 문제를 수정했습니다. 재생 중에는 기존처럼 Mix가 부드럽게 변합니다.
 - 과거에 동일한 버전 번호가 쓰였습니다. 기존 빌드와 구분할 때 소스 커밋과 파일 해시를 확인하세요. 옛 빌드에서 학습 모델이 로드되지 않던 문제는 수정됐습니다.
 
 [사용 설명서](docs/USER_GUIDE.ko.md) · [기본값 평가](docs/DEFAULTS.ko.md) · [werman 비교와 CPU 측정](docs/WERMAN_COMPARISON.ko.md)
@@ -18,6 +19,7 @@ V1 starts with the retrained speech and singing model. Select Original to compar
 
 - New sessions start at 95% Mix, a 30 dB attenuation limit, 3 ms gate attack, 60% voice threshold and 200 ms grace. Saved settings take precedence.
 - The default latency is 30 ms at 48 kHz. The voice gate and denoising controls operate independently.
+- The first rendered frame uses the saved Mix and gate settings. This fixes a level dip at startup with the gate off. Mix automation still ramps during playback.
 - Supported x64 processors use AVX float kernels. Duplicate stereo input shares inference until the first differing frame for each model.
 - A withdrawn build used the same version number. Check the source revision and checksum when identifying a build. V1 includes the retrained-model loader fix.
 

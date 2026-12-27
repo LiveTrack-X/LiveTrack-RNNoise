@@ -118,6 +118,12 @@ controls are disabled, their settings are kept, and the additional
 Lookahead latency is removed. With **Enabled** on, the gate is applied
 after Mix, so it also affects any dry signal in the blend.
 
+On startup the first rendered frame uses the saved Mix and gate settings.
+For a timing reference, turn the gate off and set Mix to 0% before
+starting playback. At 48 kHz the dry signal then follows the input
+by 1,440 samples. During playback, Mix automation has a 10 ms time
+constant. Bypass sends the input straight through.
+
 The table uses the current editor labels. The former labels appear
 in parentheses where they changed.
 

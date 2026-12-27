@@ -66,6 +66,95 @@ int argMaxAbs (const std::vector<float>& v)
     return best;
 }
 
+// A restored preset applies to the first rendered frame. Startup has no prior
+// Mix or gate trajectory to crossfade from.
+void checkInitialLevels (int index, RNNModel* model)
+{
+    std::mt19937 rng (967);
+    std::uniform_real_distribution<float> noise (-0.4f, 0.4f);
+    std::vector<float> input (12000);
+    for (auto& sample : input)
+        sample = noise (rng);
+    input[0] = 0.74f;
+
+    EngineParams p;
+    p.modelIndex = index;
+    p.vadGateEnabled = false;
+    p.gateAttackMs = 100.0f;
+    p.gateFloorGain = 0.001f;
+    p.mix = 0.0f;
+    const auto dry = runEngine (48000.0, input, p, 127, model);
+    bool exact = true;
+    for (size_t j = 0; j < input.size(); ++j)
+    {
+        const auto lag = static_cast<size_t> (dry.latency);
+        const float expected = j < lag ? 0.0f : input[j - lag];
+        exact = exact && dry.outL[j] == expected && dry.outR[j] == expected;
+    }
+    check (exact, "gate off: Mix zero is dry from sample one", dry.outL[dry.latency]);
+
+    p.mix = 1.0f;
+    const auto wet = runEngine (48000.0, input, p, 127, model);
+    p.gateAttackMs = 0.0f;
+    p.gateFloorGain = 1.0f;
+    const auto instant = runEngine (48000.0, input, p, 127, model);
+    check (wet.outL == instant.outL && wet.outR == instant.outR,
+           "gate off: hidden attack and floor cannot affect startup");
+
+    p.mix = 0.35f;
+    const auto blended = runEngine (48000.0, input, p, 127, model);
+    double worst = 0.0;
+    for (size_t j = static_cast<size_t> (dry.latency); j < input.size(); ++j)
+    {
+        const float expected = 0.65f * input[j - dry.latency] + 0.35f * instant.outL[j];
+        worst = std::max (worst, std::abs (static_cast<double> (blended.outL[j]) - expected));
+    }
+    check (worst < 1.0e-6, "initial Mix is active on the first frame", worst);
+
+    // A live Mix change still has the 10 ms ramp. Calling prepare again on
+    // that same instance must discard its previous level and FIFO history.
+    DenoiseEngine engine;
+    constexpr int block = 480;
+    std::vector<float> output (input.size());
+    auto process = [&] (bool automate) {
+        engine.prepare (48000.0, block, 1, model);
+        p.mix = 0.0f;
+        for (size_t j = 0; j < input.size(); j += block)
+        {
+            if (automate && j == 10 * block)
+                p.mix = 1.0f;
+            const float* in[] = { input.data() + j };
+            float* out[] = { output.data() + j };
+            engine.process (in, out, block, p);
+        }
+    };
+    process (true);
+    double rampError = 0.0;
+    for (size_t j = 0; j < output.size(); ++j)
+    {
+        // At 48 kHz one frame is queued after rendering.
+        const auto elapsed = static_cast<int> (j) + 1 - 11 * block;
+        const double mix = 1.0 - std::exp (-std::max (0, elapsed) / 480.0);
+        const double expected = (1.0 - mix) * dry.outL[j] + mix * instant.outL[j];
+        rampError = std::max (rampError, std::abs (output[j] - expected));
+    }
+    check (rampError < 0.0002, "automated Mix keeps its ramp after startup", rampError);
+    process (false);
+    check (output == dry.outL, "prepare discards the previous Mix and queued audio");
+
+    p.vadGateEnabled = true;
+    p.vadThreshold = 0.99f;
+    p.gateFloorGain = 0.001f;
+    p.gateReleaseMs = 500.0f;
+    p.retroBlocks = 3;
+    p.mix = 0.0f;
+    std::vector<float> tick (4800, 0.0f);
+    tick[0] = 0.2f;
+    const auto quiet = runEngine (48000.0, tick, p, 127, model);
+    check (std::abs (quiet.outL[quiet.latency] - tick[0] * p.gateFloorGain) < 1.0e-6f,
+           "closed gate starts at the restored floor with retro", quiet.outL[quiet.latency]);
+}
+
 // Compare both stereo outputs against independent mono histories. Include a
 // return to identical samples after divergence, and switch models twice.
 void checkStereoHistory (double rate, RNNModel* model)
@@ -193,6 +282,7 @@ void checkModelReturn (int initial, RNNModel* model)
 
 int main()
 {
+    checkInitialLevels (0, nullptr);
     checkStereoHistory (48000.0, nullptr);
     // --- Defaults: VAD threshold 60 % (not werman's 85 %) -------------------
     // Lower than the original plug-in so singing / female voices pass
@@ -624,6 +714,7 @@ int main()
                 checkStereoHistory (rate, model);
                 checkModelTiming (rate, model);
             }
+            checkInitialLevels (1, model);
             checkModelReturn (0, model);
             checkModelReturn (1, model);
             rnnoise_model_free (model);

@@ -189,8 +189,8 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
     if (channels[0].states[0] == nullptr || (numChannels == 2 && channels[1].states[0] == nullptr))
         return; // prepared stays false; processor passes audio through
 
-    // Warm up the networks on silence so the first real audio does not hit
-    // zero-initialised recurrent state.
+    // Prime analysis history with silence. RNNoise skips its recurrent
+    // layers on silent input, so their first active frame still starts at zero.
     {
         float silent[kFrameSize] = {};
         float dummy[kFrameSize];
@@ -213,8 +213,7 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
     hasVoiceFrame = false;
     gateWasEnabled = true;
 
-    gateGain = kDefaultGateFloorGain;
-    mixSmoothed = 1.0f;
+    levelsInitialized = false;
     mixSmooth = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.010)));    // 10 ms
 
     prepared = true;
@@ -393,6 +392,16 @@ void DenoiseEngine::renderFrame (const Frame& frame, const EngineParams& params)
     // attack instead of clicking; in steady state it is exactly the
     // denoised/mixed signal, unmuted.
     const float floorGain = std::min (1.0f, std::max (0.0f, params.gateFloorGain));
+    // Only the first rendered frame knows the host's actual preset. Seed the
+    // smoothers once, including when the retro queue delays that first frame.
+    // Later automation and gate toggles retain their previous ramps.
+    if (! levelsInitialized)
+    {
+        gateGain = params.vadGateEnabled ? floorGain : 1.0f;
+        mixSmoothed = params.mix;
+        levelsInitialized = true;
+    }
+
     const float targetGate = (params.vadGateEnabled && frame.muted) ? floorGain : 1.0f;
     // One-pole smoothing coefficients from the attack/release times
     // (0 ms = instant). Recomputed per frame so parameter changes and
