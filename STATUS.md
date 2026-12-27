@@ -8,9 +8,40 @@ Earlier releases and tags were withdrawn. V1 uses version **v0.0.1**.
 The same number appeared on a withdrawn build at `46b2879`. Identify
 local builds by their revision and hash. No new release is published.
 
-New instances use **Mix 95%, Attenuation Limit 30 dB and Gate Attack
-3 ms** with the same embedded v1 weights. The archived build at `581f207`
-starts at 100%, 15 dB and 5 ms. Saved values take precedence.
+New instances start at **Attenuation Limit MAX, Mix 100% and
+Gate Attack 3 ms**. If your voice sounds weak, leave MAX in place
+and try Mix 97%. The model weights and parameter ranges are unchanged.
+Saved values take precedence. The default favors less keyboard and mouse
+bleed during speech. A closed gate still passes some signal. Mute the
+sending app before entering sensitive text.
+
+### MAX defaults and voice quality
+
+The Windows x64 VST3 at MAX and 100% Mix scored 4.449 dB on 24 quiet
+Korean sentences overlapping recorded typing. The previous 30 dB, 95%
+setting scored 3.555 dB, and MAX with 97% Mix scored 4.357 dB. Switching
+from 100% to 97% recovered 0.16 dB of the estimated speech component and
+8.03 dB of typing in this set. A separate wireless keyboard test produced
+different levels. See [the two tests](docs/DEFAULTS.ko.md).
+
+In the [werman comparison](docs/WERMAN_COMPARISON.ko.md) the difference
+with quiet typing was inconclusive. V1 averaged 4.19 dB higher on 12 noisy
+singing scenes and 0.44 dB lower on 14 noisy speech scenes. At 100% Mix,
+8 of 28 quiet word starts lost more than 6 dB with typing. This dropped
+to 7 at 97% Mix. These are signal tests. They cannot establish subjective
+voice quality or guarantee privacy.
+
+The MAX build passed five native tests. In the Windows host, its VST3
+bundle and single file agreed at 15 rate and block combinations. Twelve
+saved state and preset cases were checked. Restoring 30 dB with 95% Mix
+reproduced all 144 speech buffers and 170 full evaluation metrics from
+the earlier V1 comparison. The model file remains unchanged.
+
+### Previous V1 settings and compatibility
+
+The previous V1 setting was 95% Mix, 30 dB and 3 ms. The archived
+build at `581f207` used 100%, 15 dB and 5 ms. The following measurements
+compare those two settings, before the change to MAX.
 
 The Windows VST3 comparison covered 35 combinations, including 10
 full evaluations. On 24 Korean sentences mixed with recorded typing,
@@ -21,9 +52,10 @@ room noise, typing and clicks, mean active-speech SNR rose from
 a largest drop of about 0.03 dB. See the
 [method, trade-offs and measurements](docs/DEFAULTS.ko.md).
 
-### Comparison with werman v1.22
+### Previous comparison with werman v1.22
 
-Separate Windows VST3s at startup settings produced nearly the same
+The earlier V1 defaults (95% Mix and 30 dB) and werman's startup
+settings on Windows produced nearly the same
 overlap SNR on regular speech with typing (9.89 dB each). With quiet
 speech and typing werman scored 4.57 dB and V1 scored 3.56 dB. For
 regular speech with mouse clicks the scores were 13.00 and 13.44 dB.

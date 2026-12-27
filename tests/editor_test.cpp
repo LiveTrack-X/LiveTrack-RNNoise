@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <utility>
 
 using namespace livetrack_rnnoise;
 
@@ -56,8 +57,8 @@ void checkDefaultsAndRestore (LiveTrackRNNoiseProcessor& processor, juce::Compon
     // Expected values are in the processor's native units (before host normalisation).
     struct Setting { const char* id; float initial; float previous; };
     constexpr Setting settings[] {
-        { "mix", 0.95f, 1.0f },
-        { "attenuationLimit", 30.0f, 15.0f },
+        { "mix", 1.0f, 1.0f },
+        { "attenuationLimit", 40.0f, 15.0f },
         { "vadThreshold", 0.6f, 0.6f },
         { "vadGracePeriod", 200.0f, 200.0f },
         { "vadRetroactiveGracePeriod", 0.0f, 0.0f },
@@ -100,6 +101,31 @@ void checkDefaultsAndRestore (LiveTrackRNNoiseProcessor& processor, juce::Compon
         check (close (restored.getValueTreeState().getRawParameterValue (s.id)->load(), s.previous),
                "saved v0.0.3 values survive loading into a new instance", s.id);
     }
+
+    auto* mix = state.getParameter ("mix");
+    auto* limit = state.getParameter ("attenuationLimit");
+    if (! mix || ! limit)
+        return;
+    check (limit->getCurrentValueAsText() == "MAX"
+               && close (limit->getValueForText ("MAX"), 1.0)
+               && close (limit->getValueForText ("30 dB"), 0.75),
+           "MAX is the existing top value and accepts the old dB scale");
+
+    // Test the previous V1 defaults and the softer voice blend independently.
+    for (const auto& values : { std::pair<float, float> { 0.95f, 30.0f }, { 0.97f, 40.0f } })
+    {
+        mix->setValueNotifyingHost (mix->convertTo0to1 (values.first));
+        limit->setValueNotifyingHost (limit->convertTo0to1 (values.second));
+        juce::MemoryBlock saved;
+        processor.getStateInformation (saved);
+        restored.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+        auto& loaded = restored.getValueTreeState();
+        check (close (loaded.getRawParameterValue ("mix")->load(), values.first)
+                   && close (loaded.getRawParameterValue ("attenuationLimit")->load(), values.second),
+               "saved Mix and per-band limit survive the change of defaults",
+               juce::String (values.first * 100, 0) + "%");
+    }
+    processor.setStateInformation (fresh.getData(), static_cast<int> (fresh.getSize()));
 }
 
 } // namespace

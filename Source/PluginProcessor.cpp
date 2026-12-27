@@ -89,16 +89,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
         juce::NormalisableRange<float> (0.0f, 500.0f, 1.0f), 20.0f,
         juce::AudioParameterFloatAttributes().withLabel ("ms")));
 
-    // Allow deeper per-band suppression during typing and blend back
-    // a small amount of aligned input to retain consonants and vocal tails.
+    // Start fully wet with no per-band attenuation limit. An existing
+    // session can restore a dry blend, including 97% Mix for soft speech.
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kMixId, 1 }, "Mix",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.95f,
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f,
         percentAttributes()));
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kAttenuationLimitId, 1 }, "Attenuation Limit",
-        juce::NormalisableRange<float> (0.0f, kAttenuationLimitMaxDb, 0.5f), 30.0f,
+        juce::NormalisableRange<float> (0.0f, kAttenuationLimitMaxDb, 0.5f), kAttenuationLimitMaxDb,
         juce::AudioParameterFloatAttributes()
             .withStringFromValueFunction ([] (float v, int) {
                 return v >= kAttenuationLimitMaxDb

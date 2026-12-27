@@ -17,24 +17,39 @@ Hover over the model selector, sliders and switches for help. The
 It shows the delay reported to the host, excluding the audio device and
 host buffers. Before the audio engine is ready it shows two dashes.
 
-**Quick start.** Add the plug-in to the microphone track and leave the
-LiveTrack RNNoise model selected. New instances built from `main` start
-at **Mix 95%, Attenuation Limit 30 dB, Attack 3 ms**. To try these
-settings on an archived v0.0.3 build, change those controls from 100%, 15 dB and
-5 ms. Existing sessions retain their saved values. See the
-[measurements and compatibility checks](docs/DEFAULTS.ko.md) (Korean).
+**타건 억제 기본값은 Attenuation Limit MAX, Mix 100%입니다.** 목소리가
+약해지거나 자음이 흐려지면 **MAX는 유지하고 Mix만 97%**로 낮추세요.
+원음 3%가 더해져 목소리와 함께 타건도 일부 돌아옵니다. 기존 프로젝트에는
+저장한 값이 적용됩니다. 게이트가 닫힐 때만 첫소리가 약해지면 Threshold도 확인하세요.
+[설정별 비교와 한계](docs/DEFAULTS.ko.md) · [werman과 같은 조건에서 비교](docs/WERMAN_COMPARISON.ko.md)
 
-**How does this compare with werman?** In an offline test with both
-Windows VST3s at their startup settings, V1 kept more of the soft
-singing examples. werman v1.22 did better on quiet speech mixed with
-typing. Normal speech with typing was close. Read the
+**민감한 내용을 입력하기 전에는 송출 앱에서 마이크를 음소거하세요.**
+조용해진 타건에도 입력 시점이나 소리의 특징이 남을 수 있습니다.
+MAX와 게이트만으로 입력 내용의 노출을 막을 수는 없습니다.
+Bypass를 켜면 처리 전 원음이 나갑니다.
+
+**Quick start.** Select LiveTrack RNNoise on the microphone track. New
+instances use **Attenuation Limit MAX, Mix 100%, Attack 3 ms**. If your
+voice sounds weak, keep MAX and change **Mix to 97%**. Saved projects
+keep their own values. Read the [measurements and compatibility
+checks](docs/DEFAULTS.ko.md) in Korean.
+
+**How does this compare with werman?** With both Windows VST3 plug-ins at
+startup, quiet Korean speech mixed with typing scored 4.45 dB for
+LiveTrack and 4.57 dB for werman v1.22 (24 sentences). This small
+difference was inconclusive. In 12 noisy singing scenes LiveTrack
+averaged 12.505 dB and werman 8.318 dB. In 14 noisy speech scenes
+LiveTrack averaged 9.287 dB and werman 9.725 dB. These are reference
+SNRs. Higher scores mean less total error from voice changes and
+residual noise. They cannot establish listening preference. See the
 [paired measurements and limitations](docs/WERMAN_COMPARISON.ko.md)
 (Korean) or [compare your own audio locally](tools/compare_vst3.py).
 The Original entry in LiveTrack selects the stock Xiph weights inside
 this plug-in. The werman comparison loads a separate VST3.
 Add `--controls` to the [comparison command](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
 to test both LiveTrack models with the factory attenuation limit and
-with MAX. This keeps Mix and all gate parameters fixed.
+with MAX. This keeps Mix and all gate parameters fixed. When the
+loaded build already starts at MAX these two limits coincide.
 Use `--wet` to compare fully processed signals, `--clean` to check
 speech by itself, and `--candidate` to test an additional VST3 at its
 own defaults. Combine `--candidate` with `--controls` to copy every
@@ -145,49 +160,51 @@ in parentheses where they changed.
 | Parameter | Range | Default | Notes |
 |---|---|---|---|
 | Enabled (VAD Gate) | on/off | on | Enables the separate VAD gate after denoising and Mix. Turn it off to hear noise suppression on its own. |
-| Threshold (VAD Threshold) | 0–100 % | 60 % | The minimum voice probability that opens or holds the gate. A lower setting can preserve soft singing; a higher setting can keep the gate closed during noises it mistakes for speech. |
+| Threshold (VAD Threshold) | 0–100 % | 60 % | The minimum voice probability that opens or holds the gate. Lower values can preserve soft singing. Higher values can keep the gate closed during noises it mistakes for speech. |
 | Grace Period (VAD Grace Period) | 0–5000 ms | 200 ms | How long the gate stays open after the last voice detection. Values below 200 ms use a 200 ms hold. Increase it to keep short gaps and phrase endings open. |
 | Lookahead (Retroactive VAD Grace Period) | 0–100 ms, 10 ms steps | 0 ms | Opens the gate for queued frames immediately before voice detection. Try it if word starts are clipped. It adds the same amount of latency while the gate is enabled. |
 | Closed Level (Gate Floor) | −60–0 dB | −20 dB | The closed gate's target gain. Lower it for quieter gaps, or raise it to preserve room tone and tails. At 0 dB the closed gate applies unity gain. |
 | Attack (Gate Attack) | 0–100 ms | 3 ms | How quickly the gate moves towards open after detecting voice. Shorter lets onsets through sooner. At 0 ms the gain changes immediately. |
 | Release (Gate Release) | 0–500 ms | 20 ms | How quickly the gate moves towards Closed Level after the Grace Period ends. Longer makes the fade gentler. At 0 ms the gain changes immediately. |
-| Mix | 0–100 % | 95 % | Blends time-aligned dry input (0 %) and denoised audio (100 %) before the gate. The default blends in 5% dry input to help preserve quiet syllables. Some original noise also returns. |
-| Attenuation Limit | 0–40 dB / MAX | 30 dB | Caps the attenuation of each RNNoise band before Mix. Higher values allow deeper suppression. **MAX** removes the cap. Actual reduction depends on the input, the model and Mix. |
-| Model | Original / LiveTrack RNNoise | LiveTrack RNNoise | The retrained model is embedded in the build and selected by default; switch to Original (stock RNNoise v0.2) for a direct A/B comparison. |
+| Mix | 0–100 % | 100 % | Blends aligned input (0%) and denoised audio (100%) before the gate. Try 97% if soft syllables lose strength. The 3% dry share also brings back some noise. |
+| Attenuation Limit | 0–40 dB / MAX | MAX | Caps the attenuation of each RNNoise band before Mix. Higher values allow deeper suppression. **MAX** removes the cap. Actual reduction depends on the input, the model and Mix. |
+| Model | Original / LiveTrack RNNoise | LiveTrack RNNoise | The retrained model is embedded in the build and selected by default. Switch to Original (stock RNNoise v0.2) for a direct A/B comparison. |
 | Bypass | on/off | off | Outputs the unprocessed input directly while the engine keeps running internally. The unprocessed input does not incur the engine delay. |
 
 ### Typing while speaking
 
-Loop a short recording that includes both typing over speech and typing
-in a pause. Start with the defaults. If typing still comes through
-during speech, try **Mix** at 97% and then 100%. Another option is to
-keep Mix at 95% and raise **Attenuation Limit** to 36 dB. Listen for
-lost consonants, softer syllables and changes in tone. If the voice
-sounds thin, return Mix to 95% and try 24 dB or 15 dB.
+Start with **MAX and 100% Mix** to give the model its full range and
+keep unprocessed keystrokes out of the dry path. MAX removes the cap on
+per-band attenuation. The model still chooses how much sound to pass in
+each band. A click that coincides with a consonant can remain audible.
 
-Use **Closed Level** for noise in the pauses. The gate stays open for
-at least 200 ms after the last voice detection. Raising **Threshold** can
-cut off soft words and offers little help with typing while the gate
-is already open. For sustained singing, compare the same note with the
-gate off and on to check whether **Grace Period** or **Release** needs
-adjustment.
+Try a short recording of ordinary speech, a quieter phrase and a pause,
+with the same keyboard in all three. If consonants, soft syllables or
+sung tails weaken, leave MAX selected and compare **97% Mix**. This
+blends 3% aligned input with 97% processed audio by amplitude. It
+does not imply that only 3% of the noise survives.
+
+The gate stays open while it detects speech and for at least 200 ms after the
+last voice detection. **Closed Level** helps in longer pauses. Raising
+**Threshold** may cut quiet words. For sustained singing, compare the
+same note with the gate off and on before adjusting Grace Period or
+Release.
+
+**Typing privacy.** [Research on recorded keyboard
+sounds](https://arxiv.org/abs/2308.01074) has demonstrated key
+inference in specific experimental conditions. Quieter strokes can
+still carry timing and acoustic cues. Our audio measurements do not
+measure the chance of recovering typed text. For sensitive entry,
+mute the microphone in the sending app first and check any parallel
+recording, monitor or streaming routes. Bypass passes unprocessed
+audio. The denoiser processes audio without monitoring keyboard input.
 
 ### Gate floor (difference from the original)
 
-The original plug-in hard-mutes gated audio to silence, block by block.
-LiveTrack RNNoise instead closes the gate to an adjustable **Gate Floor**
-(**−20 dB by default**, −60–0 dB) with adjustable attack/release
-smoothing (Gate Attack / Gate Release, defaults 3 ms / 20 ms) — so a
-closed gate is not complete silence unless you
-turn the floor down towards −60 dB. Rationale: hard muting chops
-singing tails and reverb and can click at block boundaries, which
-matters more for singing than for voice chat; the RNNoise wet signal is
-already suppressed, so the floor leaks very little noise. Raise the
-Gate Floor if tails/reverb feel chopped, lower it for a harder mute,
-or switch the VAD Gate off entirely for ungated noise suppression.
-Toggling the gate ramps the gate gain over the Gate Attack time
-instead of switching instantly, so it does not click (unless Attack
-is set to 0 ms).
+The original plug-in mutes closed blocks. LiveTrack RNNoise moves toward
+an adjustable **Closed Level** (−20 dB by default). Smoothing helps
+preserve sung tails and room sound. Even the minimum of −60 dB leaves
+a small signal. Use a separate mute when you need silence.
 
 ### Attenuation Limit implementation
 

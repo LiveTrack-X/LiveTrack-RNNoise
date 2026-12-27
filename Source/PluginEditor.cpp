@@ -180,9 +180,9 @@ void LiveTrackRNNoiseEditor::SliderField::resized()
 LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& processor)
     : AudioProcessorEditor (&processor),
       mix (processor.getValueTreeState(), "mix", "Mix",
-           "100% uses the denoised signal. Lower values bring back some voice detail and background noise."),
+           "Use 100% for typing. If your voice sounds weak, try 97%. Some original noise returns."),
       attenuationLimit (processor.getValueTreeState(), "attenuationLimit", "Attenuation Limit",
-                        "Raise this to suppress more noise during speech. MAX removes the limit."),
+                        "MAX lets the model suppress each band without a cap. It cannot guarantee silence."),
       threshold (processor.getValueTreeState(), "vadThreshold", "Threshold",
                  "Voice confidence needed to open the gate. Lower it if quiet words are cut off."),
       grace (processor.getValueTreeState(), "vadGracePeriod", "Grace Period",
