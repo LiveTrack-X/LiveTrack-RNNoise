@@ -42,9 +42,10 @@ processors still need independent checks.
 
 The current development build adds stereo inference with separate
 histories and vectorizes coarse pitch search. On the same PC at 48 kHz,
-the VST3 took another 18.9% less time for different stereo channels,
-5.6% less for mono and 5.6% less for identical channels. The previous
-and current versions produced matching samples in all 1,632 timed
+the Windows VST3 built from `c215eb5` used 19.2% less time for different
+stereo channels, 5.8% less for mono and 6.2% less for identical channels.
+Some processing blocks still exceeded their time budget under load.
+The two builds produced matching samples in all 1,632 timed
 comparisons, plus 180 stereo checks. See the [timing method and
 limitations](docs/WERMAN_COMPARISON.ko.md#v1-스테레오-추론과-음높이-검색).
 
