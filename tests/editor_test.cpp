@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 LiveTrack
 //
-// Regression test for the Model selector: JUCE's ComboBoxAttachment
+// Editor, parameter defaults and saved session regression tests.
+// JUCE's ComboBoxAttachment
 // synchronises the selected index but does not populate the combo box,
 // so the editor must add the AudioParameterChoice items itself. The
 // shipped v0.0.1 editor showed "(no choices)" because of this.
@@ -10,6 +11,7 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
+#include <cmath>
 #include <cstdio>
 #include <memory>
 
@@ -49,6 +51,55 @@ juce::Component* findControl (juce::Component& component, juce::StringRef id)
     return nullptr;
 }
 
+void checkDefaultsAndRestore (LiveTrackRNNoiseProcessor& processor, juce::Component& editor)
+{
+    // Expected values are in the processor's native units (before host normalisation).
+    struct Setting { const char* id; float initial; float previous; };
+    constexpr Setting settings[] {
+        { "mix", 0.95f, 1.0f },
+        { "attenuationLimit", 30.0f, 15.0f },
+        { "vadThreshold", 0.6f, 0.6f },
+        { "vadGracePeriod", 200.0f, 200.0f },
+        { "vadRetroactiveGracePeriod", 0.0f, 0.0f },
+        { "gateFloor", -20.0f, -20.0f },
+        { "gateAttack", 3.0f, 5.0f },
+        { "gateRelease", 20.0f, 20.0f }
+    };
+    const auto close = [] (double a, double b) { return std::abs (a - b) < 0.0001; };
+    auto& state = processor.getValueTreeState();
+    juce::MemoryBlock fresh, previous;
+    processor.getStateInformation (fresh);
+    for (const auto& s : settings)
+    {
+        auto* param = state.getParameter (s.id);
+        auto* slider = dynamic_cast<juce::Slider*> (findControl (editor, s.id));
+        if (param == nullptr || slider == nullptr)
+        {
+            check (false, "missing parameter or slider", s.id);
+            return;
+        }
+        check (close (param->convertFrom0to1 (param->getDefaultValue()), s.initial)
+                   && close (state.getRawParameterValue (s.id)->load(), s.initial)
+                   && close (slider->getValue(), s.initial),
+               "host, processor and slider agree on the initial value", s.id);
+        check (slider->isDoubleClickReturnEnabled()
+                   && close (slider->getDoubleClickReturnValue(), s.initial),
+               "double-click returns to the initial value", s.id);
+        param->setValueNotifyingHost (param->convertTo0to1 (s.previous));
+    }
+    processor.getStateInformation (previous);
+    processor.setStateInformation (fresh.getData(), static_cast<int> (fresh.getSize()));
+    LiveTrackRNNoiseProcessor restored;
+    restored.setStateInformation (previous.getData(), static_cast<int> (previous.getSize()));
+    for (const auto& s : settings)
+    {
+        check (close (state.getRawParameterValue (s.id)->load(), s.initial),
+               "current settings round-trip", s.id);
+        check (close (restored.getValueTreeState().getRawParameterValue (s.id)->load(), s.previous),
+               "saved v0.0.3 values survive loading into a new instance", s.id);
+    }
+}
+
 } // namespace
 
 int main()
@@ -60,6 +111,8 @@ int main()
     check (editor != nullptr, "editor created");
     if (editor == nullptr)
         return 1;
+
+    checkDefaultsAndRestore (processor, *editor);
 
     auto* combo = findComboBox (*editor);
     check (combo != nullptr, "model combo box present");

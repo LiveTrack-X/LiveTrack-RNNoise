@@ -10,6 +10,8 @@
 namespace livetrack_rnnoise {
 
 /** Parameters sampled once per audio block by the processor.
+    The initialisers support direct engine use. The plug-in supplies every
+    field from its parameter layout or the host's saved state.
     The scheme follows the original RNNoise VST plug-in
     (werman/noise-suppression-for-voice, GPL-3.0); this implementation
     was written independently. */
@@ -47,9 +49,7 @@ struct EngineParams
  *    (max probability wins) so the stereo image does not wander. After
  *    the last voice frame the gate stays open for the grace period
  *    (minimum 200 ms, as in the original), then closes. It acts on the
- *    post-Mix signal, so at Mix < 100 % the dry component is gated too;
- *    at the default Mix = 100 % this is identical to gating the wet
- *    signal alone.
+ *    post-Mix signal, so at Mix < 100 % the dry component is gated too.
  *  - Retroactive grace (gate stage only): processed frames wait in a
  *    queue for the configured number of 10 ms blocks; if voice is
  *    detected, queued muted frames within that window are unmuted,
@@ -68,8 +68,7 @@ struct EngineParams
  *
  * Deliberate deviation from the original: the gate does not hard-mute to
  * silence. It closes to an adjustable floor (Gate Floor parameter,
- * -60..0 dB, default -20 dB) with adjustable attack/release smoothing
- * (defaults 5 ms / 20 ms), because
+ * -60..0 dB, default -20 dB) with adjustable attack/release smoothing because
  * hard block-wise muting chops singing tails and reverb and can click.
  * See README.
  *

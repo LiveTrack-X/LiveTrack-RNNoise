@@ -77,11 +77,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
         juce::NormalisableRange<float> (-60.0f, 0.0f, 0.5f), -20.0f,
         juce::AudioParameterFloatAttributes().withLabel ("dB")));
 
-    // Gate smoothing: recommended defaults 5 ms attack / 20 ms release
-    // (fast enough not to chop onsets, slow enough not to click/pump).
+    // A short opening ramp protects the start of a quiet word. Keep the
+    // closing ramp and lookahead unchanged for live monitoring.
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kGateAttackId, 1 }, "Gate Attack",
-        juce::NormalisableRange<float> (0.0f, 100.0f, 0.5f), 5.0f,
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.5f), 3.0f,
         juce::AudioParameterFloatAttributes().withLabel ("ms")));
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
@@ -89,14 +89,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
         juce::NormalisableRange<float> (0.0f, 500.0f, 1.0f), 20.0f,
         juce::AudioParameterFloatAttributes().withLabel ("ms")));
 
+    // Allow deeper per-band suppression during typing and blend back
+    // a small amount of aligned input to retain consonants and vocal tails.
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kMixId, 1 }, "Mix",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f,
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.95f,
         percentAttributes()));
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kAttenuationLimitId, 1 }, "Attenuation Limit",
-        juce::NormalisableRange<float> (0.0f, kAttenuationLimitMaxDb, 0.5f), 15.0f,
+        juce::NormalisableRange<float> (0.0f, kAttenuationLimitMaxDb, 0.5f), 30.0f,
         juce::AudioParameterFloatAttributes()
             .withStringFromValueFunction ([] (float v, int) {
                 return v >= kAttenuationLimitMaxDb

@@ -318,7 +318,7 @@ void DenoiseEngine::processFrame (const EngineParams& params)
 void DenoiseEngine::renderFrame (const Frame& frame, const EngineParams& params)
 {
     // Gate stage sits after Mix. With the gate disabled the target is
-    // unity, so toggling it off ramps the gain back up over the 5 ms
+    // unity, so toggling it off ramps the gain back up over the configured
     // attack instead of clicking; in steady state it is exactly the
     // denoised/mixed signal, unmuted.
     const float floorGain = std::min (1.0f, std::max (0.0f, params.gateFloorGain));

@@ -27,9 +27,9 @@ namespace livetrack_rnnoise {
  *  - VAD Grace Period          ms, default 200 (minimum 200 enforced)
  *  - Retroactive VAD Grace     ms, default 0, 10 ms steps, adds latency
  *  - Gate Floor                dB, -60..0, default -20 (not full mute)
- *  - Gate Attack / Release     ms, 0..100 / 0..500, defaults 5 / 20
- *  - Mix                       dry/wet, default 100% wet
- *  - Attenuation Limit         max suppression in dB, default 15, top = MAX (unlimited)
+ *  - Gate Attack / Release     ms, 0..100 / 0..500, defaults 3 / 20
+ *  - Mix                       dry/wet, default 95% wet
+ *  - Attenuation Limit         max suppression in dB, default 30, top = MAX (unlimited)
  * plus Model (Original / LiveTrack RNNoise) and Bypass.
  *
  * Unlike the original, non-48 kHz host rates are resampled to 48 kHz
