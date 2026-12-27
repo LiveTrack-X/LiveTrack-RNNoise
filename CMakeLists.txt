@@ -115,15 +115,11 @@ endif()
 set(LIVETRACK_RNNOISE_MODEL_BLOB "${CMAKE_CURRENT_SOURCE_DIR}/models/livetrack_rnnoise_model.bin")
 set(LIVETRACK_RNNOISE_MODEL_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/LiveTrackRNNoiseModelData.h")
 
-# Re-run configure when the blob appears/disappears so the model choice
-# enables itself without manual cache clearing.
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${LIVETRACK_RNNOISE_MODEL_BLOB}")
-
-if(EXISTS "${LIVETRACK_RNNOISE_MODEL_BLOB}")
-    set(_model_input "${LIVETRACK_RNNOISE_MODEL_BLOB}")
-else()
-    set(_model_input "")
-endif()
+# Track addition/removal too. Removing the blob changes the input list
+# and must invalidate an already generated header even with Makefiles.
+file(GLOB _model_input LIST_DIRECTORIES false CONFIGURE_DEPENDS "${LIVETRACK_RNNOISE_MODEL_BLOB}")
+set(_model_stamp "${CMAKE_CURRENT_BINARY_DIR}/generated/model-input.txt")
+file(GENERATE OUTPUT "${_model_stamp}" CONTENT "${_model_input}\n")
 
 add_custom_command(
     OUTPUT "${LIVETRACK_RNNOISE_MODEL_HEADER}"
@@ -131,9 +127,13 @@ add_custom_command(
         -DINPUT=${_model_input}
         -DOUTPUT=${LIVETRACK_RNNOISE_MODEL_HEADER}
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedModel.cmake"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedModel.cmake" ${_model_input}
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedModel.cmake" "${_model_stamp}" ${_model_input}
     COMMENT "Embedding LiveTrack RNNoise model blob"
     VERBATIM)
+
+# Give the custom command exactly one owner. Otherwise parallel Makefiles
+# can start a second writer while the other target already reads the header.
+add_custom_target(livetrack_model_header DEPENDS "${LIVETRACK_RNNOISE_MODEL_HEADER}")
 
 # ---------------------------------------------------------------------------
 # Plug-in
@@ -188,8 +188,8 @@ target_sources(LiveTrackRNNoise PRIVATE
     Source/PluginEditor.cpp
     Source/PluginEditor.h
     Source/PluginProcessor.cpp
-    Source/PluginProcessor.h
-    "${LIVETRACK_RNNOISE_MODEL_HEADER}")
+    Source/PluginProcessor.h)
+add_dependencies(LiveTrackRNNoise livetrack_model_header)
 
 target_include_directories(LiveTrackRNNoise PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -244,8 +244,8 @@ if(LIVETRACK_RNNOISE_BUILD_TESTS)
     endif()
     add_executable(livetrack_rnnoise_engine_test
         tests/engine_test.cpp
-        Source/DenoiseEngine.cpp
-        "${LIVETRACK_RNNOISE_MODEL_HEADER}")
+        Source/DenoiseEngine.cpp)
+    add_dependencies(livetrack_rnnoise_engine_test livetrack_model_header)
     target_include_directories(livetrack_rnnoise_engine_test PRIVATE
         Source
         "${CMAKE_CURRENT_BINARY_DIR}/generated")
