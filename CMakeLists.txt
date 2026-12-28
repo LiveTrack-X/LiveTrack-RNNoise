@@ -228,6 +228,16 @@ target_sources(LiveTrackRNNoise PRIVATE
     Source/PluginProcessor.h)
 add_dependencies(LiveTrackRNNoise livetrack_model_header)
 
+# Auto L/R must round the two weighted samples the same way after a
+# channel swap. Fusing either product into the sum can make opposite
+# orientations differ by one rounding step on FMA-capable targets.
+# Keep the processor and its direct routing test on the same rules.
+if(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$"
+        AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set_property(SOURCE Source/PluginProcessor.cpp tests/editor_test.cpp
+        APPEND PROPERTY COMPILE_OPTIONS "-ffp-contract=off")
+endif()
+
 target_include_directories(LiveTrackRNNoise PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
