@@ -10,6 +10,7 @@
 - 한쪽 입력에만 마이크를 연결했다면 **Mono → Auto L/R**을 선택하세요. 빈 채널에도 잡음이 있으면 마이크가 연결된 쪽을 **Left only** 또는 **Right only**로 고정하세요. 두 채널을 따로 유지하려면 **Stereo**를 사용합니다.
 - Noise Suppression 오른쪽에 Auto L, Auto R, Auto L+R과 시작 상태가 표시됩니다. **Restart audio for Startup**이 뜨면 새 시작 설정은 다음 오디오 초기화부터 적용됩니다.
 - 시작할 때 기본 **Soft**는 처리 지연 동안 무음을 내고 1 ms에 걸쳐 소리를 키웁니다. **Quiet**은 100 ms 더 기다린 뒤 20 ms에 걸쳐 소리를 키웁니다. 48 kHz 기본 설정에서는 각각 31 ms, 150 ms에 정상 레벨에 도달합니다. 바로 말하면 Quiet에서 첫 음절이 잘릴 수 있습니다.
+- 시작 무음 중 호스트가 Lookahead나 VAD Gate 값을 복원할 때, 초기 잡음이 먼저 들리거나 첫말이 불필요하게 잘리는 문제를 수정했습니다. 이미 페이드가 시작됐다면 다시 음소거하지 않습니다.
 - 호스트가 마이크를 열기 전에 무음을 보내면 **On signal**을 켜고 오디오를 다시 시작하세요. 채널 선택 후 처음으로 0이 아닌 샘플이 들어왔을 때 한 번 작동합니다. 작은 잡음도 시작 신호가 됩니다.
 - VST3 처리를 중지했다가 다시 켜면 남아 있던 소리를 비웁니다. 선택한 LiveTrack 모델을 준비할 수 없으면 하단에 경고가 뜨고 출력은 무음으로 유지됩니다. Bypass를 켜면 원음이 통과합니다. 호스트의 별도 원음 경로나 오디오 장치의 직접 모니터링은 플러그인에서 제어할 수 없습니다.
 - 기존 프로젝트를 열면 호스트가 저장한 설정을 사용합니다. 감쇠와 게이트를 개별 조정할 수 있으며 48 kHz에서 기본 처리 지연은 30 ms입니다.
@@ -26,6 +27,7 @@ V1 starts with the retrained speech and singing model. Select Original to compar
 - Choose **Mono → Auto L/R** for one mic on a stereo bus. Select **Left only** or **Right only** if the unused input carries noise. **Stereo** keeps both channels separate.
 - The input indicator shows Auto L, Auto R, Auto L+R and startup progress. **Restart audio for Startup** means the next audio initialization will apply your new settings.
 - **Soft** mutes the output for the reported latency and fades in over 1 ms. **Quiet** adds 100 ms of silence and a 20 ms fade. At 48 kHz and default settings, full gain returns after 31 ms or 150 ms respectively. Quiet can cut the first syllable.
+- The startup mute follows delays restored by Lookahead or VAD Gate before the fade starts. This prevents early output or unnecessarily clipped speech when the delay changes during startup.
 - If a host feeds silence before opening the input, enable **On signal** and restart audio. The first nonzero routed sample starts the timer once. Faint noise can trigger it.
 - VST3 deactivation clears pending sound. A failure to prepare the selected LiveTrack model triggers a warning and silence. Explicit Bypass passes the input. Separate host and hardware monitoring routes remain outside the plug-in.
 - The default latency is 30 ms at 48 kHz. The voice gate and denoising controls operate independently.

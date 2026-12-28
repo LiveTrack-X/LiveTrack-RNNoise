@@ -416,6 +416,86 @@ void checkBypass (Instance& instance, const std::vector<float>& factory, int sam
         }
 }
 
+// Restore Lookahead or the gate one block after sound starts. Check against
+// the same automated signal with Startup off so the latency change itself
+// is present in both takes. Neither render relies on host delay compensation.
+void checkStartupAutomation (Module& module, int rate, int latency)
+{
+    Instance instance;
+    instance.open (module, rate, 1);
+    for (bool wait : { false, true })
+    {
+        const int prefix = wait ? rate / 4 + 13 : 0;
+        const int cut = prefix + rate / 100 + 3;
+        auto input = instance.signal (rate / 3, 5);
+        input.insert (input.begin(), prefix, 0.0f);
+        for (bool changeGate : { false, true })
+            for (bool increase : { false, true })
+                for (bool quiet : { false, true })
+                {
+                    auto render = [&] (double startup)
+                    {
+                        Changes initial, next;
+                        initial.set (parameter ("startup"), startup);
+                        initial.set (parameter ("startupOnSignal"), wait ? 1.0 : 0.0);
+                        initial.set (parameter ("vadGate"), (! changeGate || ! increase) ? 1.0 : 0.0);
+                        initial.set (parameter ("vadRetroactiveGracePeriod"), (changeGate || ! increase) ? 1.0 : 0.0);
+                        next.set (parameter (changeGate ? "vadGate" : "vadRetroactiveGracePeriod"),
+                                  increase ? 1.0 : 0.0);
+                        instance.restart (0);
+                        auto result = instance.run ({ input.begin(), input.begin() + cut }, true, &initial);
+                        const auto tail = instance.run ({ input.begin() + cut, input.end() }, false, &next);
+                        result.insert (result.end(), tail.begin(), tail.end());
+                        return result;
+                    };
+                    const auto reference = render (0.0);
+                    const auto actual = render (quiet ? 1.0 : 0.5);
+                    const int open = prefix + latency + (increase ? rate / 10 : 0) + (quiet ? rate / 10 : 0);
+                    const int full = open + (quiet ? rate / 50 : static_cast<int> (std::lround (rate * 0.001)));
+                    require (std::all_of (actual.begin(), actual.begin() + open, [] (float x) { return x == 0.0f; }),
+                             "startup opened too soon after a latency change");
+                    require (std::any_of (reference.begin() + full, reference.begin() + full + rate / 20,
+                                          [] (float x) { return std::abs (x) > 0.001f; }),
+                             "no signal to verify the end of startup");
+                    require (std::equal (actual.begin() + full, actual.end(), reference.begin() + full),
+                             "startup stayed muted after the new latency and fade");
+                }
+    }
+}
+
+// Shrinking the lookahead cannot retract samples already rendered.
+// At 48 kHz this switch occurs 130 samples into a 480-sample output
+// frame. The new nominal deadline has passed, but 350 samples from
+// the previous delay are still waiting for the host.
+void checkOutputDrain (Module& module)
+{
+    Instance instance;
+    instance.open (module, 48000, 1);
+    const auto input = instance.signal (12000, 5);
+    constexpr int cut = 6370, drained = 6720, full = drained + 960;
+    auto render = [&] (double startup)
+    {
+        Changes first, second;
+        first.set (parameter ("startup"), startup);
+        first.set (parameter ("vadRetroactiveGracePeriod"), 1.0);
+        second.set (parameter ("vadRetroactiveGracePeriod"), 0.0);
+        instance.restart (0);
+        auto result = instance.run ({ input.begin(), input.begin() + cut }, false, &first);
+        const auto tail = instance.run ({ input.begin() + cut, input.end() }, true, &second);
+        result.insert (result.end(), tail.begin(), tail.end());
+        return result;
+    };
+    const auto reference = render (0.0);
+    const auto quiet = render (1.0);
+    require (std::any_of (reference.begin() + cut, reference.begin() + drained,
+                          [] (float v) { return std::abs (v) > 0.001f; }),
+             "no buffered output in the drain test");
+    require (std::all_of (quiet.begin(), quiet.begin() + drained, [] (float v) { return v == 0.0f; }),
+             "old buffered audio escaped on lookahead reduction");
+    require (std::equal (quiet.begin() + full, quiet.end(), reference.begin() + full),
+             "late lookahead reduction muted the new audio");
+}
+
 void checkRouting (Module& module, int rate, int latency)
 {
     Instance mono, stereo;
@@ -543,6 +623,11 @@ int main (int argc, char** argv)
         checkRouting (module, 48000, 1440);
         checkRouting (module, 44100, 1478);
         checkRouting (module, 96000, 3104);
+        checkStartupAutomation (module, 48000, 1440);
+        checkStartupAutomation (module, 44100, 1478);
+        checkStartupAutomation (module, 96000, 3104);
+        checkOutputDrain (module);
+        std::puts ("PASS: 48 startup latency changes and 1 mid-frame drain");
         std::puts ("PASS: 72 VST3 restarts, 6 model round trips, 24 Bypass transitions, 48 one-sided inputs");
         return 0;
     }

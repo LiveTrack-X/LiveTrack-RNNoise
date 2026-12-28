@@ -376,6 +376,44 @@ void checkAutomaticSource()
     check (run (router, 0.4f, -0.4f, 480) == 0.0f, "opposite equal inputs cancel in Average");
 }
 
+void checkStartupLatency()
+{
+    // A late restore grows the delay by 100 ms, drops it again partway
+    // through a frame, then restores a smaller amount during the drain.
+    for (bool wait : { false, true })
+    {
+        StartupEnvelope e;
+        e.start (StartupEnvelope::quiet, 1440, 48000.0, wait);
+        auto advance = [&] (int count) { e.apply (nullptr, 0, count, false); };
+        if (wait)
+        {
+            e.updateLatency (6240, 480);
+            const float signal[] { 0.0f, 0.002f };
+            const float* input[] { signal };
+            check (e.leadingSilence (input, 1, 2, 1440) == 1, "latency is captured on first signal");
+        }
+        advance (111);
+        e.updateLatency (6240, 369);
+        advance (6370 - 111);
+        using Phase = StartupEnvelope::Phase;
+        check (e.phase() == Phase::muted, "longer lookahead extends the initial mute");
+        e.updateLatency (1440, 350);
+        advance (349);
+        check (e.phase() == Phase::muted, "old audio is held until the rendered frame drains");
+        e.updateLatency (2400, 1);
+        advance (480);
+        check (e.phase() == Phase::muted, "last sample before the revised deadline");
+        advance (1);
+        check (e.phase() == Phase::fading, "a second restore does not stack the previous buffered tail");
+        advance (1);
+        e.updateLatency (6240, 480);
+        advance (959);
+        check (e.phase() == Phase::complete, "lookahead cannot restart a fade in progress");
+        e.updateLatency (1440, 480);
+        check (e.phase() == Phase::complete, "startup stays complete after a later change");
+    }
+}
+
 void checkStartup()
 {
     LiveTrackRNNoiseProcessor p;
@@ -719,6 +757,7 @@ int main (int argc, char** argv)
     checkChannelAudio();
     checkAutomaticSource();
     checkStartup();
+    checkStartupLatency();
     checkFirstSignal();
     const bool showStatuses = argc == 3 && juce::String::fromUTF8 (argv[1]) == "--status";
     const auto previews = showStatuses ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File{};

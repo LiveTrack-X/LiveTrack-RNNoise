@@ -32,6 +32,7 @@ host buffers. Before the audio engine is ready it shows two dashes.
 **On signal**을 켜고 저장한 뒤 오디오를 다시 준비하세요. 마이크에 처음
 신호가 들어올 때부터 시간을 셉니다. Quiet은 첫 100 ms의 말소리도 지우므로
 첫 음절이 중요하면 **Soft + On signal**로 시작하세요.
+시작 무음 중 Lookahead나 게이트 설정이 바뀌면 새 지연에 맞춰 엽니다.
 `Waiting for signal`은 선택한 입력의 첫 신호를 기다리는 상태입니다.
 `Restart audio for Startup`이 보이면 오디오를 다시 초기화해야 새 설정이 적용됩니다.
 [입력 선택과 시작 설정](docs/USER_GUIDE.ko.md#한쪽-마이크만-들릴-때)
@@ -301,6 +302,13 @@ default latency, full gain returns after 31 ms or 150 ms respectively.
 Quiet discards the first part of immediate speech. **Off** preserves
 the original processed onset. All three have the same reported latency.
 
+If the host restores Lookahead or switches the VAD Gate during the
+initial mute, the opening follows the new delay. For example, enabling
+100 ms of Lookahead early in a 48 kHz Quiet start moves the fade from
+130–150 ms to 230–250 ms. When the delay decreases, the plug-in keeps
+any previously rendered audio covered until it drains or the original
+mute ends. After the fade starts, changing delay does not restart it.
+
 Some hosts feed digital silence to the plug-in before opening the
 microphone. With **On signal** turned off, that silence can use up the
 whole fade. Turn it on to start counting from the first nonzero sample
@@ -347,6 +355,12 @@ input signal. Quiet returned zeros for the first 6,240. Both outputs
 matched Startup Off sample for sample once the respective fade ended.
 These are offline plug-in measurements. A DAW's monitoring path and an
 audio interface's direct output are outside that test.
+
+The [VST3 host test](tests/vst3_restart/main.cpp) also changes Lookahead
+and VAD Gate during startup, with and without a silent pre-roll. It checks
+the muted samples against zero and the signal after the fade against the
+same automation with Startup Off. One case shortens the delay in the
+middle of a 48 kHz frame with 350 samples still buffered.
 
 You can [check startup locally](tools/compare_startup.py) at 48 kHz.
 Use the [comparison tool dependencies](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)

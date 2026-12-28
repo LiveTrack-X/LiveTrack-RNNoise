@@ -166,11 +166,29 @@ public:
         mute = mode == off || waiting ? 0 : latency;
         if (mode == quiet)
             mute += juce::roundToInt (rate * 0.1);
+        nominal = mute;
+        previousLatency = latency;
         rise = mode == off ? 0 : juce::roundToInt (rate * (mode == quiet ? 0.020 : 0.001));
         position = 0;
     }
 
     bool waitingForSignal() const noexcept { return waiting; }
+
+    bool trackingLatency() const noexcept { return ! waiting && rise > 0 && position == 0; }
+
+    // A host may restore the gate or lookahead after the first callback.
+    // Update only the initial silence. Once the fade begins, never re-arm.
+    void updateLatency (int latency, int buffered) noexcept
+    {
+        if (! trackingLatency() || previousLatency == latency)
+            return;
+
+        // Keep the input-relative deadline separate from the drain time.
+        // Repeated changes must not add earlier buffer tails to that deadline.
+        nominal += latency - previousLatency;
+        previousLatency = latency;
+        mute = juce::jmax (nominal, juce::jmin (mute, buffered));
+    }
 
     Phase phase() const noexcept
     {
@@ -195,6 +213,8 @@ public:
                 {
                     // Lookahead may have changed during an empty pre-roll.
                     mute += latency;
+                    nominal = mute;
+                    previousLatency = latency;
                     waiting = false;
                     return i;
                 }
@@ -210,6 +230,7 @@ public:
             for (int ch = 0; ch < channels; ++ch)
                 juce::FloatVectorOperations::clear (output[ch], silent);
         mute -= consumed;
+        nominal -= consumed;
 
         for (int i = silent; i < length && position < rise; ++i, ++position)
         {
@@ -226,6 +247,7 @@ public:
 private:
     bool waiting = false;
     int mute = 0, rise = 0, position = 0;
+    int nominal = 0, previousLatency = 0;
 };
 
 } // namespace livetrack_rnnoise

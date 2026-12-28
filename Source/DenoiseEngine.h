@@ -116,6 +116,10 @@ public:
         Retroactive grace only counts while the gate is enabled. */
     int getLatencySamples (int retroBlocks, bool gateEnabled) const;
 
+    /** Upper bound in host samples for audio already rendered downstream
+        of the lookahead queue. Call on the audio thread before process(). */
+    int getBufferedOutputSamples() const noexcept;
+
     /** in/out are per-channel pointers; in[ch] may alias out[ch].
         numSamples must not exceed the block size given to prepare()
         (the processor chunks larger blocks). */

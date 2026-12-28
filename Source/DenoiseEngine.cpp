@@ -301,6 +301,19 @@ int DenoiseEngine::getLatencySamples (int retroBlocks, bool gateEnabled) const
     return static_cast<int> (std::llround (engine48 * ratio + resamplerDelay)) + hostPrime;
 }
 
+int DenoiseEngine::getBufferedOutputSamples() const noexcept
+{
+    // Channels share frame boundaries. Changing the retro queue cannot
+    // remove the partial output frame, the resampler tail or host FIFO.
+    const auto& c = channels[0];
+    const auto pending = static_cast<int> (c.outputWrite - c.outputRead);
+    if (! resampled)
+        return pending;
+
+    const auto queued = static_cast<int> (c.hostQueueWrite - c.hostQueueRead);
+    return queued + static_cast<int> (std::ceil ((pending + SincResampler::kTaps) * hostRate / 48000.0));
+}
+
 void DenoiseEngine::setRetroBlocks (int retroBlocks)
 {
     retroBlocks = std::min (kMaxRetroBlocks, std::max (0, retroBlocks));

@@ -31,6 +31,9 @@ sending app before entering sensitive text.
   over 1 ms. **Quiet** holds silence for another 100 ms and fades in over
   20 ms. At 48 kHz and default settings the fade ends after 31 ms or
   150 ms. Quiet can cut an immediate first word.
+- Lookahead and VAD Gate changes during the startup mute move its end
+  to follow the new processing delay. Reducing delay also accounts for
+  already rendered output. A running fade stays active without restarting.
 - Enable **On signal** when a host sends zero samples before opening the
   input. The first nonzero routed sample starts the timer once. Even room
   noise counts. Preparation or an explicit host reset arms it again.
@@ -42,10 +45,16 @@ sending app before entering sensitive text.
 
 The [Windows checks](README.md#starting-from-silence) use real plug-in
 binaries in an offline host. The [VST3 regression test](tests/vst3_restart/main.cpp)
-covers 72 restarts, six model switches and returns, 48 one-sided starts
-and 24 bypass transitions. The [CI run for `df4d24a`](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/52305409060)
-also exercised the built modules on Windows, macOS and Linux. Live
-monitoring in the intended audio setup still needs a listening check.
+covers 72 restarts, six model switches and returns, 48 one-sided starts,
+24 bypass transitions, 48 changes to startup latency and a mid-frame
+delay reduction. With the previous Windows VST3 at `2b62bfe`, changing
+Lookahead by 100 ms during the first 117 ms of a Quiet start produced
+early output in all 84 delay increases and late opening in all 84
+decreases. Repeating these same deliberately selected cases at 44.1,
+48 and 96 kHz produced zero early or late openings on the revised build.
+The cases included gate toggles with Lookahead already set. They do
+not measure how often a host issues such a change. Live monitoring in
+the intended audio setup still needs a listening check.
 
 ### MAX defaults and voice quality
 

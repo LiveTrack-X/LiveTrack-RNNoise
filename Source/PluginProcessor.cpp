@@ -382,6 +382,11 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         startup.start (activeInput.startupMode, delay, engine.getHostRate(), activeInput.onSignal);
         firstAudioBlock = false;
     }
+    else if (startup.trackingLatency())
+    {
+        startup.updateLatency (engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled),
+                               engine.getBufferedOutputSamples());
+    }
 
     // The engine keeps running while bypassed so its state and FIFO
     // alignment stay warm; only the audible output switches to dry.
