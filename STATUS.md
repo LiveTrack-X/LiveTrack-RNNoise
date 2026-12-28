@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## V1 · v0.0.1 development status
 
@@ -21,6 +21,12 @@ sending app before entering sensitive text.
   single mic on a stereo bus, choose **Mono → Auto L/R**. One active
   channel enters the model at unity. Two active channels are averaged.
   If the unused channel carries steady noise, choose the connected side.
+- The editor reads one lock-free snapshot of the last block. It shows
+  Auto L/R activity, the opening envelope and changes waiting for an
+  audio restart. Bypass and zero Mix take priority. The indicator adds
+  no host parameter, audio buffer or delay. An offline Windows VST3
+  comparison with the previous build found 56,219,880 identical samples
+  in 848 test cases. This covers the tested input and automation paths.
 - **Soft** starts with silence for the reported latency, then fades in
   over 1 ms. **Quiet** holds silence for another 100 ms and fades in over
   20 ms. At 48 kHz and default settings the fade ends after 31 ms or

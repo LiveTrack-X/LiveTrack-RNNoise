@@ -594,6 +594,112 @@ void checkFirstSignal()
            "explicit Bypass still returns both original channels while waiting");
 }
 
+void writePreview (juce::Component& editor, const juce::File& target)
+{
+    if (target.exists() || ! target.hasFileExtension (".png"))
+    {
+        check (false, "preview requires a new PNG path");
+        return;
+    }
+    const auto snapshot = editor.createComponentSnapshot (editor.getLocalBounds(), true, 2.0f);
+    juce::FileOutputStream output (target);
+    check (output.openedOk() && juce::PNGImageFormat().writeImageToStream (snapshot, output),
+           "write editor preview");
+}
+
+void checkInputStatus (LiveTrackRNNoiseProcessor& p, juce::Component& editor, const juce::File& previews)
+{
+    using Activity = ChannelRouting::Activity;
+    using Phase = StartupEnvelope::Phase;
+    auto* label = dynamic_cast<juce::Label*> (findControl (editor, "inputStatus"));
+    check (label && label->isVisible() && label->getTooltip().isNotEmpty(),
+           "input status is available in the open editor");
+    if (label == nullptr)
+        return;
+
+    auto& state = p.getValueTreeState();
+    auto saved = state.copyState();
+    const auto set = [&] (const char* id, float value) {
+        auto* parameter = state.getParameter (id);
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+    };
+    const auto expect = [&] (const char* message, const char* preview = nullptr) {
+        // Include a refresh even for states where the text should stay unchanged.
+        for (int i = 0; i < 150 && (i < 21 || label->getText() != message); ++i)
+        {
+            juce::Thread::sleep (5);
+            juce::Timer::callPendingTimersSynchronously();
+        }
+        check (label->getText() == message, message, label->getText());
+        check (label->getFont().getStringWidth (message) <= label->getWidth()
+                   && label->getParentComponent()->getLocalBounds().contains (label->getBounds()),
+               "input status fits on one line");
+        if (preview != nullptr && previews.isDirectory())
+            writePreview (editor, previews.getChildFile (preview));
+    };
+    const auto feed = [&] (float l, float r, int n) {
+        juce::AudioBuffer<float> b (2, n);
+        juce::MidiBuffer midi;
+        juce::FloatVectorOperations::fill (b.getWritePointer (0), l, n);
+        juce::FloatVectorOperations::fill (b.getWritePointer (1), r, n);
+        p.processBlock (b, midi);
+        return p.getInputStatus();
+    };
+
+    p.prepareToPlay (48000.0, 512);
+    set ("channelMode", 1.0f);
+    set ("monoSource", 1.0f);
+    set ("startup", 2.0f);
+    set ("startupOnSignal", 1.0f);
+    check (p.getInputStatus().phase == Phase::stopped, "no stale status on prepare");
+    expect ("Stereo input");
+    auto status = feed (0.0f, 0.0f, 14000);
+    check (status.phase == Phase::waiting && status.onSignal && status.startupMode == StartupEnvelope::quiet,
+           "an empty pre-roll leaves Quiet armed");
+    expect ("Stereo input   |   Waiting for signal", "waiting.png");
+    status = feed (0.0f, 0.25f, 6239);
+    check (status.activity == Activity::right && status.phase == Phase::muted, "right only during startup mute");
+    expect ("Stereo input   |   Auto R   |   Startup mute", "mute.png");
+    check (feed (0.0f, 0.25f, 1).phase == Phase::fading, "fade begins exactly after the mute");
+    expect ("Stereo input   |   Auto R   |   Fading in", "fade.png");
+    check (feed (0.0f, 0.25f, 960).phase == Phase::complete, "fade ends after 20 ms");
+    expect ("Stereo input   |   Auto R", "right.png");
+    check (feed (0.12f, 0.0f, 11999).activity == Activity::both, "the readout respects the 250 ms hold");
+    set ("startup", 1.0f);
+    expect ("Stereo input   |   Auto L+R   |   Restart audio for Startup", "pending.png");
+    check (feed (0.12f, 0.0f, 1).activity == Activity::left, "the previous side expires on schedule");
+    set ("startup", 2.0f);
+    expect ("Stereo input   |   Auto L", "left.png");
+    set ("startupOnSignal", 0.0f);
+    expect ("Stereo input   |   Auto L   |   Restart audio for Startup");
+    set ("bypass", 1.0f);
+    expect ("Stereo input   |   Bypass (dry)", "bypass.png");
+    set ("mix", 0.0f);
+    set ("bypass", 0.0f);
+    expect ("Stereo input   |   Auto L   |   Mix 0%", "mix-zero.png");
+    set ("mix", 1.0f);
+    p.reset();
+    check (p.getInputStatus().phase == Phase::stopped, "host reset invalidates the previous readout");
+    expect ("Stereo input");
+    status = feed (0.0f, 0.0f, 8000);
+    check (status.activity == Activity::inactive && ! status.onSignal && status.phase == Phase::complete,
+           "restarting applies pending Startup and forgets the old side");
+    set ("monoSource", 2.0f);
+    check (feed (0.25f, 0.0f, 480).activity == Activity::inactive, "manual input hides auto activity");
+    expect ("Stereo input");
+    set ("startup", 0.0f);
+    p.reset();
+    feed (0.25f, 0.0f, 80);
+    set ("startupOnSignal", 1.0f);
+    expect ("Stereo input");
+    p.releaseResources();
+    check (p.getInputStatus().phase == Phase::stopped, "release clears the last block");
+    expect ("");
+    state.replaceState (saved);
+    p.prepareToPlay (48000.0, 512);
+    expect ("Stereo input");
+}
+
 } // namespace
 
 int main (int argc, char** argv)
@@ -614,6 +720,10 @@ int main (int argc, char** argv)
     checkAutomaticSource();
     checkStartup();
     checkFirstSignal();
+    const bool showStatuses = argc == 3 && juce::String::fromUTF8 (argv[1]) == "--status";
+    const auto previews = showStatuses ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File{};
+    check (! showStatuses || previews.isDirectory(), "status preview directory exists when requested");
+    checkInputStatus (processor, *editor, previews);
 
     auto* latency = dynamic_cast<juce::Label*> (findControl (*editor, "reportedLatency"));
     auto* bypass = dynamic_cast<juce::ToggleButton*> (findControl (*editor, "bypass"));
@@ -680,15 +790,7 @@ int main (int argc, char** argv)
     check (gate->getTooltip().isNotEmpty(), "gate explains its effect on lookahead");
 
     if (argc == 2)
-    {
-        const juce::File target (juce::String::fromUTF8 (argv[1]));
-        if (target.exists() || ! target.hasFileExtension (".png"))
-            return 1;
-        const auto snapshot = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
-        juce::FileOutputStream output (target);
-        check (output.openedOk() && juce::PNGImageFormat().writeImageToStream (snapshot, output),
-               "write editor preview");
-    }
+        writePreview (*editor, juce::File (juce::String::fromUTF8 (argv[1])));
 
     auto* threshold = dynamic_cast<juce::Slider*> (findControl (*gatePanel, "vadThreshold"));
     check (threshold != nullptr

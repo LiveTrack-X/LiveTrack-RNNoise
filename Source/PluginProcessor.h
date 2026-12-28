@@ -3,6 +3,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <atomic>
 
 #include "DenoiseEngine.h"
 #include "ChannelRouting.h"
@@ -80,6 +81,22 @@ public:
 
     bool hasMonoInput() const { return preparedChannels.load (std::memory_order_relaxed) == 1; }
 
+    // Publish the last completed block as a single lock-free snapshot.
+    // The UI never inspects the audio thread's mutable detector or envelope.
+    struct InputStatus
+    {
+        ChannelRouting::Activity activity = ChannelRouting::Activity::inactive;
+        StartupEnvelope::Phase phase = StartupEnvelope::Phase::stopped;
+        StartupEnvelope::Mode startupMode = StartupEnvelope::off;
+        bool onSignal = false;
+    };
+    InputStatus getInputStatus() const noexcept
+    {
+        return resetPending.load (std::memory_order_acquire) ? InputStatus{}
+                                                            : inputStatus.load (std::memory_order_relaxed);
+    }
+    bool hasWetMix() const noexcept { return mixParam->load (std::memory_order_relaxed) > 0.0f; }
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void parameterChanged (const juce::String& parameterID, float newValue) override;
@@ -106,6 +123,9 @@ private:
     std::atomic<float>* startupOnSignalParam = nullptr;
     ChannelRouting routing;
     StartupEnvelope startup;
+    static_assert (std::atomic<InputStatus>::is_always_lock_free);
+    std::atomic<InputStatus> inputStatus { InputStatus{} };
+    InputStatus activeInput;
     bool firstAudioBlock = true;
     std::atomic<bool> resetPending { false };
     std::atomic<PreparationIssue> preparationIssue { PreparationIssue::none };

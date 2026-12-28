@@ -248,6 +248,9 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     styleLabel (modeLabel, "Channel Mode", 13.0f, secondary);
     styleLabel (sourceLabel, "Mono Source", 13.0f, secondary);
     styleLabel (startupLabel, "Startup", 13.0f, secondary);
+    channelLabel.setComponentID ("inputStatus");
+    channelLabel.setInterceptsMouseClicks (true, false);
+    describe (channelLabel, "Host input and recent Auto L/R activity. Both sides use their average. Restart audio to apply a pending Startup change.");
     channelLabel.setJustificationType (juce::Justification::centredRight);
     denoisePanel.addAndMakeVisible (channelLabel);
     denoisePanel.addAndMakeVisible (channelField);
@@ -347,7 +350,7 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
 
     setSize (604, 450);
     timerCallback();
-    startTimerHz (4);
+    startTimerHz (10);
     updateChecker.startThread();
 }
 
@@ -365,7 +368,52 @@ void LiveTrackRNNoiseEditor::refreshChannelControls()
     const bool single = owner.hasMonoInput();
     const bool selectable = ! single && monoButton.getToggleState();
     sourceField.setEnabled (selectable);
-    const auto hint = single ? "Mono input" : (owner.getLatencyTenthsMs() >= 0 ? "Stereo input" : "");
+    const auto status = owner.getInputStatus();
+    using Phase = StartupEnvelope::Phase;
+    using Activity = ChannelRouting::Activity;
+    juce::String hint = single ? "Mono input" : (owner.getLatencyTenthsMs() >= 0 ? "Stereo input" : "");
+    auto colour = secondary;
+    if (hint.isNotEmpty() && bypassButton.getToggleState())
+    {
+        hint += "   |   Bypass (dry)";
+        colour = warning;
+    }
+    else if (status.phase != Phase::stopped)
+    {
+        if (selectable && sourceCombo.getSelectedItemIndex() == ChannelRouting::automatic)
+        {
+            switch (status.activity)
+            {
+                case Activity::left:     hint += "   |   Auto L"; break;
+                case Activity::right:    hint += "   |   Auto R"; break;
+                case Activity::both:     hint += "   |   Auto L+R"; break;
+                case Activity::inactive: break;
+            }
+            if (status.activity != Activity::inactive)
+                colour = accent;
+        }
+
+        if (! owner.hasWetMix())
+        {
+            hint += "   |   Mix 0%";
+            colour = warning;
+        }
+        else if (startupCombo.getSelectedItemIndex() != status.startupMode
+                 || (status.startupMode != StartupEnvelope::off && onSignalButton.getToggleState() != status.onSignal))
+        {
+            hint += "   |   Restart audio for Startup";
+            colour = warning;
+        }
+        else if (status.phase == Phase::waiting)
+            hint += "   |   Waiting for signal";
+        else if (status.phase == Phase::muted)
+            hint += "   |   Startup mute";
+        else if (status.phase == Phase::fading)
+            hint += "   |   Fading in";
+    }
+
+    if (colour != channelLabel.findColour (juce::Label::textColourId))
+        channelLabel.setColour (juce::Label::textColourId, colour);
     channelLabel.setText (hint, juce::dontSendNotification);
 }
 
@@ -443,7 +491,7 @@ void LiveTrackRNNoiseEditor::resized()
 
     denoisePanel.setBounds (area.removeFromTop (155));
     auto denoiseFields = denoisePanel.getLocalBounds().reduced (inset, 0);
-    channelLabel.setBounds (denoiseFields.removeFromTop (41).removeFromRight (140));
+    channelLabel.setBounds (denoiseFields.removeFromTop (41).removeFromRight (350));
     denoiseFields.removeFromTop (8);
     layoutFields (denoiseFields.removeFromTop (fieldHeight), { &modelField, &mix, &attenuationLimit });
     denoiseFields.removeFromTop (7);

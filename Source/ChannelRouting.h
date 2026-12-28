@@ -5,6 +5,7 @@
 #include <JuceHeader.h>
 #include <cmath>
 #include <cstring>
+#include <cstdint>
 
 namespace livetrack_rnnoise {
 
@@ -14,6 +15,7 @@ class ChannelRouting
 {
 public:
     enum Source { average, automatic, leftOnly, rightOnly };
+    enum class Activity : std::uint8_t { inactive, left, right, both };
     using Ramp = juce::SmoothedValue<float>;
 
     void prepare (double rate)
@@ -58,6 +60,17 @@ public:
 
     bool active() const noexcept { return routingActive; }
     Ramp currentRamp() const noexcept { return amount; }
+
+    // Read on the audio thread only. Reuse the detector's hold time so
+    // momentary gaps between samples don't flicker in the editor.
+    Activity autoActivity() const noexcept
+    {
+        if (! routingActive || selection != automatic)
+            return Activity::inactive;
+        if (leftHold > 0)
+            return rightHold > 0 ? Activity::both : Activity::left;
+        return rightHold > 0 ? Activity::right : Activity::inactive;
+    }
 
     void foldInput (float* left, float* right, int length) noexcept
     {
@@ -144,7 +157,8 @@ private:
 class StartupEnvelope
 {
 public:
-    enum Mode { off, soft, quiet };
+    enum Mode : std::uint8_t { off, soft, quiet };
+    enum class Phase : std::uint8_t { stopped, waiting, muted, fading, complete };
 
     void start (int mode, int latency, double rate, bool onSignal = false) noexcept
     {
@@ -157,6 +171,15 @@ public:
     }
 
     bool waitingForSignal() const noexcept { return waiting; }
+
+    Phase phase() const noexcept
+    {
+        if (waiting)
+            return Phase::waiting;
+        if (mute > 0)
+            return Phase::muted;
+        return position < rise ? Phase::fading : Phase::complete;
+    }
 
     // Examine the routed input before the in-place engine overwrites it.
     // Count only exact digital silence. Even very quiet speech starts the

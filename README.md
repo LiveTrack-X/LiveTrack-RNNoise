@@ -10,10 +10,11 @@ Standalone where supported) plug-in.
 [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · Installation, control roles,
 and tuning for speech, singing, and live monitoring.
 
-![V1 editor showing Mono selected on a stereo input, the On signal switch and the gate controls](docs/images/v1-editor.png)
+![V1 on a stereo track with a single right mic, Mono, Auto R and Quiet with On signal](docs/images/v1-auto-right.png)
 
-The screenshot shows Mono selected on a stereo track. New instances
-start in Stereo. Hover over the model selector, sliders and switches for help. The
+The example uses one right-hand microphone on a stereo track. The
+**Auto R** indicator confirms the right input is active. New instances
+start in Stereo with Soft and On signal off. Hover over controls for help. The
 **Latency** readout includes sample-rate conversion and active lookahead.
 It shows the delay reported to the host, excluding the audio device and
 host buffers. Before the audio engine is ready it shows two dashes.
@@ -22,7 +23,8 @@ host buffers. Before the audio engine is ready it shows two dashes.
 `Mono Source → Auto L/R`로 바꾸세요. 한쪽이 완전히 비어 있으면
 신호가 있는 쪽의 입력 레벨을 유지해 양쪽으로 보냅니다. 빈 채널에도 잡음이
 있으면 `Left only` 또는 `Right only`를 직접 선택하세요.
-기본 `Stereo`는 두 채널을 분리해 둡니다.
+기본 `Stereo`는 두 채널을 분리해 둡니다. Mono의 자동 선택 결과는
+`Auto L`(왼쪽), `Auto R`(오른쪽), `Auto L+R`(양쪽 평균)로 표시됩니다.
 
 **시작 순간의 잡음**은 기본 `Startup → Soft (1 ms)`가 처리 지연만큼
 출력을 무음으로 유지한 뒤 부드럽게 엽니다. 잡음이 더 오래 지속된다면
@@ -30,6 +32,8 @@ host buffers. Before the audio engine is ready it shows two dashes.
 **On signal**을 켜고 저장한 뒤 오디오를 다시 준비하세요. 마이크에 처음
 신호가 들어올 때부터 시간을 셉니다. Quiet은 첫 100 ms의 말소리도 지우므로
 첫 음절이 중요하면 **Soft + On signal**로 시작하세요.
+`Waiting for signal`은 선택한 입력의 첫 신호를 기다리는 상태입니다.
+`Restart audio for Startup`이 보이면 오디오를 다시 초기화해야 새 설정이 적용됩니다.
 [입력 선택과 시작 설정](docs/USER_GUIDE.ko.md#한쪽-마이크만-들릴-때)
 
 **하단에 `LiveTrack unavailable. Muted.`가 뜨면** 선택한 모델이 필요한
@@ -268,6 +272,25 @@ have opposite polarity. The selection affects both the signal sent to
 the model and the dry portion of Mix. Bypass preserves the original
 channels. The input label describes the host bus, independent of the
 mode selected in the editor.
+
+### Reading the input status
+
+The right side of **Noise Suppression** shows the host channel count.
+**Auto L**, **Auto R** and **Auto L+R** report recent channel activity
+in Mono with Auto L/R. L+R means both sides contribute equally after the
+transition. Very faint samples can pass below the detection threshold
+without lighting an indicator. Activity alone cannot confirm speech or
+noise suppression.
+
+- **Waiting for signal** means On signal is armed. **Startup mute** and
+  **Fading in** show the opening stages. The display samples the latest
+  processed block ten times a second, so brief stages may pass between updates.
+- **Restart audio for Startup** means the current stream still uses the
+  previous Startup settings. Restart the host's audio engine, or reset the
+  plug-in's processing. Toggling transport may leave processing active.
+- **Bypass (dry)** sends the original inputs. **Mix 0%** removes the
+  model's contribution while routing and the gate can still affect output.
+  Both skip the opening envelope.
 
 ### Starting from silence
 

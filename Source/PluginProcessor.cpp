@@ -273,6 +273,7 @@ void LiveTrackRNNoiseProcessor::updateLatency()
 
 void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    inputStatus.store ({}, std::memory_order_relaxed);
     provisionedBlockSize = juce::jmax (4096, samplesPerBlock);
     preparedChannels.store (getTotalNumInputChannels(), std::memory_order_relaxed);
     rateSupported = std::isfinite (sampleRate) && sampleRate >= 8000.0 && sampleRate <= 192000.0;
@@ -309,6 +310,7 @@ void LiveTrackRNNoiseProcessor::reset()
 void LiveTrackRNNoiseProcessor::releaseResources()
 {
     engine.release();
+    inputStatus.store ({}, std::memory_order_relaxed);
     preparationIssue.store (retrainedModel != nullptr ? PreparationIssue::none : PreparationIssue::missingModel,
                             std::memory_order_relaxed);
     preparedChannels.store (0, std::memory_order_relaxed);
@@ -331,6 +333,7 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     if (! rateSupported || ! engine.isModelReady (model) || numChannels > 2
         || numChannels != preparedChannels.load (std::memory_order_relaxed))
     {
+        inputStatus.store ({}, std::memory_order_relaxed);
         // Never substitute another model or expose the input during preparation.
         // Discard any queued sound before processing resumes on a valid choice.
         if (! firstAudioBlock)
@@ -374,8 +377,9 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         // Use the live gate settings directly. A latency notification to
         // the host can still be queued on the message thread at this point.
         const int delay = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
-        startup.start (static_cast<int> (startupParam->load (std::memory_order_relaxed)),
-                       delay, engine.getHostRate(), startupOnSignalParam->load (std::memory_order_relaxed) > 0.5f);
+        activeInput.startupMode = static_cast<StartupEnvelope::Mode> (static_cast<int> (startupParam->load (std::memory_order_relaxed)));
+        activeInput.onSignal = startupOnSignalParam->load (std::memory_order_relaxed) > 0.5f;
+        startup.start (activeInput.startupMode, delay, engine.getHostRate(), activeInput.onSignal);
         firstAudioBlock = false;
     }
 
@@ -413,6 +417,10 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
             for (int ch = 0; ch < numChannels; ++ch)
                 buffer.copyFrom (ch, offset, dryScratch, ch, 0, chunk);
     }
+
+    activeInput.activity = wantMono ? routing.autoActivity() : ChannelRouting::Activity::inactive;
+    activeInput.phase = startup.phase();
+    inputStatus.store (activeInput, std::memory_order_relaxed);
 }
 
 juce::AudioProcessorEditor* LiveTrackRNNoiseProcessor::createEditor()
