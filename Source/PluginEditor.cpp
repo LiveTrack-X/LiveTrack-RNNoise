@@ -211,6 +211,10 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     theme.setColour (juce::PopupMenu::textColourId, ink);
     theme.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent);
     theme.setColour (juce::PopupMenu::highlightedTextColourId, well);
+    theme.setColour (juce::TextButton::buttonColourId, well);
+    theme.setColour (juce::TextButton::buttonOnColourId, accent);
+    theme.setColour (juce::TextButton::textColourOffId, ink);
+    theme.setColour (juce::TextButton::textColourOnId, background);
     theme.setColour (juce::ToggleButton::textColourId, ink);
     theme.setColour (juce::ToggleButton::tickColourId, accent);
     theme.setColour (juce::ToggleButton::tickDisabledColourId, secondary);
@@ -240,6 +244,43 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     for (auto* component : std::initializer_list<juce::Component*> { &modelField, &mix, &attenuationLimit })
         denoisePanel.addAndMakeVisible (*component);
 
+    styleLabel (channelLabel, {}, 13.0f, secondary);
+    styleLabel (modeLabel, "Channel Mode", 13.0f, secondary);
+    styleLabel (sourceLabel, "Mono Source", 13.0f, secondary);
+    styleLabel (startupLabel, "Startup", 13.0f, secondary);
+    channelLabel.setJustificationType (juce::Justification::centredRight);
+    denoisePanel.addAndMakeVisible (channelLabel);
+    denoisePanel.addAndMakeVisible (channelField);
+    denoisePanel.addAndMakeVisible (sourceField);
+    denoisePanel.addAndMakeVisible (startupField);
+    channelField.setComponentID ("channelMode");
+    channelField.addAndMakeVisible (modeLabel);
+    sourceField.addAndMakeVisible (sourceLabel);
+    sourceField.addAndMakeVisible (sourceCombo);
+    startupField.addAndMakeVisible (startupLabel);
+    startupField.addAndMakeVisible (startupCombo);
+    sourceCombo.setComponentID ("monoSource");
+    sourceCombo.setName ("Mono Source");
+    startupCombo.setComponentID ("startup");
+    startupCombo.setName ("Startup");
+    describe (sourceCombo, "Average uses half of each input. Auto L/R keeps a single active input at full level. Left or Right selects one input.");
+    describe (startupCombo, "At the next audio start, Soft fades in for 1 ms after the reported delay. Quiet adds 100 ms of silence and a 20 ms fade. Off preserves the onset.");
+    for (auto* button : { &monoButton, &stereoButton })
+    {
+        button->setClickingTogglesState (true);
+        button->setRadioGroupId (1, juce::dontSendNotification);
+        button->setWantsKeyboardFocus (true);
+        channelField.addAndMakeVisible (*button);
+    }
+    monoButton.setComponentID ("channelMono");
+    stereoButton.setComponentID ("channelStereo");
+    monoButton.setTitle ("Mono processing");
+    stereoButton.setTitle ("Stereo processing");
+    monoButton.setConnectedEdges (juce::Button::ConnectedOnRight);
+    stereoButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
+    describe (monoButton, "Choose the Mono Source before denoising and send the same signal to both outputs. Mono tracks stay mono.");
+    describe (stereoButton, "Keep left and right separate with a linked voice gate. Mono tracks stay mono.");
+
     modelCombo.setName ("Model");
     describe (modelCombo, "LiveTrack uses retrained speech and singing weights. Original selects the stock RNNoise model.");
     modelField.addAndMakeVisible (modelLabel);
@@ -260,6 +301,30 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     modelAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "model", modelCombo);
     bypassAttachment = std::make_unique<ParameterState::ButtonAttachment> (state, "bypass", bypassButton);
 
+    auto& source = static_cast<juce::AudioParameterChoice&> (*state.getParameter ("monoSource"));
+    auto& startup = static_cast<juce::AudioParameterChoice&> (*state.getParameter ("startup"));
+    sourceCombo.addItemList (source.choices, 1);
+    startupCombo.addItemList (startup.choices, 1);
+    sourceAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "monoSource", sourceCombo);
+    startupAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "startup", startupCombo);
+
+    channelAttachment = std::make_unique<juce::ParameterAttachment> (
+        *state.getParameter ("channelMode"),
+        [this] (float value) {
+            monoButton.setToggleState (value > 0.5f, juce::dontSendNotification);
+            stereoButton.setToggleState (value <= 0.5f, juce::dontSendNotification);
+            refreshChannelControls();
+        }, state.undoManager);
+    monoButton.onClick = [this] {
+        if (monoButton.getToggleState())
+            channelAttachment->setValueAsCompleteGesture (1.0f);
+    };
+    stereoButton.onClick = [this] {
+        if (stereoButton.getToggleState())
+            channelAttachment->setValueAsCompleteGesture (0.0f);
+    };
+    channelAttachment->sendInitialUpdate();
+
     const bool modelAvailable = processor.hasRetrainedModel();
     if (! modelAvailable)
     {
@@ -276,7 +341,7 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     };
     gateAttachment->sendInitialUpdate();
 
-    setSize (604, modelAvailable ? 400 : 426);
+    setSize (604, modelAvailable ? 450 : 476);
     timerCallback();
     startTimerHz (4);
     updateChecker.startThread();
@@ -290,8 +355,19 @@ LiveTrackRNNoiseEditor::~LiveTrackRNNoiseEditor()
     setLookAndFeel (nullptr);
 }
 
+void LiveTrackRNNoiseEditor::refreshChannelControls()
+{
+    const auto& owner = static_cast<LiveTrackRNNoiseProcessor&> (processor);
+    const bool single = owner.hasMonoInput();
+    const bool selectable = ! single && monoButton.getToggleState();
+    sourceField.setEnabled (selectable);
+    const auto hint = single ? "Mono input" : (owner.getLatencyTenthsMs() >= 0 ? "Stereo input" : "");
+    channelLabel.setText (hint, juce::dontSendNotification);
+}
+
 void LiveTrackRNNoiseEditor::timerCallback()
 {
+    refreshChannelControls();
     const int value = static_cast<LiveTrackRNNoiseProcessor&> (processor).getLatencyTenthsMs();
     if (value == displayedLatency)
         return;
@@ -310,7 +386,6 @@ void LiveTrackRNNoiseEditor::updateGateControls (bool enabled)
 {
     vadGateButton.setToggleState (enabled, juce::dontSendNotification);
     gateControls.setEnabled (enabled);
-    gateControls.setAlpha (enabled ? 1.0f : 0.55f);
 }
 
 void LiveTrackRNNoiseEditor::paint (juce::Graphics& g)
@@ -328,12 +403,28 @@ void LiveTrackRNNoiseEditor::resized()
     titleLabel.setBounds (header);
     area.removeFromTop (14);
 
-    denoisePanel.setBounds (area.removeFromTop (105));
-    auto denoiseFields = denoisePanel.getLocalBounds().reduced (inset, 0).withTrimmedTop (49);
+    denoisePanel.setBounds (area.removeFromTop (155));
+    auto denoiseFields = denoisePanel.getLocalBounds().reduced (inset, 0);
+    channelLabel.setBounds (denoiseFields.removeFromTop (41).removeFromRight (140));
+    denoiseFields.removeFromTop (8);
     layoutFields (denoiseFields.removeFromTop (fieldHeight), { &modelField, &mix, &attenuationLimit });
-    auto modelArea = modelField.getLocalBounds();
-    modelLabel.setBounds (modelArea.removeFromTop (16));
-    modelCombo.setBounds (modelArea.reduced (0, 1));
+    denoiseFields.removeFromTop (7);
+    layoutFields (denoiseFields.removeFromTop (fieldHeight), { &channelField, &sourceField, &startupField });
+
+    const auto layoutChoice = [] (juce::Component& field, juce::Label& label, juce::ComboBox& box) {
+        auto row = field.getLocalBounds();
+        label.setBounds (row.removeFromTop (16));
+        box.setBounds (row.reduced (0, 1));
+    };
+    layoutChoice (modelField, modelLabel, modelCombo);
+    layoutChoice (sourceField, sourceLabel, sourceCombo);
+    layoutChoice (startupField, startupLabel, startupCombo);
+
+    auto modes = channelField.getLocalBounds();
+    modeLabel.setBounds (modes.removeFromTop (16));
+    modes.reduce (0, 1);
+    monoButton.setBounds (modes.removeFromLeft (modes.getWidth() / 2));
+    stereoButton.setBounds (modes);
 
     area.removeFromTop (12);
     gatePanel.setBounds (area.removeFromTop (154));

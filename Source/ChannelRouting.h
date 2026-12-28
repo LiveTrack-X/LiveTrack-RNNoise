@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 LiveTrack
+#pragma once
+
+#include <JuceHeader.h>
+#include <cmath>
+
+namespace livetrack_rnnoise {
+
+// The host owns the bus layout. A mono fold never adds a bus, reallocates,
+// or requests a latency change. All counters run in host samples.
+class ChannelRouting
+{
+public:
+    enum Source { average, automatic, leftOnly, rightOnly };
+    using Ramp = juce::SmoothedValue<float>;
+
+    void prepare (double rate)
+    {
+        amount.reset (rate, 0.010);
+        balance.reset (rate, 0.010);
+        hold = juce::roundToInt (rate * 0.25);
+        resetDetector();
+        routingActive = false;
+    }
+
+    void setMode (bool mono, bool first, int source)
+    {
+        if (first)
+            amount.setCurrentAndTargetValue (mono ? 1.0f : 0.0f);
+        else
+            amount.setTargetValue (mono ? 1.0f : 0.0f);
+
+        const bool needed = mono || amount.isSmoothing();
+        if (! needed)
+        {
+            routingActive = false;
+            return;
+        }
+
+        if (! routingActive || source != selection)
+        {
+            resetDetector();
+            // Changing the source of an already audible mono stream must
+            // use the same ramp, even when switching into automatic mode.
+            if (routingActive && source == automatic)
+                leftHold = rightHold = 1;
+            const float initial = source == leftOnly ? 1.0f : (source == rightOnly ? 0.0f : 0.5f);
+            if (! routingActive)
+                balance.setCurrentAndTargetValue (initial);
+            else
+                balance.setTargetValue (initial);
+            selection = source;
+        }
+        routingActive = true;
+    }
+
+    bool active() const noexcept { return routingActive; }
+    Ramp currentRamp() const noexcept { return amount; }
+
+    void foldInput (float* left, float* right, int length) noexcept
+    {
+        for (int i = 0; i < length; ++i)
+        {
+            if (selection == automatic)
+                detect (left[i], right[i]);
+
+            const float weight = balance.getNextValue();
+            const float mid = weight * left[i] + (1.0f - weight) * right[i];
+            fold (left[i], right[i], mid, amount.getNextValue());
+        }
+    }
+
+    // Fold previously queued stereo output during a mode change too. Once
+    // the ramp finishes, both outputs must be identical even with different
+    // histories in the two resamplers and in the recurrent network.
+    static void foldOutput (float* left, float* right, int length, Ramp ramp) noexcept
+    {
+        for (int i = 0; i < length; ++i)
+        {
+            const float mid = 0.5f * left[i] + 0.5f * right[i];
+            fold (left[i], right[i], mid, ramp.getNextValue());
+        }
+    }
+
+private:
+    static void fold (float& left, float& right, float mid, float gain) noexcept
+    {
+        if (gain == 1.0f)
+            left = right = mid;
+        else if (gain != 0.0f)
+        {
+            left += gain * (mid - left);
+            right += gain * (mid - right);
+        }
+    }
+
+    void resetDetector() noexcept
+    {
+        leftHold = rightHold = 0;
+    }
+
+    void detect (float left, float right) noexcept
+    {
+        // Avoid following zero crossings or momentary gaps. A new phrase
+        // after a long pause takes the first active side at unity gain.
+        constexpr float minimum = 0.00001f; // -100 dBFS sample magnitude
+        const bool fresh = leftHold == 0 && rightHold == 0;
+        leftHold = std::abs (left) > minimum ? hold : juce::jmax (0, leftHold - 1);
+        rightHold = std::abs (right) > minimum ? hold : juce::jmax (0, rightHold - 1);
+        if (leftHold == 0 && rightHold == 0)
+            return;
+
+        const float target = rightHold == 0 ? 1.0f : (leftHold == 0 ? 0.0f : 0.5f);
+        if (fresh)
+            balance.setCurrentAndTargetValue (target);
+        else
+            balance.setTargetValue (target);
+    }
+
+    Ramp amount, balance;
+    int selection = average;
+    int hold = 1, leftHold = 0, rightHold = 0;
+    bool routingActive = false;
+};
+
+// An amplitude envelope, not an extra delay line. The engine consumes the
+// original input from sample zero, even while the output is muted.
+class StartupEnvelope
+{
+public:
+    enum Mode { off, soft, quiet };
+
+    void start (int mode, int latency, double rate) noexcept
+    {
+        mute = mode == off ? 0 : latency + (mode == quiet ? juce::roundToInt (rate * 0.1) : 0);
+        rise = mode == off ? 0 : juce::roundToInt (rate * (mode == quiet ? 0.020 : 0.001));
+        position = 0;
+    }
+
+    void apply (float* const* output, int channels, int length, bool audible) noexcept
+    {
+        const int silent = juce::jmin (mute, length);
+        if (audible && silent > 0)
+            for (int ch = 0; ch < channels; ++ch)
+                juce::FloatVectorOperations::clear (output[ch], silent);
+        mute -= silent;
+
+        for (int i = silent; i < length && position < rise; ++i, ++position)
+        {
+            if (audible)
+            {
+                const float t = static_cast<float> (position) / static_cast<float> (rise);
+                const float gain = t * t * (3.0f - 2.0f * t);
+                for (int ch = 0; ch < channels; ++ch)
+                    output[ch][i] *= gain;
+            }
+        }
+    }
+
+private:
+    int mute = 0, rise = 0, position = 0;
+};
+
+} // namespace livetrack_rnnoise

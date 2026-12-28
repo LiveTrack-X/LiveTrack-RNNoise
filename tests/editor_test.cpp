@@ -11,6 +11,7 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -128,6 +129,333 @@ void checkDefaultsAndRestore (LiveTrackRNNoiseProcessor& processor, juce::Compon
     processor.setStateInformation (fresh.getData(), static_cast<int> (fresh.getSize()));
 }
 
+
+void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component& editor)
+{
+    auto* mono = dynamic_cast<juce::TextButton*> (findControl (editor, "channelMono"));
+    auto* stereo = dynamic_cast<juce::TextButton*> (findControl (editor, "channelStereo"));
+    auto& state = processor.getValueTreeState();
+    auto* mode = dynamic_cast<juce::AudioParameterChoice*> (state.getParameter ("channelMode"));
+    check (mono && stereo && mode, "both channel modes are available");
+    if (mono == nullptr || stereo == nullptr || mode == nullptr)
+        return;
+
+    check (mode->choices == juce::StringArray { "Stereo", "Mono" }
+               && mode->getIndex() == 0 && stereo->getToggleState() && ! mono->getToggleState(),
+           "Stereo preserves existing routing on first load");
+    check (mode->getParameterIndex() == 11 && mode->getVersionHint() == 2
+               && processor.getBypassParameter()->getParameterIndex() == 10,
+           "new mode appended after the existing controls");
+    auto* panel = findControl (editor, "channelMode");
+    check (panel != nullptr && mono->getParentComponent() == panel && stereo->getParentComponent() == panel
+               && ! mono->getBounds().intersects (stereo->getBounds())
+               && panel->getLocalBounds().contains (mono->getBounds())
+               && panel->getLocalBounds().contains (stereo->getBounds()),
+           "channel buttons fit in the suppression panel");
+    check (mono->getTooltip().isNotEmpty() && stereo->getTooltip().isNotEmpty(),
+           "both channel choices explain their routing");
+
+    auto* source = dynamic_cast<juce::ComboBox*> (findControl (editor, "monoSource"));
+    auto* start = dynamic_cast<juce::ComboBox*> (findControl (editor, "startup"));
+    check (source && start, "source and startup selectors exist");
+    if (source == nullptr || start == nullptr)
+        return;
+    check (! source->isEnabled() && source->getNumItems() == 4 && source->getText() == "Average"
+               && start->getNumItems() == 3 && start->getText() == "Soft (1 ms)",
+           "fresh Stereo disables source and uses a soft start");
+
+    auto previous = state.copyState();
+    for (auto id : { "monoSource", "startup" })
+        previous.removeChild (previous.getChildWithProperty ("id", id), nullptr);
+    auto child = previous.getChildWithProperty ("id", "channelMode");
+    check (child.isValid(), "channel mode is included in state");
+    previous.removeChild (child, nullptr);
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary (*previous.createXml(), old);
+    const auto latency = processor.getLatencySamples();
+    mono->setToggleState (true, juce::sendNotificationSync);
+    check (mode->getIndex() == 1 && mono->getToggleState() && ! stereo->getToggleState(),
+           "Mono selects the host parameter and clears Stereo");
+    check (source->isEnabled(), "Mono enables its source selector on a stereo bus");
+    source->setSelectedItemIndex (1, juce::sendNotificationSync);
+    start->setSelectedItemIndex (2, juce::sendNotificationSync);
+    check (state.getRawParameterValue ("monoSource")->load() == 1.0f
+               && state.getRawParameterValue ("startup")->load() == 2.0f,
+           "source and startup selections reach the host");
+    juce::MemoryBlock saved;
+    processor.getStateInformation (saved);
+    processor.setStateInformation (old.getData(), static_cast<int> (old.getSize()));
+    check (mode->getIndex() == 0 && ! mono->getToggleState() && stereo->getToggleState()
+               && state.getRawParameterValue ("monoSource")->load() == 0.0f
+               && state.getRawParameterValue ("startup")->load() == 1.0f,
+           "legacy preset restored over a Mono instance selects Stereo, Average and Soft");
+    processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+    check (mode->getIndex() == 1 && mono->getToggleState() && ! stereo->getToggleState()
+               && state.getRawParameterValue ("monoSource")->load() == 1.0f
+               && state.getRawParameterValue ("startup")->load() == 2.0f,
+           "new preset restores Mono, Auto L/R and Quiet");
+    stereo->setToggleState (true, juce::sendNotificationSync);
+    check (mode->getIndex() == 0 && ! mono->getToggleState(),
+           "Stereo updates the host parameter");
+    mode->setValueNotifyingHost (1.0f);
+    check (mono->getToggleState() && ! stereo->getToggleState(), "host selects Mono");
+    mode->setValueNotifyingHost (0.0f);
+    check (! mono->getToggleState() && stereo->getToggleState()
+               && processor.getLatencySamples() == latency, "host restores Stereo without extra latency");
+    processor.setStateInformation (old.getData(), static_cast<int> (old.getSize()));
+    source->setSelectedItemIndex (0, juce::sendNotificationSync);
+    start->setSelectedItemIndex (1, juce::sendNotificationSync);
+}
+
+void checkChannelAudio()
+{
+    constexpr int samples = 17513;
+    juce::AudioBuffer<float> source (2, samples);
+    for (int i = 0; i < samples; ++i)
+    {
+        source.setSample (0, i, 0.3f * std::sin (0.04f * i) + 0.06f * std::cos (0.29f * i));
+        source.setSample (1, i, 0.2f * std::cos (0.07f * i));
+    }
+
+    LiveTrackRNNoiseProcessor stereo, mono;
+    auto layout = mono.getBusesLayout();
+    layout.getChannelSet (true, 0) = juce::AudioChannelSet::mono();
+    layout.getChannelSet (false, 0) = juce::AudioChannelSet::mono();
+    check (mono.setBusesLayout (layout), "host mono layout accepted");
+    if (mono.getTotalNumInputChannels() != 1)
+        return;
+
+    auto set = [] (LiveTrackRNNoiseProcessor& p, const char* name, float normalised) {
+        p.getValueTreeState().getParameter (name)->setValueNotifyingHost (normalised);
+    };
+    juce::MidiBuffer events;
+    auto run = [&] (LiveTrackRNNoiseProcessor& p, juce::AudioBuffer<float>& x) {
+        int offset = 0;
+        for (const int length : { 1, 127, 353, 1, 503, 8193, 8335 })
+        {
+            juce::AudioBuffer<float> part (x.getArrayOfWritePointers(), x.getNumChannels(), offset, length);
+            p.processBlock (part, events);
+            offset += length;
+        }
+        check (offset == samples, "all irregular and oversized blocks covered");
+    };
+
+    for (const auto rate : { 44100.0, 48000.0, 96000.0 })
+    {
+        for (float mix : { 0.0f, 0.97f, 1.0f })
+        {
+            juce::AudioBuffer<float> pair, single (1, samples);
+            pair.makeCopyOf (source);
+            for (int i = 0; i < samples; ++i)
+                single.setSample (0, i, 0.5f * source.getSample (0, i) + 0.5f * source.getSample (1, i));
+            for (auto* p : { &stereo, &mono })
+            {
+                set (*p, "vadGate", mix == 1.0f ? 1.0f : 0.0f);
+                set (*p, "mix", mix);
+                set (*p, "channelMode", 0.0f);
+                p->prepareToPlay (rate, 128);
+            }
+            // The host may restore Mono after prepare and before the first block.
+            set (stereo, "channelMode", 1.0f);
+            run (stereo, pair);
+            run (mono, single);
+            bool match = true;
+            for (int i = 0; i < samples; ++i)
+                match = match && pair.getSample (0, i) == single.getSample (0, i)
+                              && pair.getSample (1, i) == single.getSample (0, i);
+            check (match && single.getMagnitude (0, samples) > 0.000001f
+                       && mono.hasMonoInput() && ! stereo.hasMonoInput(),
+                   "Mono matches the same average on a single input", juce::String (rate, 0));
+        }
+    }
+
+    set (stereo, "mix", 0.0f);
+    set (stereo, "vadGate", 0.0f);
+    set (stereo, "channelMode", 0.0f);
+    stereo.prepareToPlay (48000.0, 128);
+    juce::AudioBuffer<float> pair;
+    pair.makeCopyOf (source);
+    run (stereo, pair);
+    const int latency = stereo.getLatencySamples();
+    bool separated = latency == 1440;
+    for (int i = latency; i < samples; ++i)
+        for (int ch = 0; ch < 2; ++ch)
+            separated = separated && pair.getSample (ch, i) == source.getSample (ch, i - latency);
+    check (separated, "Stereo passes both channels separately at zero Mix");
+
+    // A live change must fold the already queued audio as well as the next input.
+    set (stereo, "channelMode", 1.0f);
+    pair.makeCopyOf (source);
+    run (stereo, pair);
+    bool folded = true;
+    for (int i = 480; i < samples; ++i)
+        folded = folded && pair.getSample (0, i) == pair.getSample (1, i);
+    check (folded, "live Mono transition completes in 10 ms");
+    set (stereo, "bypass", 1.0f);
+    pair.makeCopyOf (source);
+    run (stereo, pair);
+    bool dry = true;
+    for (int i = 0; i < samples; ++i)
+        for (int ch = 0; ch < 2; ++ch)
+            dry = dry && pair.getSample (ch, i) == source.getSample (ch, i);
+    check (dry, "Bypass retains the original stereo input in Mono mode");
+
+    set (stereo, "bypass", 0.0f);
+    set (stereo, "channelMode", 0.0f);
+    pair.makeCopyOf (source);
+    run (stereo, pair);
+    bool restored = true;
+    for (int i = latency + 480; i < samples; ++i)
+        for (int ch = 0; ch < 2; ++ch)
+            restored = restored && pair.getSample (ch, i) == source.getSample (ch, i - latency);
+    check (restored && stereo.getLatencySamples() == latency, "stereo image restored after the queued audio");
+}
+void checkAutomaticSource()
+{
+    auto run = [] (ChannelRouting& router, float l, float r, int count) {
+        bool good = true;
+        float value = 0.0f;
+        for (int i = 0; i < count; ++i)
+        {
+            float a = l, b = r;
+            router.foldInput (&a, &b, 1);
+            good = good && a == b && std::abs (a) <= std::max (std::abs (l), std::abs (r)) + 1.0e-6f;
+            value = a;
+        }
+        check (good, "auto fold is equal on both channels and stays within input peaks");
+        return value;
+    };
+
+    ChannelRouting router;
+    router.prepare (48000.0);
+    router.setMode (true, true, ChannelRouting::automatic);
+    check (run (router, 0.0f, 0.0f, 33) == 0.0f, "an initial pause stays silent");
+    check (run (router, 0.4f, 0.0f, 1) == 0.4f, "left only starts at full level");
+    check (run (router, 0.4f, 0.2f, 480) == 0.3f, "both inputs return to average");
+    check (run (router, 0.4f, 0.0f, 11999) == 0.2f, "short gaps do not trigger a gain change");
+    check (run (router, 0.4f, 0.0f, 480) == 0.4f, "silent side detection uses 250 ms plus transition");
+    check (run (router, 0.0f, 0.0f, 13000) == 0.0f && run (router, 0.0f, -0.2f, 1) == -0.2f,
+           "a new phrase can start on the other channel");
+    check (run (router, 0.000001f, -0.2f, 480) == -0.2f, "inaudible offset does not select the quiet input");
+    router.setMode (true, false, ChannelRouting::leftOnly);
+    check (run (router, 0.4f, 0.2f, 480) == 0.4f, "manual left ignores the other input");
+    router.setMode (true, false, ChannelRouting::rightOnly);
+    check (run (router, 0.4f, 0.2f, 480) == 0.2f, "manual right ignores the other input");
+    router.setMode (true, false, ChannelRouting::average);
+    check (run (router, 0.4f, -0.4f, 480) == 0.0f, "opposite equal inputs cancel in Average");
+}
+
+void checkStartup()
+{
+    LiveTrackRNNoiseProcessor p;
+    juce::MidiBuffer events;
+    juce::AudioBuffer<float> buffer (2, 12000);
+    auto fill = [&] {
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+                buffer.setSample (ch, i, 0.31f);
+    };
+    auto loudest = [&] (int length) { return buffer.getMagnitude (0, length); };
+
+    fill();
+    p.processBlock (buffer, events);
+    check (loudest (12000) == 0.0f, "no dry leak before preparation");
+    p.prepareToPlay (0.0, 128);
+    fill();
+    p.processBlock (buffer, events);
+    check (loudest (12000) == 0.0f, "no dry leak at unsupported rates");
+    p.getBypassParameter()->setValueNotifyingHost (1.0f);
+    fill();
+    p.processBlock (buffer, events);
+    check (loudest (12000) == 0.31f, "explicit Bypass remains dry even when unprepared");
+    p.getBypassParameter()->setValueNotifyingHost (0.0f);
+
+    for (int mode : { StartupEnvelope::off, StartupEnvelope::soft, StartupEnvelope::quiet })
+    {
+        StartupEnvelope envelope;
+        envelope.start (mode, 1440, 48000.0);
+        const int silence = mode == StartupEnvelope::off ? 0 : (mode == StartupEnvelope::soft ? 1440 : 6240);
+        const int rise = mode == StartupEnvelope::off ? 0 : (mode == StartupEnvelope::soft ? 48 : 960);
+        fill();
+        for (int offset = 0; offset < 12000; offset += 137)
+        {
+            float* out[] { buffer.getWritePointer (0, offset), buffer.getWritePointer (1, offset) };
+            envelope.apply (out, 2, std::min (137, 12000 - offset), true);
+        }
+
+        bool valid = true;
+        for (int i = 0; i < 12000; ++i)
+        {
+            const float v = buffer.getSample (0, i);
+            valid = valid && buffer.getSample (1, i) == v
+                          && (i >= silence || v == 0.0f)
+                          && (i < silence + rise || v == 0.31f)
+                          && (i == 0 || v >= buffer.getSample (0, i - 1));
+        }
+        check (valid, "startup follows the original sample clock without overshoot", juce::String (mode));
+    }
+
+    auto& state = p.getValueTreeState();
+    p.prepareToPlay (48000.0, 128);
+    juce::AudioBuffer<float> mismatch (3, 128);
+    for (int ch = 0; ch < 3; ++ch)
+        juce::FloatVectorOperations::fill (mismatch.getWritePointer (ch), 0.31f, 128);
+    p.processBlock (mismatch, events);
+    check (mismatch.getMagnitude (0, 128) == 0.0f, "mismatched channel count cannot leak dry audio");
+
+    state.getParameter ("startup")->setValueNotifyingHost (1.0f);
+    state.getParameter ("vadRetroactiveGracePeriod")->setValueNotifyingHost (0.4f);
+    state.getParameter ("mix")->setValueNotifyingHost (0.5f);
+    p.prepareToPlay (48000, 128);
+    fill();
+    p.processBlock (buffer, events);
+    check (p.getLatencySamples() == 3360 && loudest (8160) == 0.0f
+               && buffer.getMagnitude (9120, 2880) > 0.001f,
+           "Quiet also covers the saved dry blend and active lookahead");
+    state.getParameter ("startup")->setValueNotifyingHost (0.5f);
+    fill();
+    p.processBlock (buffer, events);
+    check (loudest (1440) > 0.001f, "changing Startup midstream does not re-mute the input");
+
+    // An empty block must not consume the envelope or lock in the old preset.
+    p.prepareToPlay (48000, 128);
+    juce::AudioBuffer<float> empty (2, 0);
+    p.processBlock (empty, events);
+    state.getParameter ("startup")->setValueNotifyingHost (1.0f);
+    fill();
+    p.processBlock (buffer, events);
+    check (loudest (8160) == 0.0f && buffer.getMagnitude (9120, 2880) > 0.001f,
+           "the first real block uses the last startup choice");
+
+    state.getParameter ("vadGate")->setValueNotifyingHost (0.0f);
+    p.prepareToPlay (48000, 128);
+    fill();
+    p.processBlock (buffer, events);
+    check (p.getLatencySamples() == 1440 && loudest (6240) == 0.0f
+               && buffer.getMagnitude (7200, 960) > 0.001f,
+           "inactive lookahead does not delay the Quiet opening");
+
+    state.getParameter ("mix")->setValueNotifyingHost (0.0f);
+    p.prepareToPlay (48000, 128);
+    fill();
+    p.processBlock (buffer, events);
+    check (loudest (1440) == 0.0f && buffer.getSample (0, 1440) == 0.31f,
+           "Mix zero is the aligned dry timing reference in Quiet");
+
+    state.getParameter ("mix")->setValueNotifyingHost (1.0f);
+    p.getBypassParameter()->setValueNotifyingHost (1.0f);
+    p.prepareToPlay (48000, 128);
+    fill();
+    p.processBlock (buffer, events);
+    check (buffer.getSample (0, 0) == 0.31f && buffer.getSample (1, 11999) == 0.31f,
+           "explicit Bypass overrides Quiet");
+    p.getBypassParameter()->setValueNotifyingHost (0.0f);
+    p.releaseResources();
+    fill();
+    p.processBlock (buffer, events);
+    check (loudest (12000) == 0.0f, "no dry leak after release");
+}
+
 } // namespace
 
 int main (int argc, char** argv)
@@ -143,6 +471,10 @@ int main (int argc, char** argv)
         return 1;
 
     checkDefaultsAndRestore (processor, *editor);
+    checkChannelSelector (processor, *editor);
+    checkChannelAudio();
+    checkAutomaticSource();
+    checkStartup();
 
     auto* latency = dynamic_cast<juce::Label*> (findControl (*editor, "reportedLatency"));
     auto* bypass = dynamic_cast<juce::ToggleButton*> (findControl (*editor, "bypass"));

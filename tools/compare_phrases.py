@@ -116,7 +116,7 @@ def compare(files, speech, *, audio=False):
             if "model" in settings or settings.get("bypass") != "Off" or not needed <= settings.keys():
                 raise ValueError("Expected the werman VST3 at its own defaults.")
         elif match is None:
-            if settings != gate.DEFAULTS:
+            if not gate.is_factory_default(settings):
                 raise ValueError("Expected a fresh LiveTrack V1 at MAX and Mix 100%.")
         elif any(state[k] != v for k, v in match.items()):
             raise ValueError("Could not reproduce the matched controls.")

@@ -123,6 +123,31 @@ class GateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "distinct"):
                 gate.analyze(self.files, self.s, self.k)
 
+    def test_channel_defaults_and_matched_gate_trials(self):
+        routing = dict(channel_mode="Stereo", mono_source="Average", startup="Soft (1 ms)")
+        current = dict(gate.DEFAULTS, **routing)
+        self.assertTrue(gate.is_factory_default(gate.DEFAULTS))
+        self.assertTrue(gate.is_factory_default(current))
+        for change in (dict(channel_mode="Mono"), dict(mono_source="Auto L/R"), dict(startup="Off"),
+                       dict(startup="Quiet (120 ms)"), dict(mix="97"), dict(unknown="1")):
+            self.assertFalse(gate.is_factory_default(dict(current, **change)))
+        for key in routing:
+            self.assertFalse(gate.is_factory_default({k: v for k, v in current.items() if k != key}))
+
+        def render(file, x, *, match=None):
+            y, state = self.host(file, x, match=match)
+            if file.name == "V1" and match is None:
+                state["settings"] = current
+                state["raw_values"] = dict(state["raw_values"], channel_mode=0., mono_source=0., startup=.5)
+            return y, state
+
+        with mock.patch.object(gate.host, "render", render):
+            result = gate.analyze(self.files, self.s, self.k)
+        for key, row in result["trials"].items():
+            if key != "werman":
+                self.assertEqual({k: row["settings"][k] for k in routing}, routing)
+                self.assertEqual(row["raw_values"]["startup"], .5)
+
     def test_reject_wrong_defaults_or_settings_change(self):
         calls = 0
 

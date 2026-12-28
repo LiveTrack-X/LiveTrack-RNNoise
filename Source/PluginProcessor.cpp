@@ -25,6 +25,9 @@ constexpr auto kAttenuationLimitId = "attenuationLimit";
 constexpr float kAttenuationLimitMaxDb = 40.0f; // slider top = MAX (unlimited)
 constexpr auto kModelId = "model";
 constexpr auto kBypassId = "bypass";
+constexpr auto kChannelModeId = "channelMode";
+constexpr auto kMonoSourceId = "monoSource";
+constexpr auto kStartupId = "startup";
 
 juce::AudioParameterFloatAttributes percentAttributes()
 {
@@ -125,6 +128,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { kBypassId, 1 }, "Bypass", false));
 
+    // Append a new version group, keeping all original indices and IDs.
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { kChannelModeId, 2 }, "Channel Mode",
+        juce::StringArray { "Stereo", "Mono" }, 0));
+
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { kMonoSourceId, 2 }, "Mono Source",
+        juce::StringArray { "Average", "Auto L/R", "Left only", "Right only" }, ChannelRouting::average));
+
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { kStartupId, 2 }, "Startup",
+        juce::StringArray { "Off", "Soft (1 ms)", "Quiet (120 ms)" }, StartupEnvelope::soft));
+
     return { params.begin(), params.end() };
 }
 
@@ -145,6 +161,9 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
     attenuationLimitParam = apvts.getRawParameterValue (kAttenuationLimitId);
     modelParam = apvts.getRawParameterValue (kModelId);
     bypassParam = apvts.getRawParameterValue (kBypassId);
+    channelModeParam = apvts.getRawParameterValue (kChannelModeId);
+    monoSourceParam = apvts.getRawParameterValue (kMonoSourceId);
+    startupParam = apvts.getRawParameterValue (kStartupId);
 
 #if LIVETRACK_RNNOISE_HAS_MODEL
     // The embedded buffer is static storage, so it stays valid for the
@@ -248,6 +267,7 @@ void LiveTrackRNNoiseProcessor::updateLatency()
 void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     provisionedBlockSize = juce::jmax (4096, samplesPerBlock);
+    preparedChannels.store (getTotalNumInputChannels(), std::memory_order_relaxed);
     rateSupported = std::isfinite (sampleRate) && sampleRate >= 8000.0 && sampleRate <= 192000.0;
 
     if (! rateSupported)
@@ -261,12 +281,15 @@ void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPer
     engine.prepare (sampleRate, provisionedBlockSize,
                     juce::jmax (1, getTotalNumInputChannels()), retrainedModel);
     dryScratch.setSize (2, provisionedBlockSize);
+    routing.prepare (sampleRate);
+    firstAudioBlock = true;
     updateLatency();
 }
 
 void LiveTrackRNNoiseProcessor::releaseResources()
 {
     engine.release();
+    preparedChannels.store (0, std::memory_order_relaxed);
     rateSupported = false;
     latencyTenthsMs.store (-1, std::memory_order_relaxed);
     setLatencySamples (0);
@@ -276,10 +299,20 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
 {
     juce::ScopedNoDenormals noDenormals;
 
-    const int numChannels = juce::jmin (buffer.getNumChannels(), 2);
+    const int numChannels = buffer.getNumChannels();
     const int numSamples = buffer.getNumSamples();
-    if (! rateSupported || numChannels == 0 || numSamples == 0)
-        return; // pass through
+    if (numChannels == 0 || numSamples == 0)
+        return;
+
+    const bool bypassed = bypassParam->load (std::memory_order_relaxed) > 0.5f;
+    if (! rateSupported || ! engine.isPrepared() || numChannels > 2
+        || numChannels != preparedChannels.load (std::memory_order_relaxed))
+    {
+        // Never leak a dry microphone during preparation or bus reconfiguration.
+        if (! bypassed)
+            buffer.clear();
+        return;
+    }
 
     EngineParams params;
     params.vadGateEnabled = gateEnabledFromParam();
@@ -296,7 +329,21 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     params.gainFloor = limitDb >= kAttenuationLimitMaxDb
                            ? 0.0f // MAX: unlimited attenuation
                            : juce::Decibels::decibelsToGain (-limitDb);
-    const bool bypassed = bypassParam->load (std::memory_order_relaxed) > 0.5f;
+
+    // The bus layout stays under host control. Read the initial choice on
+    // the first non-empty block, including presets restored after prepare.
+    const bool wantMono = numChannels == 2 && channelModeParam->load (std::memory_order_relaxed) > 0.5f;
+    routing.setMode (wantMono, firstAudioBlock,
+                     static_cast<int> (monoSourceParam->load (std::memory_order_relaxed)));
+    if (firstAudioBlock)
+    {
+        // Use the live gate settings directly. A latency notification to
+        // the host can still be queued on the message thread at this point.
+        const int delay = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
+        startup.start (static_cast<int> (startupParam->load (std::memory_order_relaxed)),
+                       delay, engine.getHostRate());
+        firstAudioBlock = false;
+    }
 
     // The engine keeps running while bypassed so its state and FIFO
     // alignment stay warm; only the audible output switches to dry.
@@ -313,7 +360,16 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         for (int ch = 0; ch < numChannels; ++ch)
             inPtrs[ch] = outPtrs[ch] = buffer.getWritePointer (ch) + offset;
 
+        const auto startRamp = routing.currentRamp();
+        if (routing.active())
+            routing.foldInput (outPtrs[0], outPtrs[1], chunk);
+
         engine.process (inPtrs, outPtrs, chunk, params);
+
+        if (routing.active() && ! bypassed)
+            ChannelRouting::foldOutput (outPtrs[0], outPtrs[1], chunk, startRamp);
+
+        startup.apply (outPtrs, numChannels, chunk, ! bypassed && params.mix > 0.0f);
 
         if (bypassed)
             for (int ch = 0; ch < numChannels; ++ch)
@@ -336,7 +392,24 @@ void LiveTrackRNNoiseProcessor::setStateInformation (const void* data, int sizeI
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto restored = juce::ValueTree::fromXml (*xml);
+            // Older sessions always preserved stereo. Restore explicitly
+            // even when the same instance was previously running in Mono.
+            const auto supplyMissing = [&restored] (const char* id, float value) {
+                if (! restored.getChildWithProperty ("id", id).isValid())
+                {
+                    juce::ValueTree option ("PARAM");
+                    option.setProperty ("id", id, nullptr);
+                    option.setProperty ("value", value, nullptr);
+                    restored.appendChild (option, nullptr);
+                }
+            };
+            supplyMissing (kChannelModeId, 0.0f);
+            supplyMissing (kMonoSourceId, ChannelRouting::average);
+            supplyMissing (kStartupId, StartupEnvelope::soft);
+            apvts.replaceState (restored);
+        }
 }
 
 } // namespace livetrack_rnnoise

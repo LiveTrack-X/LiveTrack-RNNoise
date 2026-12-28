@@ -56,6 +56,7 @@ private:
 
     void setUpdateStatus (const juce::String& text);
     void updateGateControls (bool enabled);
+    void refreshChannelControls();
     void timerCallback() override;
 
     juce::LookAndFeel_V4 theme;
@@ -65,17 +66,18 @@ private:
     juce::ToggleButton bypassButton { "Bypass" };
     Panel denoisePanel { "Noise Suppression", "noiseSuppressionPanel" };
     Panel gatePanel { "VAD Gate", "vadGatePanel" };
-    juce::Component modelField, gateControls;
-    juce::Label modelLabel;
-    juce::ComboBox modelCombo;
+    juce::Component modelField, gateControls, channelField, sourceField, startupField;
+    juce::Label modelLabel, channelLabel, modeLabel, sourceLabel, startupLabel;
+    juce::TextButton monoButton { "Mono" }, stereoButton { "Stereo" };
+    juce::ComboBox modelCombo, sourceCombo, startupCombo;
     juce::ToggleButton vadGateButton { "Enabled" };
 
     SliderField mix, attenuationLimit;
     SliderField threshold, grace, gateFloor, attack, release, retro;
 
-    std::unique_ptr<ParameterState::ComboBoxAttachment> modelAttachment;
+    std::unique_ptr<ParameterState::ComboBoxAttachment> modelAttachment, sourceAttachment, startupAttachment;
     std::unique_ptr<ParameterState::ButtonAttachment> bypassAttachment;
-    std::unique_ptr<juce::ParameterAttachment> gateAttachment;
+    std::unique_ptr<juce::ParameterAttachment> gateAttachment, channelAttachment;
 
     UpdateChecker updateChecker { *this };
 

@@ -27,6 +27,12 @@ DEFAULTS = {
 }
 
 
+def is_factory_default(settings):
+    """Accept complete V1 states from before or after the channel controls were added."""
+    current = dict(DEFAULTS, channel_mode="Stereo", mono_source="Average", startup="Soft (1 ms)")
+    return settings == DEFAULTS or settings == current
+
+
 def prepare(speech, noise, peak_dbfs=None):
     """Crop once, using only inputs. Keep the native device level unless specified."""
     for x in (speech, noise):
@@ -158,7 +164,7 @@ def analyze(files, speech, noise, *, peak_dbfs=None, seed=784242):
                             or "mix" not in controls or "vad_grace_period_10ms_per_unit" not in controls
                             or controls.get("bypass") != "Off"):
                         raise ValueError("Expected the werman VST3 at startup.")
-                elif match is None and state["settings"] != DEFAULTS:
+                elif match is None and not is_factory_default(state["settings"]):
                     raise ValueError("Use the LiveTrack V1 factory defaults at MAX and 100%.")
                 if match and any(state[k] != v for k, v in match.items()):
                     raise ValueError("Could not reproduce the matched controls.")

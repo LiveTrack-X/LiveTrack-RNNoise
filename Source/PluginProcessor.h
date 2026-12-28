@@ -5,6 +5,7 @@
 #include <JuceHeader.h>
 
 #include "DenoiseEngine.h"
+#include "ChannelRouting.h"
 
 namespace livetrack_rnnoise {
 
@@ -30,7 +31,8 @@ namespace livetrack_rnnoise {
  *  - Gate Attack / Release     ms, 0..100 / 0..500, defaults 3 / 20
  *  - Mix                       dry/wet, default 100% wet
  *  - Attenuation Limit         per-band cap, default MAX (unlimited)
- * plus Model (Original / LiveTrack RNNoise) and Bypass.
+ * plus Model (Original / LiveTrack RNNoise), Bypass, Channel Mode,
+ * Mono Source and Startup. Stereo is unchanged on a mono host bus.
  *
  * Unlike the original, non-48 kHz host rates are resampled to 48 kHz
  * internally instead of being unsupported.
@@ -73,6 +75,8 @@ public:
     // One snapshot for the editor, so it never reads mutable resampler state.
     int getLatencyTenthsMs() const { return latencyTenthsMs.load (std::memory_order_relaxed); }
 
+    bool hasMonoInput() const { return preparedChannels.load (std::memory_order_relaxed) == 1; }
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void parameterChanged (const juce::String& parameterID, float newValue) override;
@@ -93,6 +97,13 @@ private:
     std::atomic<float>* attenuationLimitParam = nullptr;
     std::atomic<float>* modelParam = nullptr;
     std::atomic<float>* bypassParam = nullptr;
+    std::atomic<float>* channelModeParam = nullptr;
+    std::atomic<float>* monoSourceParam = nullptr;
+    std::atomic<float>* startupParam = nullptr;
+    ChannelRouting routing;
+    StartupEnvelope startup;
+    bool firstAudioBlock = true;
+    std::atomic<int> preparedChannels { 0 };
 
     RNNModel* retrainedModel = nullptr; // from embedded blob, may be nullptr
     DenoiseEngine engine;

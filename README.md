@@ -10,12 +10,24 @@ Standalone where supported) plug-in.
 [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · Installation, control roles,
 and tuning for speech, singing, and live monitoring.
 
-![V1 editor with reported latency, noise suppression and voice gate controls](docs/images/v1-editor.png)
+![V1 editor with latency, mono and stereo routing, startup, noise suppression and gate controls](docs/images/v1-editor.png)
 
 Hover over the model selector, sliders and switches for help. The
 **Latency** readout includes sample-rate conversion and active lookahead.
 It shows the delay reported to the host, excluding the audio device and
 host buffers. Before the audio engine is ready it shows two dashes.
+
+**한쪽 마이크만 들리면** `Channel Mode → Mono`를 선택하고
+`Mono Source → Auto L/R`로 바꾸세요. 한쪽이 완전히 비어 있으면
+신호가 있는 쪽의 입력 레벨을 유지해 양쪽으로 보냅니다. 빈 채널에도 잡음이
+있으면 `Left only` 또는 `Right only`를 직접 선택하세요.
+기본 `Stereo`는 두 채널을 분리해 둡니다.
+
+**시작 순간의 잡음**은 기본 `Startup → Soft (1 ms)`가 처리 지연만큼
+출력을 무음으로 유지한 뒤 부드럽게 엽니다. 잡음이 더 오래 지속된다면
+`Quiet (120 ms)`를 저장하고 오디오를 다시 준비하세요.
+처음 100 ms의 말소리도 함께 사라지니 첫 음절을 확인하세요.
+[입력 선택과 시작 설정](docs/USER_GUIDE.ko.md#한쪽-마이크만-들릴-때)
 
 **타건 억제 기본값은 Attenuation Limit MAX, Mix 100%입니다.** 목소리가
 약해지거나 자음이 흐려지면 **MAX는 유지하고 Mix만 97%**로 낮추세요.
@@ -42,8 +54,8 @@ voice sounds weak, keep MAX and change **Mix to 97%**. Saved projects
 keep their own values. Read the [measurements and compatibility
 checks](docs/DEFAULTS.ko.md) in Korean.
 
-**How does this compare with werman?** With both Windows VST3 plug-ins at
-startup, quiet Korean speech mixed with typing scored 4.45 dB for
+**How does this compare with werman?** In a Windows VST3 comparison before
+the Startup control was added, quiet Korean speech with typing scored 4.45 dB for
 LiveTrack and 4.57 dB for werman v1.22 (24 sentences). This small
 difference was inconclusive. In 12 noisy singing scenes LiveTrack
 averaged 12.505 dB and werman 8.318 dB. In 14 noisy speech scenes
@@ -169,19 +181,19 @@ comparison.
 
 ## Parameters
 
-Signal flow — denoising and gating are separate stages:
+The normal signal path runs in this order.
 
 ```
-input → [resample to 48 kHz] → RNNoise with Attenuation Limit
-      → Mix with aligned input → [optional VAD gate stage]
-      → [resample back] → output
+input → channel selection → [resample to 48 kHz]
+      → RNNoise with Attenuation Limit → Mix with aligned input
+      → [VAD gate] → [resample back] → channel output → Startup → output
 ```
 
-The **Noise Suppression** panel contains Model, Mix, and Attenuation
-Limit. The **VAD Gate** panel controls how the output level changes
-between detected vocal passages. With **Enabled** off, all six gate
-controls are disabled, their settings are kept, and the additional
-Lookahead latency is removed. With **Enabled** on, the gate is applied
+The **Noise Suppression** panel contains Model, Mix, Attenuation Limit,
+Channel Mode, Mono Source and Startup. The **VAD Gate** panel controls
+how the output level changes between vocal passages. With **Enabled**
+off, all six gate controls are disabled, their settings are kept, and
+the additional Lookahead latency is removed. With **Enabled** on, the gate is applied
 after Mix, so it also affects any dry signal in the blend.
 
 On startup the first rendered frame uses the saved Mix and gate settings.
@@ -205,7 +217,50 @@ in parentheses where they changed.
 | Mix | 0–100 % | 100 % | Blends aligned input (0%) and denoised audio (100%) before the gate. Try 97% if soft syllables lose strength. The 3% dry share also brings back some noise. |
 | Attenuation Limit | 0–40 dB / MAX | MAX | Caps the attenuation of each RNNoise band before Mix. Higher values allow deeper suppression. **MAX** removes the cap. Actual reduction depends on the input, the model and Mix. |
 | Model | Original / LiveTrack RNNoise | LiveTrack RNNoise | The retrained model is embedded in the build and selected by default. Switch to Original (stock RNNoise v0.2) for a direct A/B comparison. |
+| Channel Mode | Mono / Stereo | Stereo | Preserves two independent channels with a linked gate, or folds the selected source to both outputs. A one-channel host bus stays mono. |
+| Mono Source | Average / Auto L/R / Left only / Right only | Average | Chooses the input to denoise in Mono on a stereo bus. Auto L/R keeps a single active side at full input level. |
+| Startup | Off / Soft (1 ms) / Quiet (120 ms) | Soft (1 ms) | Controls how output opens when the host prepares audio. The model receives input from sample zero. |
 | Bypass | on/off | off | Outputs the unprocessed input directly while the engine keeps running internally. The unprocessed input does not incur the engine delay. |
+
+### A microphone on only one side
+
+Choose **Mono → Auto L/R** when a stereo device carries one microphone
+and one silent channel. Average uses half of each channel, so a single
+mic loses 6.02 dB at the input to the model. Auto L/R uses the active
+side at unity and returns to Average when both are present. Activity
+means a sample above −100 dBFS in magnitude. Each side stays active
+for 250 ms after its last such sample. A fresh one-sided onset starts
+at full level. Mode and source changes use a 10 ms transition.
+
+If the other input has a persistent noise floor, choose **Left only**
+or **Right only**. This also avoids cancellation when the two inputs
+have opposite polarity. The selection affects both the signal sent to
+the model and the dry portion of Mix. Bypass preserves the original
+channels. The input label describes the host bus, independent of the
+mode selected in the editor.
+
+### Starting from silence
+
+With **Soft**, the output stays silent for the full reported latency,
+including any active lookahead, then fades in for 1 ms. **Quiet** holds
+silence for another 100 ms and fades in for 20 ms. At 48 kHz with
+default latency, full gain returns after 31 ms or 150 ms respectively.
+Quiet discards the first part of immediate speech. **Off** preserves
+the original processed onset. All three have the same reported latency.
+
+Startup is sampled on the first non-empty block after audio preparation.
+A pause between words, a gate opening or changing the setting during
+playback does not restart the fade. Save the choice and reinitialize
+the plug-in to try it. A host can prepare audio before transport starts.
+Explicit Bypass and Mix 0% skip the fade. Before preparation, after
+release, at unsupported rates or with an inconsistent channel count,
+the processor outputs silence unless Bypass is explicitly on. The
+plug-in cannot mute a route that is already live before it loads.
+
+Older sessions retain their saved controls. Missing channel and startup
+settings load as Stereo, Average and Soft. To compare earlier renders
+sample for sample, select Off before the next audio preparation. Use
+builds with the same set of controls for matched candidate comparisons.
 
 ### Typing while speaking
 

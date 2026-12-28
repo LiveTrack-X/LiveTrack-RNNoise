@@ -142,6 +142,23 @@ class PhraseTests(unittest.TestCase):
             self.assertEqual(r["gate_effect"][p]["last"]["only_without_gate"], 1)
             self.assertEqual(r["trials"][p + "_100"]["scores"]["first"]["below_6db_pct"], 25.)
 
+    def test_voice_trials_preserve_the_startup_choice(self):
+        def render(file, x, *, match=None):
+            y, state = self.render(file, x, match=match)
+            if file.name == "V1" and match is None:
+                state["settings"] = dict(state["settings"], channel_mode="Stereo", mono_source="Average",
+                                         startup="Soft (1 ms)")
+                state["raw_values"] = dict(state["raw_values"], channel_mode=0., mono_source=0., startup=.5)
+            return y, state
+
+        with mock.patch.object(ph.host, "render", render):
+            result, _ = ph.compare(self.files, self.x)
+        for key, row in result["trials"].items():
+            if key != "werman":
+                self.assertEqual(row["settings"]["startup"], "Soft (1 ms)")
+                self.assertEqual(row["raw_values"]["startup"], .5)
+                self.assertEqual(row["settings"]["channel_mode"], "Stereo")
+
     def test_defaults_must_match_and_werman_must_be_independent(self):
         with mock.patch.object(ph.host, "render", self.render):
             with self.assertRaisesRegex(ValueError, "fresh"):
