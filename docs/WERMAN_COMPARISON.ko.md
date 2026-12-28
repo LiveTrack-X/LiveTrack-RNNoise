@@ -390,7 +390,7 @@ python tools/compare_voice.py --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --vo
 
 [일괄 비교 도구](../tools/compare_batch.py)를 쓰면 같은 문장을 마이크 두 대로 녹음해도 그 문장의 가중치가 두 배가 되지 않습니다. 한 문장씩 먼저 들어 보고, 몇 개의 큰 소리나 특정 화자가 전체 평균을 좌우하는지 점검할 때 사용하세요.
 
-1. 목소리와 장치음을 1초 이상 같은 길이의 48 kHz 모노 WAV로 준비합니다. 각 쌍에서 말과 장치음이 시간상 겹쳐야 합니다. 정규화는 따로 하지 마세요.
+1. 목소리와 장치음을 1초 이상 같은 길이의 48 kHz 모노 WAV로 준비합니다. 각 쌍에서 말과 장치음이 시간상 겹쳐야 합니다. 목소리, 장치음, 두 파일을 더한 파형 중 하나라도 절댓값이 1 이상이면 두 파일 모두 같은 비율로 낮추세요. 합성할 때 서로 상쇄되는 피크가 있을 수 있습니다.
 2. 다음과 같은 UTF-8 CSV를 만듭니다. 첫 줄의 열 이름과 순서를 지키세요. 상대 경로는 CSV가 있는 폴더를 기준으로 합니다.
 
 ```csv
@@ -408,7 +408,7 @@ sentence-02,voice/b.wav,noise/b.wav,16000
 python tools/compare_batch.py --manifest "C:\Audio\pairs.csv" --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --werman "C:\Audio\rnnoise.vst3" --out "build/paired-01"
 ```
 
-`--werman`을 생략하면 V1의 MAX 100%와 97%만 비교합니다. `--candidate "C:\Audio\Candidate.vst3"`를 추가하면 새 빌드의 두 설정도 나옵니다. 실행 중 플러그인 파일이나 설정, 지연이 달라지면 중단합니다. 출력은 새 폴더를 사용하세요.
+`--werman`을 생략하면 V1의 MAX 100%와 97%만 비교합니다. `--candidate "C:\Audio\Candidate.vst3"`를 추가하면 새 빌드의 두 설정도 나옵니다. 플러그인을 실행하기 전에 모든 쌍의 길이, 레벨과 겹치는 구간을 확인합니다. 오류 메시지의 번호는 머리글을 제외한 녹음 쌍의 순서입니다. 검사 후 입력 파형이 바뀌거나 도중에 플러그인 파일, 설정, 지연이 달라지면 중단합니다. 출력은 새 폴더를 사용하세요.
 
 `index.html`에서 비교 기준과 후보를 고르세요. 교환 버튼으로 순서를 바꾸거나 대역을 선택할 수 있습니다. `summary.json`에는 입력 개수, 원본 주파수별 개수, 플러그인 설정과 해시, 수치가 있습니다. 두 파일 모두 입력 경로와 음원을 담지 않습니다. 문제가 있는 한 쌍을 들으려면 위의 `compare_voice.py`에 `--audio`를 사용하세요.
 

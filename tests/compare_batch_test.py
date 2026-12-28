@@ -119,6 +119,37 @@ class BatchTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.run_cli()
             self.assertFalse(self.out.exists())
+        self.assertEqual(self.calls, 0)
+
+    def test_preflight_catches_hot_stem_even_when_the_mix_is_safe(self):
+        speech = batch.voice.host.read_mono(self.root / "voice2.wav")
+        noise = batch.voice.host.read_mono(self.root / "device2.wav")
+        speech[130], noise[130] = -.2, 1.05
+        self.assertLess(np.abs(speech + noise).max(), 1.)
+        for name, data in (("voice2", speech), ("device2", noise)):
+            batch.voice.host.sf.write(self.root / (name + ".wav"), data, 48000, subtype="DOUBLE")
+        with mock.patch.object(batch.voice.host, "render", self.render), \
+                self.assertRaisesRegex(ValueError, "Recording pair 2: Lower both stems"):
+            batch.compare(self.files, self.path)
+        with self.assertRaises(SystemExit):
+            self.run_cli()
+        self.assertEqual(self.calls, 0)
+        self.assertFalse(self.out.exists())
+
+    def test_reject_changed_waveform_after_preflight(self):
+        original = batch.preflight
+
+        def change(manifest):
+            plan = original(manifest)
+            audio = self.root / "device.wav"
+            data = batch.voice.host.read_mono(audio)
+            batch.voice.host.sf.write(audio, data * .9, 48000, subtype="DOUBLE")
+            return plan
+
+        with mock.patch.object(batch, "preflight", side_effect=change):
+            with self.assertRaisesRegex(ValueError, "Recording pair 1: Input audio changed"):
+                batch.compare(self.files, self.path)
+        self.assertFalse(self.out.exists())
 
     def test_reject_drift_between_recordings(self):
         real = batch.voice.analyze

@@ -121,20 +121,42 @@ def summarize(rows):
     return {k: result[k] for k in names}
 
 
-def compare(files, manifest):
-    grouped = defaultdict(list)
-    voices, seen = {}, set()
-    rates = Counter()
-    meta = None
+def read_pair(speech_file, noise_file):
+    speech, noise = map(voice.host.read_mono, (speech_file, noise_file))
+    signature = tuple(hashlib.sha256(x.tobytes()).digest() for x in (speech, noise))
+    return speech, noise, signature
+
+
+def preflight(manifest):
+    """Validate all input pairs before rendering without caching a corpus in memory."""
+    voices, seen, planned = {}, set(), []
     for i, (unit, speech_file, noise_file, rate) in enumerate(cases(manifest), 1):
         try:
-            speech, noise = map(voice.host.read_mono, (speech_file, noise_file))
-            a, b = (hashlib.sha256(x.tobytes()).digest() for x in (speech, noise))
-            if (a, b) in seen:
+            speech, noise, signature = read_pair(speech_file, noise_file)
+            voice.masks(speech, noise)
+            if signature in seen:
                 raise ValueError("Duplicate recording pair.")
-            seen.add((a, b))
-            if voices.setdefault(a, (unit, rate)) != (unit, rate):
+            seen.add(signature)
+            if voices.setdefault(signature[0], (unit, rate)) != (unit, rate):
                 raise ValueError("Keep repeated speech in one unit at the same source rate.")
+            planned.append((unit, speech_file, noise_file, rate, signature))
+        except (ValueError, RuntimeError, OSError) as error:
+            raise ValueError(f"Recording pair {i}: {error}") from error
+    if not planned:
+        raise ValueError("No recording pairs in the manifest.")
+    return planned
+
+
+def compare(files, manifest):
+    planned = preflight(manifest)
+    grouped = defaultdict(list)
+    rates = Counter()
+    meta = None
+    for i, (unit, speech_file, noise_file, rate, expected) in enumerate(planned, 1):
+        try:
+            speech, noise, signature = read_pair(speech_file, noise_file)
+            if signature != expected:
+                raise ValueError("Input audio changed after validation.")
             report, _ = voice.analyze(files, speech, noise, voice_source_rate=rate)
             current = metadata(report)
             if meta is None:
@@ -146,11 +168,9 @@ def compare(files, manifest):
             rates[rate] += 1
         except (ValueError, RuntimeError, OSError) as error:
             raise ValueError(f"Recording pair {i}: {error}") from error
-    if meta is None:
-        raise ValueError("No recording pairs in the manifest.")
     return {
-        "schema": 1, "units": len({unit for unit, _ in voices.values()}),
-        "recordings": len(seen), "source_rates": {str(k): rates[k] for k in sorted(rates)},
+        "schema": 1, "units": len({row[0] for row in planned}),
+        "recordings": len(planned), "source_rates": {str(k): rates[k] for k in sorted(rates)},
         "resampling": {"group_by": "unit", "draws": DRAWS, "seed": SEED, "method": "paired percentile"},
         "host": meta,
         "pairs": [{"left": a, "right": b, "metrics": summarize(rows)}
