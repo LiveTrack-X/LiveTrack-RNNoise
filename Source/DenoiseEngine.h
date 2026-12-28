@@ -99,6 +99,8 @@ public:
     /** retrainedModel may be nullptr (not embedded in this build) and must
         outlive the engine. */
     void prepare (double hostSampleRate, int maxBlockSize, int numChannels, RNNModel* retrainedModel);
+    /** Clear the previous stream without allocating or rebuilding the model. */
+    void reset() noexcept;
     void release();
 
     bool isPrepared() const { return prepared; }
@@ -163,6 +165,7 @@ private:
         bool muted = true;
     };
 
+    void resetQueues() noexcept;
     void processFrame (const EngineParams& params);
     void renderFrame (const Frame& frame, const EngineParams& params);
     void setRetroBlocks (int retroBlocks);
@@ -174,6 +177,8 @@ private:
     int hostPrime = 0;
 
     Channel channels[2];
+    // One silent history per model, shared by both channels at reset.
+    std::vector<unsigned char> initialState[2];
     LiveTrackPair* stereoWork = nullptr;
     int currentModel = 0;
     // The audio history follows the stream across model changes. Once the

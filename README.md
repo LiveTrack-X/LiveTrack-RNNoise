@@ -248,18 +248,25 @@ default latency, full gain returns after 31 ms or 150 ms respectively.
 Quiet discards the first part of immediate speech. **Off** preserves
 the original processed onset. All three have the same reported latency.
 
-Startup is sampled on the first non-empty block after audio preparation.
-A pause between words, a gate opening or changing the setting during
-playback does not restart the fade. Save the choice and reinitialize
-the plug-in to try it. A host can prepare audio before transport starts.
+Startup is sampled on the first non-empty block after audio preparation
+or an explicit host reset. When a VST3 host disables processing with
+`setProcessing(false)`, the next stream starts with fresh input detection,
+silent model history, empty delay queues and the saved gate and Mix settings.
+This also applies with Startup Off. Resetting uses state prepared ahead of
+time and does not reload the model.
+
+Some hosts keep processing during transport stops. In a continuous stream,
+pauses between words, gate openings and parameter changes do not restart
+the fade. Save the choice and reinitialize the plug-in to try it. A host can
+prepare audio before transport starts.
 Explicit Bypass and Mix 0% skip the fade. Before preparation, after
 release, at unsupported rates or with an inconsistent channel count,
 the processor outputs silence unless Bypass is explicitly on. The
 plug-in cannot mute a route that is already live before it loads.
 
 Older sessions retain their saved controls. Missing channel and startup
-settings load as Stereo, Average and Soft. To compare earlier renders
-sample for sample, select Off before the next audio preparation. Use
+settings load as Stereo, Average and Soft. To match an earlier cold start,
+select Off before the next audio preparation. Use
 builds with the same set of controls for matched candidate comparisons.
 
 ### Typing while speaking
@@ -437,10 +444,9 @@ Artefacts in `build/LiveTrackRNNoise_artefacts/Release/`
 `Standalone/LiveTrack RNNoise`). Copy the `.vst3` bundle to `~/.vst3/`.
 
 Tests — engine (latency/alignment at 44.1/48/96 kHz, gate on/off,
-resampling, and that the embedded retrained model actually loads and
-differs from Original) and editor (model choices, parameter defaults,
-slider reset values and saved settings) — can be
-built and run with:
+resampling, clean restarts, and the difference between the embedded model
+and Original) and editor (channel routing, startup silence, model choices,
+parameter defaults and saved settings) can be run locally.
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DLIVETRACK_RNNOISE_BUILD_TESTS=ON

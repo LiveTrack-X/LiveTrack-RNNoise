@@ -283,7 +283,15 @@ void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPer
     dryScratch.setSize (2, provisionedBlockSize);
     routing.prepare (sampleRate);
     firstAudioBlock = true;
+    resetPending.store (false, std::memory_order_relaxed);
     updateLatency();
+}
+
+void LiveTrackRNNoiseProcessor::reset()
+{
+    // A host can stop and resume processing without another prepareToPlay.
+    // Only the audio thread touches the engine and detector histories.
+    resetPending.store (true, std::memory_order_release);
 }
 
 void LiveTrackRNNoiseProcessor::releaseResources()
@@ -312,6 +320,14 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         if (! bypassed)
             buffer.clear();
         return;
+    }
+
+    if (resetPending.load (std::memory_order_acquire))
+    {
+        resetPending.store (false, std::memory_order_relaxed);
+        engine.reset();
+        routing.prepare (engine.getHostRate());
+        firstAudioBlock = true;
     }
 
     EngineParams params;

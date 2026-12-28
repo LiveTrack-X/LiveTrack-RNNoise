@@ -417,6 +417,19 @@ void checkStartup()
     p.processBlock (buffer, events);
     check (loudest (1440) > 0.001f, "changing Startup midstream does not re-mute the input");
 
+    // Simulate VST3 setProcessing(false) without another prepareToPlay.
+    p.reset();
+    buffer.clear();
+    p.processBlock (buffer, events);
+    check (loudest (12000) == 0.0f, "reset discards queued audio, dry blend and recurrent history");
+    state.getParameter ("startup")->setValueNotifyingHost (1.0f);
+    p.reset();
+    fill();
+    p.processBlock (buffer, events);
+    check (loudest (8160) == 0.0f && buffer.getMagnitude (9120, 2880) > 0.001f,
+           "host reset re-arms Quiet with the updated settings");
+    state.getParameter ("startup")->setValueNotifyingHost (0.5f);
+
     // An empty block must not consume the envelope or lock in the old preset.
     p.prepareToPlay (48000, 128);
     juce::AudioBuffer<float> empty (2, 0);

@@ -13,8 +13,8 @@ namespace livetrack_rnnoise {
  * LiveTrack RNNoise: RNNoise-based noise suppression retrained for singing and
  * female voices (model selectable against the original RNNoise model).
  *
- * Signal flow: input -> [resample] -> RNNoise denoising (Attenuation
- * Limit) -> Mix -> [optional VAD gate stage] -> output. The gate is a
+ * Input -> channel selection -> [resample] -> RNNoise (Attenuation
+ * Limit) -> Mix -> [VAD gate] -> channel output -> Startup. The gate is a
  * separate stage that can be switched off for pure noise suppression.
  *
  * Parameters follow the original RNNoise VST plug-in
@@ -46,6 +46,7 @@ public:
     ~LiveTrackRNNoiseProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void reset() override;
     void releaseResources() override;
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override;
 
@@ -103,6 +104,7 @@ private:
     ChannelRouting routing;
     StartupEnvelope startup;
     bool firstAudioBlock = true;
+    std::atomic<bool> resetPending { false };
     std::atomic<int> preparedChannels { 0 };
 
     RNNModel* retrainedModel = nullptr; // from embedded blob, may be nullptr

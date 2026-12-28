@@ -157,6 +157,89 @@ void checkInitialLevels (int index, RNNModel* model)
 
 // Compare both stereo outputs against independent mono histories. Include a
 // return to identical samples after divergence, and switch models twice.
+// Restart at a non-frame boundary with different model, gate, Mix and
+// lookahead settings. No output from the previous take may survive.
+void checkStreamReset (double rate, RNNModel* model)
+{
+    constexpr int block = 257;
+    for (int channels : { 1, 2 })
+    {
+        DenoiseEngine engine;
+        engine.reset();
+        engine.prepare (rate, block, channels, model);
+        std::mt19937 rng (15431);
+        std::uniform_real_distribution<float> noise (-0.09f, 0.09f);
+        bool equal = engine.isPrepared(), silent = true, active = false;
+        for (int round = 0; round < 3; ++round)
+        {
+            DenoiseEngine fresh;
+            fresh.prepare (rate, block, channels, model);
+            EngineParams params;
+            params.retroBlocks = 10;
+            params.vadThreshold = 0.0f;
+            params.gateReleaseMs = 500.0f;
+            params.mix = 0.97f;
+            for (int b = 0; b < 67; ++b)
+            {
+                float l[block], r[block];
+                for (int i = 0; i < block; ++i)
+                {
+                    l[i] = noise (rng);
+                    r[i] = noise (rng);
+                }
+                const float* ins[] = { l, r };
+                float* outs[] = { l, r };
+                params.modelIndex = b < 31 ? 0 : 1;
+                engine.process (ins, outs, block, params);
+            }
+
+            engine.reset();
+            engine.reset();
+            params.modelIndex = round == 0 ? 0 : 1;
+            params.vadGateEnabled = round != 2;
+            params.vadThreshold = 0.7f;
+            params.retroBlocks = round == 1 ? 4 : 0;
+            params.mix = round == 2 ? 0.0f : 0.97f;
+            params.gainFloor = 0.04f;
+            for (int b = 0; b < 120; ++b)
+            {
+                float l[block] {}, r[block] {}, outL[block], outR[block], refL[block], refR[block];
+                // Include a take with immediate sound as well as long silent starts.
+                if (round == 1 || b >= 66)
+                    for (int i = 0; i < block; ++i)
+                    {
+                        l[i] = noise (rng);
+                        r[i] = b < 80 ? l[i] : noise (rng);
+                    }
+                const float* ins[] = { l, r };
+                float* outs[] = { outL, outR };
+                float* refs[] = { refL, refR };
+                if (b == 95)
+                    params.modelIndex = 1 - params.modelIndex;
+                engine.process (ins, outs, block, params);
+                fresh.process (ins, refs, block, params);
+                for (int ch = 0; ch < channels; ++ch)
+                    for (int i = 0; i < block; ++i)
+                    {
+                        equal &= outs[ch][i] == refs[ch][i];
+                        if (round != 1 && b < 66)
+                            silent &= outs[ch][i] == 0.0f;
+                        active |= std::abs (outs[ch][i]) > 0.001f;
+                    }
+            }
+        }
+        check (equal && silent && active, channels == 1 ? "mono reset matches fresh instance"
+                                                       : "stereo reset matches fresh instance", rate);
+        engine.release();
+        engine.reset();
+        float l[] = { 0.9f }, r[] = { 0.7f };
+        const float* in[] = { l, r };
+        float* out[] = { l, r };
+        engine.process (in, out, 1, {});
+        check (l[0] == 0.0f && (channels == 1 || r[0] == 0.0f), "release cannot expose dry samples");
+    }
+}
+
 void checkStereoHistory (double rate, RNNModel* model)
 {
     constexpr int block = 257;
@@ -284,6 +367,7 @@ int main()
 {
     checkInitialLevels (0, nullptr);
     checkStereoHistory (48000.0, nullptr);
+    checkStreamReset (48000.0, nullptr);
     // --- Defaults: VAD threshold 60 % (not werman's 85 %) -------------------
     // Lower than the original plug-in so singing / female voices pass
     // the gate; the adjustable range stays 0-100 %.
@@ -712,6 +796,7 @@ int main()
             for (double rate : { 44100.0, 48000.0, 96000.0 })
             {
                 checkStereoHistory (rate, model);
+                checkStreamReset (rate, model);
                 checkModelTiming (rate, model);
             }
             checkInitialLevels (1, model);

@@ -186,7 +186,7 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
     }
 
     if (channels[0].states[0] == nullptr || (numChannels == 2 && channels[1].states[0] == nullptr))
-        return; // prepared stays false; processor passes audio through
+        return; // leave the processor unprepared so it can mute the stream
 
     if (numChannels == 2)
         stereoWork = livetrack_create_pair (channels[0].states[1], channels[1].states[1]);
@@ -203,7 +203,26 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
                         rnnoise_process_frame (st, dummy, silent);
     }
 
+    // As with the mono-to-stereo fork, RNNoise v0.2 keeps its mutable
+    // history inline. Save each warmed state once, never across model
+    // lifetimes. Host reset can then run on the audio thread without
+    // allocating, parsing weights or executing the five warm-up frames.
+    for (int i = 0; i < 2; ++i)
+        if (const auto* st = channels[0].states[i])
+        {
+            auto& initial = initialState[i];
+            initial.resize (static_cast<size_t> (rnnoise_get_size()));
+            std::memcpy (initial.data(), st, initial.size());
+        }
+
     frameQueue.assign (64, Frame {});
+    mixSmooth = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.010)));    // 10 ms
+    resetQueues();
+    prepared = true;
+}
+
+void DenoiseEngine::resetQueues() noexcept
+{
     queueHead = 0;
     queueSize = 0;
     currentRetroBlocks = 0;
@@ -216,13 +235,43 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
     gateWasEnabled = true;
 
     levelsInitialized = false;
-    mixSmooth = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.010)));    // 10 ms
+    gateGain = mixSmoothed = 1.0f;
+}
 
-    prepared = true;
+void DenoiseEngine::reset() noexcept
+{
+    if (! prepared)
+        return;
+
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto& c = channels[ch];
+        for (int i = 0; i < 2; ++i)
+            if (c.states[i] != nullptr && ! initialState[i].empty())
+                std::memcpy (c.states[i], initialState[i].data(), initialState[i].size());
+
+        if (resampled)
+        {
+            c.to48k.reset();
+            c.from48k.reset();
+        }
+        // Only the priming samples can be read before the next write.
+        // Reset indices also discard partial frames and queued lookahead.
+        c.dryWritten = 0;
+        c.outputRead = 0;
+        c.outputWrite = kFrameSize;
+        std::fill_n (c.outputFifo.begin(), kFrameSize, 0.0f);
+        c.hostQueueRead = 0;
+        c.hostQueueWrite = static_cast<uint32_t> (hostPrime);
+        std::fill_n (c.hostQueue.begin(), hostPrime, 0.0f);
+    }
+    resetQueues();
 }
 
 void DenoiseEngine::release()
 {
+    for (auto& initial : initialState)
+        initial.clear();
     livetrack_destroy_pair (stereoWork);
     stereoWork = nullptr;
     for (auto& c : channels)
@@ -453,11 +502,12 @@ void DenoiseEngine::renderFrame (const Frame& frame, const EngineParams& params)
 void DenoiseEngine::process (const float* const* in, float* const* out, int numSamples,
                              const EngineParams& params)
 {
-    if (! prepared || numSamples <= 0)
+    if (numSamples <= 0)
+        return;
+    if (! prepared)
     {
         for (int ch = 0; ch < numChannels && ch < 2; ++ch)
-            if (in[ch] != out[ch] && numSamples > 0)
-                std::memcpy (out[ch], in[ch], sizeof (float) * static_cast<size_t> (numSamples));
+            std::fill_n (out[ch], numSamples, 0.0f);
         return;
     }
 
