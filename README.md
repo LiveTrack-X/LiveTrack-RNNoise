@@ -66,6 +66,13 @@ position. Add `--werman PATH` for a separate werman VST3 or
 `--candidate PATH` for another LiveTrack build at both Mix values.
 Omit `--audio` to save only the JSON measurements. Audio exports include
 the unprocessed speech. Keep private recordings local.
+For a 44.1 kHz source, add `--voice-source-rate 44100`.
+Use the recording rate before resampling. The input files must still be at
+48 kHz. The [band results](docs/WERMAN_COMPARISON.ko.md#어느-주파수에서-목소리가-약해지는지-확인하려면)
+help check for loss of high frequencies even when the overall
+signal-to-noise ratio improves. A 16 kHz source cannot test the upper
+two bands.
+
 The Original entry in LiveTrack selects the stock Xiph weights inside
 this plug-in. The werman comparison loads a separate VST3.
 Add `--controls` to the [comparison command](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)

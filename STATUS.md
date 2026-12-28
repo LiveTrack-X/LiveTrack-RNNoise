@@ -206,6 +206,16 @@ needs a listening check.
 
 ### Model experiments
 
+At the same MAX settings, the Hush 15 weights improved quiet Korean
+speech SNR by 0.49 dB with typing and 0.66 dB with clicks on the
+24-sentence set. On separate wireless keyboard recordings they caused
+more voice dropouts. The Orbit 11 VST3 improved the lower vocal bands
+during simultaneous singing and device noise. It lost more vocal detail
+at 8–16 kHz despite stronger suppression. These are development results.
+The [matched weights and band tests](docs/MODEL_COMPARISON.ko.md#max에서-모델만-교체했을-때)
+include actual plug-in checks, controls and limitations. Neither trial
+has replaced the V1 weights.
+
 The embedded file remains the v1 model from epoch 28. A separate v2
 run used 96,000 feature sequences. It resumed from the saved weights
 at epoch 12 with a fresh AdamW state. Early stopping ended the run at
@@ -223,7 +233,7 @@ speech, singing and simultaneous device noise are evaluated.
 Three 12-epoch follow-up runs from the best v2 weights (480 updates per epoch,
 half typing/click/quiet-vocal examples and half original task) have
 finished. By the shared selection score (general 50 %, simultaneous
-device noise 35 %, voice preservation 15 %; lower is better) the
+device noise 35 %, voice preservation 15 %, lower is better) the
 voice-preservation run peaked at epoch 9 (0.948), the plain-loss run
 at epoch 6 (0.953), and the simultaneous-event-weighted run at epoch 8
 (0.957). All three candidates were exported and tested with the same

@@ -76,6 +76,59 @@ class ProjectionTests(unittest.TestCase):
             self.assertEqual(result["extra_voice_drop_pct"], 0. if scale == 1 else 100.)
 
 
+class BandTests(unittest.TestCase):
+    def setUp(self):
+        self.s, self.d = np.random.default_rng(28).normal(0, .03, (2, 480 * 15 + 79))
+        self.contact = np.arange(15) % 2 == 0
+
+    def test_gain_and_residual(self):
+        mixed = self.s * .25 + self.d * .125
+        bands = voice.band_scores(self.s, self.d, mixed, self.s * .75, self.contact, 44100)
+        self.assertEqual(len(bands), 4)
+        for row in bands.values():
+            self.assertEqual(row["status"], "ok")
+            self.assertEqual(row["valid_frames"], 8)
+            self.assertEqual(row["audible_clean_frames"], 8)
+            self.assertAlmostEqual(row["clean_snr_db"], 20 * np.log10(4))
+            self.assertAlmostEqual(row["device_rms_gain_db"], -20 * np.log10(8))
+            self.assertEqual(row["below_6db_pct"], 100.)
+            self.assertEqual(row["extra_voice_drop_pct"], 100.)
+        json.dumps(bands, allow_nan=False)
+
+    def test_source_rate_and_muted_output(self):
+        # Even broadband test data cannot qualify an upsampled 16 kHz source.
+        muted = self.s * 0.
+        bands = voice.band_scores(self.s, self.d, muted, muted, self.contact, 16000)
+        for k in ("8000_12000", "12000_16000"):
+            self.assertEqual(bands[k]["status"], "outside_source_bandwidth")
+            self.assertIsNone(bands[k]["mixed_snr_db"])
+        mid = bands["3000_7600"]
+        self.assertEqual(mid["mixed_snr_db"], 0.)
+        self.assertEqual(mid["below_6db_pct"], 100.)
+        self.assertIsNone(mid["extra_voice_drop_pct"])
+
+    def test_no_band_energy_or_independent_device(self):
+        # Keep only interior frames so window edges cannot create high-frequency content.
+        t = np.arange(len(self.s)) / 48000
+        low = .05 * np.sin(2 * np.pi * 1000 * t)
+        contact = self.contact.copy()
+        contact[[0, -1]] = False
+        bands = voice.band_scores(low, self.d, self.d, low, contact, 48000)
+        self.assertEqual(bands["8000_12000"]["status"], "insufficient_voice")
+        self.assertIsNone(bands["8000_12000"]["mixed_snr_db"])
+        for d in (low, .5 * self.s):
+            row = voice.band_scores(self.s, d, self.s, self.s, contact, 48000)["12000_16000"]
+            self.assertEqual(row["status"], "insufficient_separation")
+            self.assertIsNone(row["device_rms_gain_db"])
+            self.assertGreater(row["mixed_snr_db"], 100.)
+
+    def test_too_few_frames(self):
+        few = np.arange(15) < 2
+        rows = voice.band_scores(self.s, self.d, self.s, self.s, few, 44100)
+        self.assertTrue(all(r["voice_frames"] == 2 and r["mixed_snr_db"] is None
+                            for r in rows.values()))
+
+
 class FileTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -102,22 +155,38 @@ class FileTests(unittest.TestCase):
         y = .4 * x if meta["settings"]["mix"] == "100" else .8 * x
         return y, meta
 
-    def command(self, out, *, audio=False):
+    def command(self, out, *, audio=False, rate=None):
         args = ["compare_voice", "--voice", str(self.p / "s.wav"), "--noise", str(self.p / "d.wav"),
                 "--out", str(out)]
         for key, path in self.files.items():
             args.extend(["--" + key, str(path)])
+        if rate is not None:
+            args.extend(["--voice-source-rate", str(rate)])
         if audio:
             args.append("--audio")
         with mock.patch.object(sys, "argv", args), mock.patch.object(voice.host, "render", self.render), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             voice.main()
 
+    def test_native_rate_is_explicit(self):
+        with self.assertRaises(SystemExit):
+            self.command(self.p / "bad", rate=0)
+        self.assertEqual(self.calls, [])
+        folder = self.p / "bands"
+        self.command(folder, rate=16000)
+        doc = json.loads((folder / "report.json").read_text(encoding="utf8"))
+        self.assertEqual(doc["bands"]["voice_source_rate"], 16000)
+        for r in doc["trials"].values():
+            self.assertEqual(r["bands"]["8000_12000"]["status"], "outside_source_bandwidth")
+            self.assertEqual(r["bands"]["3000_7600"]["status"], "ok")
+        self.assertEqual([p.name for p in folder.iterdir()], ["report.json"])
+
     def test_analysis_and_opt_in(self):
         folder = self.p / "stats"
         self.command(folder)
         self.assertEqual([p.name for p in folder.iterdir()], ["report.json"])
         doc = json.loads((folder / "report.json").read_text(encoding="utf8"))
+        self.assertNotIn("bands", doc)
         self.assertEqual(doc["contact_window_db"], 18)
         self.assertEqual(len(doc["trials"]), 5)
         self.assertEqual(len(doc["pairs"]), 10)

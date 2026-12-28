@@ -82,6 +82,69 @@ def paired(left, right):
     }
 
 
+# Center an odd, linear-phase FIR so all four signals retain the same timestamps.
+# Filtering uses 5 ms of context on either side. Frame selection is input-only.
+BANDS = ((300, 3000), (3000, 7600), (8000, 12000), (12000, 16000))
+BAND_FLOOR = -78
+MIN_FRAMES = 3
+
+
+def band_scores(voice, noise, mixed, clean, overlap, source_rate):
+    """Compare the same contact frames in the clean and mixed renders.
+
+    Pass the native rate of the clean voice, before conversion to 48 kHz.
+    A supported rate alone does not establish usable bandwidth. Report no
+    estimates where the corresponding reference is too quiet or ambiguous.
+    """
+    if source_rate <= 0:
+        raise ValueError("The original voice recording rate must be positive.")
+    results = {}
+    for low, high in BANDS:
+        row = results[f"{low}_{high}"] = {
+            "status": "outside_source_bandwidth", "voice_frames": 0,
+            "both_frames": 0, "valid_frames": 0, "reference_dbfs": None,
+            "clean_snr_db": None, "mixed_snr_db": None, "device_rms_gain_db": None,
+            "below_6db_pct": None, "audible_clean_frames": None, "extra_voice_drop_pct": None,
+        }
+        if 2 * high > source_rate:
+            continue
+        taps = host.signal.firwin(481, [low, high], fs=host.RATE, pass_zero=False,
+                                  window=("kaiser", 8.6))
+
+        def filtered(x):
+            return host.signal.oaconvolve(x, taps, mode="same")
+
+        s = filtered(voice)
+        has_voice = overlap & (host.level(host.frames(s), axis=1) > BAND_FLOOR)
+        row["voice_frames"] = int(has_voice.sum())
+        if row["voice_frames"] < MIN_FRAMES:
+            row["status"] = "insufficient_voice"
+            continue
+        y, c = filtered(mixed), filtered(clean)
+        ref = host.frames(s)[has_voice]
+        level = float(host.level(ref))
+        row.update(reference_dbfs=level,
+                   clean_snr_db=level - float(host.level(host.frames(c)[has_voice] - ref)),
+                   mixed_snr_db=level - float(host.level(host.frames(y)[has_voice] - ref)))
+        d = filtered(noise)
+        both = has_voice & (host.level(host.frames(d), axis=1) > BAND_FLOOR)
+        row["both_frames"] = int(both.sum())
+        # SNR is meaningful even when there is no in-band device energy.
+        # Source projections additionally require independent in-band stems.
+        before, after = voice_gains(s, d, y, c, both)
+        row["valid_frames"] = len(before)
+        if len(before) < MIN_FRAMES:
+            row["status"] = "insufficient_separation"
+            continue
+        change = host.device_change_score(s, d, y, c, both)
+        row.update(status="ok", device_rms_gain_db=change["device_rms_gain_db"],
+                   below_6db_pct=percentage(after < THRESHOLD),
+                   audible_clean_frames=change["audible_clean_frames"])
+        if change["audible_clean_frames"] >= MIN_FRAMES:
+            row["extra_voice_drop_pct"] = change["extra_voice_drop_pct"]
+    return results
+
+
 def mix_97(start):
     expected = {"model": "LiveTrack RNNoise", "attenuation_limit": "MAX",
                 "mix": "100", "bypass": "Off"}
@@ -93,7 +156,7 @@ def mix_97(start):
     }
 
 
-def analyze(files, voice, noise, *, audio=False):
+def analyze(files, voice, noise, *, audio=False, voice_source_rate=None):
     active, overlap = masks(voice, noise)
     mixed = voice + noise
     hashes = {k: host.file_identity(p) for k, p in files.items()}
@@ -108,6 +171,11 @@ def analyze(files, voice, noise, *, audio=False):
                      "soundfile": host.sf.__version__, "scipy": host.scipy.__version__},
         "trials": {}, "pairs": [],
     }
+    if voice_source_rate is not None:
+        if voice_source_rate <= 0:
+            raise ValueError("The original voice recording rate must be positive.")
+        report["bands"] = {"voice_source_rate": voice_source_rate, "minimum_dbfs": BAND_FLOOR,
+                           "minimum_frames": MIN_FRAMES, "fir_taps": 481}
     estimates = {}
     renders = {"reference": voice, "mixture": mixed} if audio else {}
 
@@ -136,6 +204,9 @@ def analyze(files, voice, noise, *, audio=False):
             "clean": host.clean_score(voice, clean, active),
             "overlap": {**change, **loss},
         }
+        if voice_source_rate is not None:
+            report["trials"][key]["bands"] = band_scores(
+                voice, noise, y, clean, overlap, voice_source_rate)
         if audio:
             renders[key], renders[key + "_clean"] = y, clean
         return meta
@@ -178,13 +249,15 @@ def main():
     p.add_argument("--werman", type=Path, help="Include the werman VST3 at startup.")
     p.add_argument("--candidate", type=Path, help="Also apply both V1 settings to another LiveTrack build.")
     p.add_argument("--audio", action="store_true", help="Write local listening files and the blind player.")
+    p.add_argument("--voice-source-rate", type=int, metavar="HZ",
+                   help="Include per-band results. Give the original voice rate before resampling.")
     args = p.parse_args()
     if args.out.exists() or args.out.is_symlink():
         p.error("Choose a new output folder. Existing results are kept.")
     files = {k: vars(args)[k] for k in ("livetrack", "werman", "candidate") if vars(args)[k]}
     try:
         report, audio = analyze(files, host.read_mono(args.voice), host.read_mono(args.noise),
-                                audio=args.audio)
+                                audio=args.audio, voice_source_rate=args.voice_source_rate)
         if audio:
             page = player(report)
         text = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
