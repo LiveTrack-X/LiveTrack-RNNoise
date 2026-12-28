@@ -9,6 +9,17 @@
 
 namespace livetrack_rnnoise {
 
+// Look at samples before the in-place processor overwrites them. A tiny
+// onset counts even when it is below the Auto L/R activity threshold.
+inline int firstSignalOffset (const float* const* input, int channels, int length) noexcept
+{
+    for (int i = 0; i < length; ++i)
+        for (int ch = 0; ch < channels; ++ch)
+            if (input[ch][i] != 0.0f)
+                return i;
+    return length;
+}
+
 // The host owns the bus layout. A mono fold never adds a bus, reallocates,
 // or requests a latency change. All counters run in host samples.
 class ChannelRouting
@@ -25,12 +36,28 @@ public:
         hold = juce::roundToInt (rate * 0.25);
         resetDetector();
         routingActive = false;
+        busStarted = false;
+    }
+
+    // During digital pre-roll, changes from a late preset are still the
+    // initial routing. Once either raw input has arrived, ramp all changes,
+    // even when the current selection discards that input.
+    void setBlockMode (bool mono, int source, const juce::AudioBuffer<float>& buffer)
+    {
+        setMode (mono, ! busStarted, source);
+        if (! busStarted)
+            busStarted = buffer.getNumChannels() == 1
+                         || firstSignalOffset (buffer.getArrayOfReadPointers(), 2, buffer.getNumSamples())
+                                < buffer.getNumSamples();
     }
 
     void setMode (bool mono, bool first, int source)
     {
         if (first)
+        {
+            routingActive = false;
             amount.setCurrentAndTargetValue (mono ? 1.0f : 0.0f);
+        }
         else
             amount.setTargetValue (mono ? 1.0f : 0.0f);
 
@@ -149,7 +176,7 @@ private:
     Ramp amount, balance;
     int selection = average;
     int hold = 1, leftHold = 0, rightHold = 0;
-    bool routingActive = false;
+    bool routingActive = false, busStarted = false;
 };
 
 // An amplitude envelope, not an extra delay line. The engine consumes the
@@ -162,14 +189,36 @@ public:
 
     void start (int mode, int latency, double rate, bool onSignal = false) noexcept
     {
+        silentInputSamples = 0;
+        restore (mode, latency, rate, onSignal);
+    }
+
+    // The selected signal may still be absent while another input is live.
+    // A negative count locks the envelope until the next host reset.
+    bool beforeSignal() const noexcept { return silentInputSamples >= 0; }
+
+    void restore (int mode, int latency, double rate, bool onSignal) noexcept
+    {
+        if (! beforeSignal())
+            return;
+
         waiting = onSignal && mode != off;
         mute = mode == off || waiting ? 0 : latency;
         if (mode == quiet)
             mute += juce::roundToInt (rate * 0.1);
-        nominal = mute;
         previousLatency = latency;
         rise = mode == off ? 0 : juce::roundToInt (rate * (mode == quiet ? 0.020 : 0.001));
         position = 0;
+
+        // A timed start still counts from the first block, even if the
+        // preset arrived partway through its fade. Clamp before narrowing.
+        if (! waiting)
+        {
+            const auto passed = static_cast<int> (juce::jmin<std::int64_t> (silentInputSamples, mute + rise));
+            position = juce::jmax (0, passed - mute);
+            mute = juce::jmax (0, mute - passed);
+        }
+        nominal = mute;
     }
 
     bool waitingForSignal() const noexcept { return waiting; }
@@ -199,26 +248,30 @@ public:
         return position < rise ? Phase::fading : Phase::complete;
     }
 
-    // Examine the routed input before the in-place engine overwrites it.
-    // Count only exact digital silence. Even very quiet speech starts the
-    // envelope, which cannot be re-armed by gaps between words.
+    // Always observe the first routed input, including with Startup off.
+    // An ordinary pause between words must never re-arm this envelope.
     int leadingSilence (const float* const* input, int channels, int length, int latency) noexcept
     {
+        if (! beforeSignal())
+            return 0;
+
+        const int offset = firstSignalOffset (input, channels, length);
+        if (offset == length)
+        {
+            silentInputSamples += length;
+            return waiting ? length : 0;
+        }
+
+        silentInputSamples = -1;
         if (! waiting)
             return 0;
 
-        for (int i = 0; i < length; ++i)
-            for (int ch = 0; ch < channels; ++ch)
-                if (input[ch][i] != 0.0f)
-                {
-                    // Lookahead may have changed during an empty pre-roll.
-                    mute += latency;
-                    nominal = mute;
-                    previousLatency = latency;
-                    waiting = false;
-                    return i;
-                }
-        return length;
+        // Lookahead may have changed during an empty pre-roll.
+        mute += latency;
+        nominal = mute;
+        previousLatency = latency;
+        waiting = false;
+        return offset;
     }
 
     void apply (float* const* output, int channels, int length, bool audible, int prefix = 0) noexcept
@@ -245,6 +298,7 @@ public:
     }
 
 private:
+    std::int64_t silentInputSamples = 0;
     bool waiting = false;
     int mute = 0, rise = 0, position = 0;
     int nominal = 0, previousLatency = 0;

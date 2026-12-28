@@ -34,6 +34,11 @@ sending app before entering sensitive text.
 - Lookahead and VAD Gate changes during the startup mute move its end
   to follow the new processing delay. Reducing delay also accounts for
   already rendered output. A running fade stays active without restarting.
+- A preset received while both physical channels are still digitally
+  silent sets the routing immediately. After either input becomes active,
+  routing changes use the existing ramp. Startup and On signal can still
+  change until the selected signal first becomes nonzero. With the timer
+  running from host start, any preceding silence counts toward the fade.
 - Enable **On signal** when a host sends zero samples before opening the
   input. The first nonzero routed sample starts the timer once. Even room
   noise counts. Preparation or an explicit host reset arms it again.
@@ -46,8 +51,9 @@ sending app before entering sensitive text.
 The [Windows checks](README.md#starting-from-silence) use real plug-in
 binaries in an offline host. The [VST3 regression test](tests/vst3_restart/main.cpp)
 covers 72 restarts, six model switches and returns, 48 one-sided starts,
-24 bypass transitions, 48 changes to startup latency and a mid-frame
-delay reduction. With the previous Windows VST3 at `2b62bfe`, changing
+24 bypass transitions, 48 changes to startup latency, a mid-frame
+delay reduction and 48 preset restores during digital silence.
+With the previous Windows VST3 at `2b62bfe`, changing
 Lookahead by 100 ms during the first 117 ms of a Quiet start produced
 early output in all 84 delay increases and late opening in all 84
 decreases. Repeating these same deliberately selected cases at 44.1,
@@ -55,6 +61,21 @@ decreases. Repeating these same deliberately selected cases at 44.1,
 The cases included gate toggles with Lookahead already set. They do
 not measure how often a host issues such a change. Live monitoring in
 the intended audio setup still needs a listening check.
+
+Separate Windows comparisons checked timing against the same preset
+loaded before processing. At `247912d`, restoring On signal after empty
+input affected 288 of 288 tests. Delayed channel changes affected 336
+of 720. With the revised controls, the outputs matched exactly in all
+1,008 cases at 44.1, 48 and 96 kHz. A broader pass through 848 existing
+scenarios matched all 56,219,880 samples from the previous binary.
+
+At preparation the engine checks whether an additional frame of zeros
+changes the model state or yields any audio or speech probability. Only
+a stable state may skip inference on a channel still receiving exact
+zeros. A nonzero input or an in-stream model switch ends that shortcut.
+Across 13 sample rates, 1,560 engine checks matched 93,744,720 samples
+from the previous implementation. The Orbit 11 candidate changes its
+internal state during silence and followed the normal path throughout.
 
 ### MAX defaults and voice quality
 
@@ -91,6 +112,14 @@ bundle and single file agreed at 15 rate and block combinations. Twelve
 saved state and preset cases were checked. Restoring 30 dB with 95% Mix
 reproduced all 144 speech buffers and 170 full evaluation metrics from
 the earlier V1 comparison. The model file remains unchanged.
+
+The [5 ms overlap check](docs/WERMAN_COMPARISON.ko.md#소리가-큰-타건과-클릭을-따로-보면)
+compares three device levels while holding the voice fixed. On 24 quiet
+Korean sentences, the average within-sentence 90th percentile of the
+residual device estimate was 1.95 dB higher for V1 than for werman for
+typing, and 3.49 dB lower for clicks. Reducing Mix to 97% increased
+those estimates by 0.86 dB and 8.43 dB relative to V1 defaults.
+The test estimates acoustic leakage. It cannot guarantee typing privacy.
 
 ### Previous V1 settings and compatibility
 

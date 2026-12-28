@@ -194,6 +194,10 @@ private:
     // The audio history follows the stream across model changes. Once the
     // channels differ, equal input alone cannot prove equal history again.
     bool sharedHistory = false;
+    // One bit per channel. Only an untouched, stationary state can skip
+    // exact digital silence. A pause in an active stream never qualifies.
+    int initialSilenceMask = 0;
+    bool silentStateIsFixed = false;
     int inputFifoWrite = 0; // shared: channels advance in lockstep
 
     std::vector<Frame> frameQueue; // ring

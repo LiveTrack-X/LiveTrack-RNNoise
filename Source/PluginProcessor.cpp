@@ -367,26 +367,32 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
                            ? 0.0f // MAX: unlimited attenuation
                            : juce::Decibels::decibelsToGain (-limitDb);
 
-    // The bus layout stays under host control. Read the initial choice on
-    // the first non-empty block, including presets restored after prepare.
+    // A host can send several empty blocks before restoring a preset.
+    // Routing follows the raw input. Startup follows the selected input.
     const bool wantMono = numChannels == 2 && channelModeParam->load (std::memory_order_relaxed) > 0.5f;
-    routing.setMode (wantMono, firstAudioBlock,
-                     static_cast<int> (monoSourceParam->load (std::memory_order_relaxed)));
-    if (firstAudioBlock)
+    routing.setBlockMode (wantMono, static_cast<int> (monoSourceParam->load (std::memory_order_relaxed)), buffer);
+    if (firstAudioBlock || startup.beforeSignal())
     {
-        // Use the live gate settings directly. A latency notification to
-        // the host can still be queued on the message thread at this point.
-        const int delay = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
-        activeInput.startupMode = static_cast<StartupEnvelope::Mode> (static_cast<int> (startupParam->load (std::memory_order_relaxed)));
-        activeInput.onSignal = startupOnSignalParam->load (std::memory_order_relaxed) > 0.5f;
-        startup.start (activeInput.startupMode, delay, engine.getHostRate(), activeInput.onSignal);
-        firstAudioBlock = false;
+        const auto value = static_cast<int> (startupParam->load (std::memory_order_relaxed));
+        const auto mode = static_cast<StartupEnvelope::Mode> (value);
+        const bool onSignal = startupOnSignalParam->load (std::memory_order_relaxed) > 0.5f;
+        if (firstAudioBlock || mode != activeInput.startupMode || onSignal != activeInput.onSignal)
+        {
+            // The latency notification to the host may still be queued.
+            const int delay = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
+            if (firstAudioBlock)
+                startup.start (mode, delay, engine.getHostRate(), onSignal);
+            else
+                startup.restore (mode, delay, engine.getHostRate(), onSignal);
+            activeInput.startupMode = mode;
+            activeInput.onSignal = onSignal;
+            firstAudioBlock = false;
+        }
     }
-    else if (startup.trackingLatency())
-    {
+
+    if (startup.trackingLatency())
         startup.updateLatency (engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled),
                                engine.getBufferedOutputSamples());
-    }
 
     // The engine keeps running while bypassed so its state and FIFO
     // alignment stay warm; only the audible output switches to dry.
@@ -407,7 +413,7 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         if (routing.active())
             routing.foldInput (outPtrs[0], outPtrs[1], chunk);
 
-        const int prefix = startup.waitingForSignal()
+        const int prefix = startup.beforeSignal()
             ? startup.leadingSilence (inPtrs, numChannels, chunk,
                                       engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled))
             : 0;

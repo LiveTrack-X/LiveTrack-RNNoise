@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -316,6 +317,76 @@ void checkStereoHistory (double rate, RNNModel* model)
     check (matches && differs, "stereo split, rejoin and model histories match independent mono", rate);
 }
 
+// Use independent RNNoise states as the reference so the comparison
+// still exercises every silent frame even if both engine routes skip it.
+void checkSilentLead (RNNModel* model)
+{
+    constexpr int size = 480;
+    DenoiseEngine engine;
+    engine.prepare (48000.0, size, 2, model);
+    EngineParams params;
+    params.modelIndex = model != nullptr ? 1 : 0;
+    params.vadGateEnabled = false;
+    std::mt19937 rng (1423);
+    std::uniform_real_distribution<float> noise (-0.09f, 0.09f);
+    bool same = true;
+    for (int first : { 0, 1 })
+    {
+        if (first == 1)
+            engine.reset();
+
+        using State = std::unique_ptr<DenoiseState, decltype (&rnnoise_destroy)>;
+        State ref[] = { State (rnnoise_create (model), rnnoise_destroy),
+                        State (rnnoise_create (model), rnnoise_destroy) };
+        if (! ref[0] || ! ref[1])
+        {
+            check (false, "silent lead reference states");
+            return;
+        }
+        float previous[2][size] {};
+        float blank[size] {};
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            for (int i = 0; i < 5; ++i)
+                rnnoise_process_frame (ref[ch].get(), previous[ch], blank);
+        }
+
+        bool heard[2] {};
+        for (int frame = 0; frame < 124; ++frame)
+        {
+            float input[2][size] {}, output[2][size];
+            const float* src[] = { input[0], input[1] };
+            float* dst[] = { output[0], output[1] };
+            if (frame == 25)
+                input[first][size - 1] = 0.000004f;
+            if ((frame >= 30 && frame < 52) || frame >= 92)
+                for (auto& x : input[first])
+                    x = noise (rng);
+            if (frame >= 71)
+                for (auto& x : input[1 - first])
+                    x = noise (rng);
+
+            params.gainFloor = frame % 3 == 0 ? 0.0f : 0.09f;
+            engine.process (src, dst, size, params);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                // The frame FIFO adds one hop to RNNoise's own delay.
+                for (int j = 0; j < size; ++j)
+                {
+                    same &= output[ch][j] == previous[ch][j] * (1.0f / 32767.0f);
+                    heard[ch] |= std::abs (output[ch][j]) > 0.001f;
+                    input[ch][j] *= 32767.0f;
+                }
+                rnnoise_set_gain_floor (ref[ch].get(), params.gainFloor);
+                rnnoise_process_frame (ref[ch].get(), previous[ch], input[ch]);
+            }
+        }
+        same &= heard[0] && heard[1];
+    }
+    check (same, "empty channels, staggered connections and pauses match continuous RNNoise",
+           params.modelIndex);
+}
+
 double rms (const std::vector<float>& v, size_t from, size_t to)
 {
     double sum = 0.0;
@@ -400,6 +471,7 @@ int main()
 {
     checkUnavailableModel();
     checkInitialLevels (0, nullptr);
+    checkSilentLead (nullptr);
     checkStereoHistory (48000.0, nullptr);
     checkStreamReset (48000.0, nullptr);
     // --- Defaults: VAD threshold 60 % (not werman's 85 %) -------------------
@@ -834,6 +906,7 @@ int main()
                 checkModelTiming (rate, model);
             }
             checkInitialLevels (1, model);
+            checkSilentLead (model);
             checkModelReturn (0, model);
             checkModelReturn (1, model);
             rnnoise_model_free (model);

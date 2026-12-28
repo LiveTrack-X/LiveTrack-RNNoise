@@ -376,6 +376,68 @@ void checkAutomaticSource()
     check (run (router, 0.4f, -0.4f, 480) == 0.0f, "opposite equal inputs cancel in Average");
 }
 
+void checkLateStart()
+{
+    using Phase = StartupEnvelope::Phase;
+    bool matched = true;
+    for (int mode : { StartupEnvelope::off, StartupEnvelope::soft, StartupEnvelope::quiet })
+        for (bool wait : { false, true })
+            for (int prefix : { 1, 1439, 1440, 1465, 1488, 6241, 6983, 10037 })
+            {
+                // Restore the preset before any real input. The absolute
+                // timeline still belongs to the host when On signal is off.
+                StartupEnvelope a, b;
+                a.start (mode, 1440, 48000.0, wait);
+                b.start (StartupEnvelope::quiet, 1440, 48000.0, ! wait);
+                juce::AudioBuffer<float> zeros (1, prefix);
+                zeros.clear();
+                for (auto* e : { &a, &b })
+                {
+                    const int skip = e->leadingSilence (zeros.getArrayOfReadPointers(), 1, prefix, 1440);
+                    e->apply (nullptr, 0, prefix, false, skip);
+                    matched = matched && e->beforeSignal();
+                }
+                b.restore (mode, 1440, 48000.0, wait);
+                matched = matched && a.phase() == b.phase();
+                constexpr int size = 8111;
+                juce::AudioBuffer<float> values (2, size);
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    auto& e = ch == 0 ? a : b;
+                    auto* data = values.getWritePointer (ch);
+                    std::fill_n (data, size, 1.0f);
+                    data[0] = 1.e-13f;
+                    const float* first[] { data };
+                    const int skip = e.leadingSilence (first, 1, size, 1440);
+                    matched = matched && ! e.beforeSignal() && skip == 0;
+                    e.apply (&data, 1, size, true, skip);
+                    matched = matched && e.phase() == Phase::complete;
+                    e.restore (StartupEnvelope::quiet, 6240, 48000.0, true);
+                    matched = matched && e.phase() == Phase::complete && ! e.beforeSignal();
+                }
+                matched = matched && std::equal (values.getReadPointer (0), values.getReadPointer (0) + size,
+                                                  values.getReadPointer (1));
+            }
+    check (matched, "late settings preserve host time or wait for input exactly once");
+
+    ChannelRouting route;
+    juce::AudioBuffer<float> bus (2, 32);
+    bus.clear();
+    route.prepare (48000.0);
+    route.setBlockMode (false, ChannelRouting::average, bus);
+    route.setBlockMode (true, ChannelRouting::leftOnly, bus);
+    bus.setSample (1, 0, 0.25f);
+    route.setBlockMode (true, ChannelRouting::leftOnly, bus);
+    auto fold = [&] { route.foldInput (bus.getWritePointer (0), bus.getWritePointer (1), bus.getNumSamples()); };
+    fold();
+    check (bus.getMagnitude (0, 32) == 0.0f, "discarded input does not reach the selected signal");
+    std::fill_n (bus.getWritePointer (1), 32, 0.25f);
+    route.setBlockMode (true, ChannelRouting::rightOnly, bus);
+    fold();
+    check (bus.getSample (0, 0) > 0.0f && bus.getSample (0, 31) < 0.02f,
+           "source switches still ramp after activity on a discarded input");
+}
+
 void checkStartupLatency()
 {
     // A late restore grows the delay by 100 ms, drops it again partway
@@ -758,6 +820,7 @@ int main (int argc, char** argv)
     checkAutomaticSource();
     checkStartup();
     checkStartupLatency();
+    checkLateStart();
     checkFirstSignal();
     const bool showStatuses = argc == 3 && juce::String::fromUTF8 (argv[1]) == "--status";
     const auto previews = showStatuses ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File{};

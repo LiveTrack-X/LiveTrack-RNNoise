@@ -266,13 +266,13 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     onSignalButton.setComponentID ("startupOnSignal");
     onSignalButton.setTitle ("Start on first input signal");
     onSignalButton.setWantsKeyboardFocus (true);
-    describe (onSignalButton, "Wait through digital silence before starting Soft or Quiet. The first non-zero input starts the fade once. Quiet can mute the first word.");
+    describe (onSignalButton, "Wait through digital silence before starting Soft or Quiet. The first non-zero sample on the selected input starts the timer once. Quiet can mute the first word.");
     sourceCombo.setComponentID ("monoSource");
     sourceCombo.setName ("Mono Source");
     startupCombo.setComponentID ("startup");
     startupCombo.setName ("Startup");
     describe (sourceCombo, "Average uses half of each input. Auto L/R keeps a single active input at full level. Left or Right selects one input.");
-    describe (startupCombo, "At the next audio start, Soft fades in for 1 ms after the reported delay. Quiet adds 100 ms of silence and a 20 ms fade. Off preserves the onset.");
+    describe (startupCombo, "Soft fades in for 1 ms after the reported delay. Quiet adds 100 ms of silence and a 20 ms fade. Off preserves the onset. Changes after input begins apply at the next audio start.");
     for (auto* button : { &monoButton, &stereoButton })
     {
         button->setClickingTogglesState (true);

@@ -29,9 +29,11 @@ host buffers. Before the audio engine is ready it shows two dashes.
 **시작 순간의 잡음**은 기본 `Startup → Soft (1 ms)`가 처리 지연만큼
 출력을 무음으로 유지한 뒤 부드럽게 엽니다. 잡음이 더 오래 지속된다면
 `Quiet (120 ms)`를 선택하세요. 호스트가 먼저 무음만 보내는 경우에는
-**On signal**을 켜고 저장한 뒤 오디오를 다시 준비하세요. 마이크에 처음
-신호가 들어올 때부터 시간을 셉니다. Quiet은 첫 100 ms의 말소리도 지우므로
+**On signal**을 켜세요. 선택한 입력에 처음 신호가 들어올 때부터 시간을 셉니다.
+켜기 전에 신호가 들어왔다면 설정을 저장하고 오디오를 다시 준비하세요.
+Quiet은 첫 100 ms의 말소리도 지우므로
 첫 음절이 중요하면 **Soft + On signal**로 시작하세요.
+호스트가 무음부터 보내고 나중에 설정을 복원해도 첫 입력 전까지 반영합니다.
 시작 무음 중 Lookahead나 게이트 설정이 바뀌면 새 지연에 맞춰 엽니다.
 `Waiting for signal`은 선택한 입력의 첫 신호를 기다리는 상태입니다.
 `Restart audio for Startup`이 보이면 오디오를 다시 초기화해야 새 설정이 적용됩니다.
@@ -48,6 +50,7 @@ host buffers. Before the audio engine is ready it shows two dashes.
 저장한 값이 적용됩니다. 게이트가 닫힐 때만 첫소리가 약해지면 Threshold도 확인하세요.
 [설정별 비교와 한계](docs/DEFAULTS.ko.md) · [werman 기본값과 비교](docs/WERMAN_COMPARISON.ko.md)
 · [내 목소리로 100%와 97% 비교](docs/WERMAN_COMPARISON.ko.md#목소리를-먼저-비교하려면)
+· [크게 남는 타건과 클릭 비교](docs/WERMAN_COMPARISON.ko.md#소리가-큰-타건과-클릭을-따로-보면)
 
 [시작 무음이 있는 V1과 werman 기본값을 비교했습니다](docs/WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교).
 작은 한국어 말과 무선 키보드가 겹친 24문장(1,050자)에서 글자 오류는
@@ -258,7 +261,9 @@ means a sample above −100 dBFS in magnitude. Each side stays active
 for 250 ms after its last such sample. When neither side is active and
 the other input is exactly zero, even a first sample at or below
 −100 dBFS passes at unity. It does not start the 250 ms timer.
-Mode and source changes use a 10 ms transition.
+During initial digital silence on both channels, restoring a channel
+choice takes effect immediately. Once either input carries a signal,
+mode and source changes use a 10 ms transition.
 
 In a Windows VST3 check, the Auto L/R output matched a true mono
 track sample for sample on both outputs in all 264 cases. We put
@@ -317,17 +322,22 @@ In Mono, only the chosen or folded signal counts. This is a one-time
 check for digital silence. Even faint room noise can start it.
 It does not wait for speech or for the VAD gate to open.
 
-The plug-in reads both choices on the first non-empty block after audio preparation
-or an explicit host reset. When a VST3 host disables processing with
+**Presets restored after startup.** A host may send silence while
+restoring a project. You can still change Startup and On signal until
+the first nonzero sample reaches the selected input. With On signal off,
+time already spent processing that silence counts toward the mute and
+fade. Turning it on during the silence makes the timer wait for input.
+Once the selected signal starts, later changes apply on the next reset.
+
+When a VST3 host disables processing with
 `setProcessing(false)`, the next stream starts with fresh input detection,
 silent model history, empty delay queues and the saved gate and Mix settings.
 This also applies with Startup Off. Resetting uses state prepared ahead of
 time and does not reload the model.
 
-Some hosts keep processing during transport stops. In a continuous stream,
+Some hosts keep processing during transport stops. After input begins,
 pauses between words, gate openings and parameter changes do not restart
-the fade. Save the choice and reinitialize the plug-in to try it. A host can
-prepare audio before transport starts.
+the fade. Save the choice and reinitialize the plug-in to try it.
 Explicit Bypass and Mix 0% skip the fade. Before preparation, after
 release, at unsupported rates or with an inconsistent channel count,
 the processor outputs silence unless Bypass is explicitly on. The
@@ -362,6 +372,14 @@ the muted samples against zero and the signal after the fade against the
 same automation with Startup Off. One case shortens the delay in the
 middle of a 48 kHz frame with 350 samples still buffered.
 
+The same test compares 48 delayed preset restores to having the
+settings in place from the start. In a larger Windows check with
+44.1, 48 and 96 kHz input, all 288 late On signal changes and all
+720 late routing changes matched the corresponding reference exactly.
+On the previous Windows VST3 at `247912d`, 288 and 336 cases respectively
+produced differences. These tests use deliberate parameter changes.
+They cannot identify the source of a particular sound in a live setup.
+
 You can [check startup locally](tools/compare_startup.py) at 48 kHz.
 Use the [comparison tool dependencies](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
 and your own trusted VST3. The test runs without audio playback.
@@ -390,6 +408,12 @@ with the same keyboard in all three. If consonants, soft syllables or
 sung tails weaken, leave MAX selected and compare **97% Mix**. This
 blends 3% aligned input with 97% processed audio by amplitude. It
 does not imply that only 3% of the noise survives.
+
+To compare brief hits, [measure the same phrases at three device levels](docs/WERMAN_COMPARISON.ko.md#같은-목소리에서-타건-세기만-바꾸려면).
+The [local tool](tools/compare_strength.py) keeps the speech fixed and
+tests full, half and quarter keyboard or mouse amplitude. It reports
+5 ms residual levels alongside estimates of voice loss. It saves
+aggregate measurements and plug-in settings without audio or event times.
 
 If you have only a clean voice recording, the [voice-only
 check](tools/compare_phrases.py) marks soft starts and endings for review.
@@ -513,6 +537,14 @@ upstream function. The 960-point analysis and synthesis FFT uses four
 SSE2 lanes on these builds. It retains the original twiddle factors
 and arithmetic order. The weights, mix and reported latency stay the same.
 See the [VST3 timing comparison](docs/WERMAN_COMPARISON.ko.md#960점-fft-최적화와-vst3-직접-측정).
+
+**Empty inputs.** During preparation V1 verifies that one more frame of
+digital silence leaves the model state unchanged and produces zero audio
+and zero speech probability. If that check succeeds, the engine skips
+repeated inference on a channel that has received only exact zeros.
+The first nonzero frame uses normal processing. Later pauses preserve
+the full history. This also leaves the gate, mix, startup envelope and
+host timing active during the lead-in.
 
 Use the CMake option above to disable the x64 optimizations.
 Enable the regression tests with `-DLIVETRACK_RNNOISE_BUILD_TESTS=ON`.

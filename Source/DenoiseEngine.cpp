@@ -191,29 +191,36 @@ void DenoiseEngine::prepare (double hostSampleRate, int maxBlockSize, int channe
     if (numChannels == 2)
         stereoWork = livetrack_create_pair (channels[0].states[1], channels[1].states[1]);
 
-    // Prime analysis history with silence. RNNoise skips its recurrent
-    // layers on silent input, so their first active frame still starts at zero.
-    {
-        float silent[kFrameSize] = {};
-        float dummy[kFrameSize];
-        for (auto& c : channels)
-            for (auto* st : c.states)
-                if (st != nullptr)
-                    for (int i = 0; i < 5; ++i)
-                        rnnoise_process_frame (st, dummy, silent);
-    }
-
-    // As with the mono-to-stereo fork, RNNoise v0.2 keeps its mutable
-    // history inline. Save each warmed state once, never across model
-    // lifetimes. Host reset can then run on the audio thread without
-    // allocating, parsing weights or executing the five warm-up frames.
+    // Prime the same five frames as before. The last frame also tests
+    // whether another zero frame would leave the entire state unchanged.
+    // A different implementation can always take the regular path.
+    float silent[kFrameSize] = {};
+    float dummy[kFrameSize];
+    silentStateIsFixed = true;
     for (int i = 0; i < 2; ++i)
-        if (const auto* st = channels[0].states[i])
-        {
-            auto& initial = initialState[i];
-            initial.resize (static_cast<size_t> (rnnoise_get_size()));
-            std::memcpy (initial.data(), st, initial.size());
-        }
+    {
+        auto& initial = initialState[i];
+        if (channels[0].states[i] == nullptr)
+            continue;
+
+        initial.resize (static_cast<size_t> (rnnoise_get_size()));
+        for (auto& c : channels)
+            if (auto* st = c.states[i])
+            {
+                for (int j = 0; j < 4; ++j)
+                    rnnoise_process_frame (st, dummy, silent);
+
+                std::memcpy (initial.data(), st, initial.size());
+                const auto vad = rnnoise_process_frame (st, dummy, silent);
+                if (vad != 0.0f || std::memcmp (dummy, silent, sizeof (silent)) != 0
+                    || std::memcmp (initial.data(), st, initial.size()) != 0)
+                    silentStateIsFixed = false;
+            }
+
+        // V0.2 keeps the mutable history inline. Reset restores the
+        // original channel-zero state, including on the regular path.
+        std::memcpy (initial.data(), channels[0].states[i], initial.size());
+    }
 
     frameQueue.assign (64, Frame {});
     mixSmooth = static_cast<float> (std::exp (-1.0 / (48000.0 * 0.010)));    // 10 ms
@@ -228,6 +235,7 @@ void DenoiseEngine::resetQueues() noexcept
     currentRetroBlocks = 0;
     currentModel = 0;
     sharedHistory = numChannels == 2;
+    initialSilenceMask = silentStateIsFixed ? (1 << numChannels) - 1 : 0;
     inputFifoWrite = 0;
     frameIndex = 0;
     lastVoiceFrame = 0;
@@ -362,8 +370,11 @@ void DenoiseEngine::processFrame (const EngineParams& params)
     if (wanted != currentModel)
     {
         if (frameIndex != 0)
+        {
+            initialSilenceMask = 0;
             for (int ch = 0; ch < (sharedHistory ? 1 : numChannels); ++ch)
                 livetrack_continue_stream (channels[ch].states[wanted], channels[ch].states[currentModel]);
+        }
         currentModel = wanted;
     }
 
@@ -381,6 +392,16 @@ void DenoiseEngine::processFrame (const EngineParams& params)
     }
 
     const int streams = sharedHistory ? 1 : numChannels;
+    if (initialSilenceMask != 0)
+    {
+        // Track both inputs, including a silent side that may be connected
+        // later. Even one nonzero sample retires its bit until a host reset.
+        static constexpr float silence[kFrameSize] = {};
+        for (int ch = 0; ch < numChannels; ++ch)
+            if ((initialSilenceMask & (1 << ch)) != 0
+                && std::memcmp (channels[ch].inputFifo, silence, sizeof (silence)) != 0)
+                initialSilenceMask &= ~(1 << ch);
+    }
     // This queue slot is free. Use its two dry buffers for the scaled
     // inputs until we fill them from the time-aligned history below.
     auto& input = frame.dry;
@@ -389,13 +410,18 @@ void DenoiseEngine::processFrame (const EngineParams& params)
             input[ch][j] = channels[ch].inputFifo[j] * kScale;
 
     float maxVad = 0.0f;
-    if (streams == 2 && currentModel == 1)
+    if (streams == 2 && currentModel == 1 && initialSilenceMask == 0)
         maxVad = livetrack_process_pair (stereoWork, channels[0].states[1], channels[1].states[1],
                                          frame.wet[0], frame.wet[1], input[0], input[1]);
     else
         for (int ch = 0; ch < streams; ++ch)
-            maxVad = std::max (maxVad, rnnoise_process_frame (channels[ch].states[currentModel],
-                                                              frame.wet[ch], input[ch]));
+        {
+            if ((initialSilenceMask & (1 << ch)) != 0)
+                std::memset (frame.wet[ch], 0, sizeof (frame.wet[ch]));
+            else
+                maxVad = std::max (maxVad, rnnoise_process_frame (channels[ch].states[currentModel],
+                                                                  frame.wet[ch], input[ch]));
+        }
 
     for (int ch = 0; ch < numChannels; ++ch)
     {

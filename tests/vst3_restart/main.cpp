@@ -561,6 +561,54 @@ void checkRouting (Module& module, int rate, int latency)
     }
 }
 
+// A host may start processing silence before applying channel and startup
+// automation. Compare against the same preset present at sample zero.
+// In the one-sided cases the first active block also restores the routing.
+void checkLatePreset (Module& module, int rate, int latency)
+{
+    Instance instance;
+    instance.open (module, rate, 2);
+    const int length = rate / 3;
+    for (bool inPlace : { false, true })
+        for (bool right : { false, true })
+            for (bool quiet : { false, true })
+                for (bool restoreRoute : { false, true })
+                {
+                    auto mic = instance.signal (length, 5);
+                    std::fill_n (mic.begin() + (right ? 0 : length), length, 0.0f);
+                    mic[right ? length : 0] = 0.04f;
+
+                    auto render = [&] (bool late)
+                    {
+                        instance.restart (0);
+                        Changes initial, restored;
+                        const double mode = quiet ? 1.0 : 0.5;
+                        initial.set (parameter ("startup"), late && ! restoreRoute ? 0.5 : mode);
+                        initial.set (parameter ("startupOnSignal"), late && ! restoreRoute ? 0.0 : 1.0);
+                        initial.set (parameter ("channelMode"), late && restoreRoute ? 0.0 : 1.0);
+                        initial.set (parameter ("monoSource"), late && restoreRoute ? 0.0 : 1.0 / 3.0);
+                        restored.set (parameter ("startup"), mode);
+                        restored.set (parameter ("startupOnSignal"), 1.0);
+                        restored.set (parameter ("channelMode"), 1.0);
+                        restored.set (parameter ("monoSource"), 1.0 / 3.0);
+
+                        const std::vector<float> empty (2 * (rate / 4 + 17));
+                        require (instance.run (empty, inPlace, &initial) == empty, "nonzero preset pre-roll");
+                        return instance.run (mic, inPlace, &restored);
+                    };
+
+                    const auto reference = render (false);
+                    const auto end = reference.begin() + length;
+                    const auto first = reference.begin() + latency + (quiet ? rate / 10 : 0);
+                    require (std::all_of (reference.begin(), first, [] (float v) { return v == 0.0f; }),
+                             "early audio in preset reference");
+                    require (std::any_of (first, end, [] (float v) { return std::abs (v) > 0.001f; }),
+                             "late preset reference missing audio");
+                    require (std::equal (reference.begin(), end, end), "preset reference not mono");
+                    require (render (true) == reference, "late preset changed the first signal");
+                }
+}
+
 void check (Module& module, int rate, int channels, uint32 latency)
 {
     std::printf ("%d Hz, %d channel(s), expected delay %u\n", rate, channels, latency);
@@ -627,6 +675,10 @@ int main (int argc, char** argv)
         checkStartupAutomation (module, 44100, 1478);
         checkStartupAutomation (module, 96000, 3104);
         checkOutputDrain (module);
+        checkLatePreset (module, 48000, 1440);
+        checkLatePreset (module, 44100, 1478);
+        checkLatePreset (module, 96000, 3104);
+        std::puts ("PASS: 48 late preset restores during digital pre-roll");
         std::puts ("PASS: 48 startup latency changes and 1 mid-frame drain");
         std::puts ("PASS: 72 VST3 restarts, 6 model round trips, 24 Bypass transitions, 48 one-sided inputs");
         return 0;
