@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>발성과 타건 비교 · LiveTrack RNNoise</title>
+<style>
+:root{color-scheme:dark;--bg:#0a1016;--card:#111e27;--line:#2b3e48;--ink:#f2f8fb;--sub:#acc0c9;--teal:#75e5c7;--cold:#92bff5;--warm:#ffc084;font:16px/1.7 system-ui,"Malgun Gothic",sans-serif}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);margin:0;word-break:keep-all;overflow-wrap:anywhere}
+main{width:min(1080px,94%);margin:auto;padding:28px 8px 64px}header,.head,.bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header{font-size:15px;font-weight:650}header svg{color:var(--teal)}header span{margin-left:auto;color:var(--sub);font-weight:500;font-size:13px}
+h1{margin:44px 0 8px;letter-spacing:-.04em;font-size:clamp(30px,4vw,44px);line-height:1.2}
+h2{font-size:22px;letter-spacing:-.03em;margin:0}p{margin:.6em 0;color:var(--sub)}.lead{max-width:760px}
+.panel{margin-top:28px;padding:24px;border-radius:16px;border:1px solid var(--line);background:var(--card)}
+.controls{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:16px}
+label{display:grid;color:var(--sub);font-size:14px;font-weight:550;gap:7px;min-width:0}
+select,button{background:#09131b;color:var(--ink);font:inherit;font-size:16px;min-width:0;width:100%;border-radius:8px;padding:0 12px;border:1px solid #3d5663;height:46px;cursor:pointer}
+button{display:grid;place-items:center;width:46px;color:var(--teal)}button:hover,select:hover{border-color:var(--teal)}
+:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:22px;padding-top:22px;border-top:1px solid var(--line)}
+.card span,.card small{display:block;color:var(--sub);font-size:14px}.card b{display:block;color:var(--teal);font-size:28px;line-height:1.55;letter-spacing:-.03em}
+.cards,.grid{font-variant-numeric:tabular-nums}.grid{display:grid;gap:2px}
+section{margin-top:38px}.head{justify-content:space-between}.head label{width:min(100%,245px)}
+.line{display:grid;gap:8px;grid-template-columns:1.8fr .73fr .73fr 1.36fr 1.2fr .65fr;align-items:center;text-align:right;padding:14px 6px;border-bottom:1px solid var(--line);font-size:15px}
+.line>:first-child{text-align:left;font-weight:600}.line.headings{color:var(--sub);font-size:13px;font-weight:500;padding-top:10px}.line .nums{color:var(--cold);white-space:nowrap}
+.track{height:3px;background:#374b57;position:relative;border-radius:4px}.track:before{content:"";position:absolute;height:16px;top:-7px;left:50%;background:var(--sub);width:1px}
+.track i{position:absolute;background:var(--cold);height:5px;top:-1px;border-radius:4px}.track b{position:absolute;top:-4px;background:var(--ink);width:11px;height:11px;border-radius:50%;transform:translateX(-50%)}
+.hint,footer,details{font-size:14px;color:var(--sub)}#sample{border-left:2px solid var(--warm);padding:0 12px;margin:16px 0 0;color:var(--warm)}
+details{margin-top:32px;border-top:1px solid var(--line);padding:20px 0}summary{cursor:pointer;color:var(--ink);font-weight:600}
+a{color:var(--teal);text-underline-offset:4px}
+@media(max-width:820px){.line{grid-template-columns:1.5fr .8fr .8fr 1.15fr .6fr}.line>:nth-child(4){display:none}.panel{padding:18px}.card b{font-size:24px}}
+@media(max-width:635px){main{padding:20px 6px}.controls{grid-template-columns:1fr 42px;gap:10px}.controls label:last-child{grid-column:1/2;grid-row:2}button{grid-row:1/3;grid-column:2;align-self:center;width:42px;padding:0;transform:rotate(90deg)}.cards{grid-template-columns:1fr;gap:14px}.card{display:grid;grid-template-columns:1fr auto;align-items:center}.card b{grid-area:1/2/3/3;font-size:22px}.card span,.card small{font-size:13px}.line.headings{display:none}.line{grid-template-columns:1fr 1fr auto;gap:6px;padding:15px 0}.line>:first-child{grid-column:1/3;text-align:left}.line>:nth-child(6){grid-area:1/3;color:var(--sub);font-size:13px}.line>:nth-child(2),.line>:nth-child(3){text-align:left}.line>:nth-child(2):before,.line>:nth-child(3):before,.line>:nth-child(5):before{content:attr(data-label);display:block;font-size:12px;color:var(--sub)}.line .nums{font-size:14px}.head label{width:100%}h1{margin-top:32px}}
+@media(max-width:375px){.card{display:block}.line{font-size:14px}.line .nums{font-size:13px}.panel{padding:13px}main{width:96%}}
+</style>
+</head><body>
+<main>
+<header><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M2 12v3M7 7v12M13 2v22M19 5v16M24 10v6"/></svg>LiveTrack RNNoise<span id="total"></span></header>
+<h1>말소리와 타건이 겹칠 때</h1>
+<p class="lead">비교 기준과 후보를 골라 목소리가 얼마나 남고 장치 소리가 얼마나 줄었는지 확인하세요. 한 문장을 여러 번 녹음했다면 먼저 그 문장 안에서 평균을 냅니다.</p>
+<div class="panel">
+<div class="controls">
+<label>비교 기준<select id="left"></select></label>
+<button id="swap" title="기준과 후보 바꾸기" aria-label="기준과 후보 바꾸기"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg></button>
+<label>비교 후보<select id="right"></select></label>
+</div>
+<div class="cards" aria-live="polite" id="cards"></div>
+<p class="hint" id="sample" hidden></p>
+</div>
+<section><h2>목소리와 장치 소리</h2>
+<p class="hint">변화량은 후보에서 기준을 뺀 값입니다. 점은 평균 차이, 선은 95% 구간입니다. 각 행의 눈금은 다릅니다.</p>
+<div class="grid" id="overall"></div></section>
+<section>
+<div class="head"><h2>높은 음과 자음</h2><label>목소리와 장치가 겹친 대역<select id="band">
+<option value="300_3000">300 Hz ~ 3 kHz</option><option value="3000_7600" selected>3 ~ 7.6 kHz</option><option value="8000_12000">8 ~ 12 kHz</option><option value="12000_16000">12 ~ 16 kHz</option>
+</select></label></div>
+<p class="hint">선택한 대역에 목소리나 장치 에너지가 부족하면 일부 지표를 계산할 수 없습니다. 표의 마지막 열에서 각 지표를 계산한 독립 단위 수를 확인하세요.</p>
+<div class="grid" id="spectrum"></div>
+</section>
+<section><h2>장치 소리를 섞기 전</h2><p class="hint">깨끗한 음성만 통과시킨 결과입니다. 첫소리와 끝음은 발성이 감지된 처음과 마지막 120 ms 안에서 비교합니다.</p><div class="grid" id="clean"></div></section>
+<details open><summary>수치를 읽는 방법</summary>
+<p>목소리와 장치 변화는 두 원음 성분의 크기 추정값입니다. 목소리는 0 dB 근처에서 원래 크기에 가깝고, 장치는 음수 방향으로 갈수록 더 많이 줄어듭니다. SNR은 기준 음성과 비교한 값이며 클수록 좋습니다.</p>
+<p>추가 약화는 두 설정 모두 깨끗한 음성을 6 dB 이내로 보존한 구간 중 장치 소리를 섞은 뒤 각 설정에서 6 dB 넘게 더 줄어든 비율입니다. 약화율의 차이는 %p로 표시합니다.</p>
+<p>같은 입력의 두 결과를 짝지어 독립 단위별 차이를 20,000번 복원 추출했습니다. 구간에 0이 포함되면 차이의 방향은 불확실합니다. 표본을 늘리거나 다른 화자와 장치에서도 시험해 보세요. 여러 지표를 동시에 비교한 데 대한 보정은 하지 않았습니다.</p>
+<p>명료도와 자연스러움은 같은 음량에서 직접 들어 보세요. 소음 억제 후에도 타건 소리가 남을 수 있습니다. 민감한 내용을 입력할 때는 송출 앱에서 마이크를 음소거하세요.</p>
+</details>
+<footer><a href="summary.json" download>측정 결과와 플러그인 설정 저장</a></footer>
+</main>
+<script type="application/json" id="measurements">__RESULTS__</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const report = JSON.parse(el("measurements").textContent);
+const labels = {v1_100:"V1 · MAX 100%", v1_97:"V1 · MAX 97%", werman:"werman 기본값",
+                candidate_100:"후보 · MAX 100%", candidate_97:"후보 · MAX 97%"};
+const names = [...new Set(report.pairs.flatMap(row => [row.left, row.right]))];
+const left = el("left"), right = el("right");
+left.replaceChildren(...names.map(k => new Option(labels[k], k)));
+left.value = names.includes("candidate_100") ? "v1_100" : names.includes("werman") ? "werman" : "v1_100";
+function select(value) {
+  right.replaceChildren(...names.filter(k => k !== left.value).map(k => new Option(labels[k], k)));
+  right.value = value;
+}
+select(names.includes("candidate_100") ? "candidate_100" : left.value === "werman" ? "v1_100" : "v1_97");
+el("total").textContent = report.recordings + "개 녹음 · " + report.units + "개 독립 단위";
+const format = (v, signed=false) => v === null ? "—" :
+  (signed && v >= .005 ? "+" : "") + (Math.abs(v) < .005 ? 0 : v).toFixed(2).replace("-", "−");
+let previous;
+function view() {
+  previous = left.value;
+  const forward = report.pairs.find(r => r.left === left.value && r.right === right.value);
+  const row = forward || report.pairs.find(r => r.right === left.value && r.left === right.value);
+  function get(key) {
+    const s = row.metrics[key];
+    if (forward) return s;
+    return {units:s.units, left:s.right, right:s.left, delta:s.delta === null ? null : -s.delta,
+            interval95:s.interval95 && [-s.interval95[1], -s.interval95[0]]};
+  }
+  const card = (name, key) => {
+    const r = get(key);
+    const value = v => v === null ? "—" : format(v) + " dB";
+    return '<div class="card"><span>' + name + '</span><b>' + value(r.right) +
+           '</b><small>기준 ' + value(r.left) + '</small></div>';
+  };
+  el("cards").innerHTML = card("겹친 구간 SNR", "mixed.overlap_snr_db")
+    + card("목소리 변화", "mixed.voice_gain_db") + card("장치 변화", "mixed.device_gain_db");
+  const sample = el("sample");
+  sample.hidden = report.units >= 10;
+  sample.textContent = report.units === 1 ? "독립 단위가 하나여서 구간 추정은 생략했습니다." :
+    "독립 단위 수가 적어 한두 녹음에 따라 결과가 크게 바뀔 수 있습니다.";
+  function line(title, key) {
+    const r = get(key), pct = key.endsWith("_pct");
+    const interval = r.interval95;
+    let track = "", bounds = "—";
+    if (interval) {
+      const [lo, hi] = interval;
+      const scale = Math.max(.01, Math.abs(lo), Math.abs(hi), Math.abs(r.delta));
+      const pos = z => 50 + 44 * z / scale;
+      track = '<div class="track"><i style="left:' + pos(lo) + '%;width:' + (pos(hi)-pos(lo))
+        + '%"></i><b style="left:' + pos(r.delta) + '%"></b></div>';
+      bounds = format(lo,true) + " ~ " + format(hi,true);
+    }
+    return '<div class="line" data-key="' + key + '"><span>' + title + (pct ? " (%)" : " (dB)")
+      + '</span><span data-label="기준">' + format(r.left) + '</span><span data-label="후보">' + format(r.right)
+      + '</span><span aria-hidden="true">' + track + '</span><span class="nums" data-label="차이 · 95% 구간">'
+      + format(r.delta,true) + (pct && r.units ? " %p" : "") + '<br>' + bounds + '</span><span>'
+      + r.units + " / " + report.units + "</span></div>";
+  }
+  function table(id, fields) {
+    el(id).innerHTML = '<div class="line headings"><span>지표</span><span>기준</span><span>후보</span>'
+      + '<span>평균 차이</span><span>차이 · 95% 구간</span><span>단위 수</span></div>'
+      + fields.map(([title,key]) => line(title,key)).join("");
+  }
+  table("overall", [["겹친 구간 SNR","mixed.overlap_snr_db"],["목소리 변화","mixed.voice_gain_db"],
+    ["장치 변화","mixed.device_gain_db"],["약해진 음성 구간 (>6 dB)","overlap.below_6db_pct"],
+    ["두 설정의 공통 구간에서 추가 약화","extra_voice_drop_pct"],["장치 RMS 변화","overlap.device_rms_gain_db"],
+    ["장치 변화 90백분위","overlap.device_p90_gain_db"]]);
+  const band = el("band").value + ".";
+  table("spectrum", [["혼합 SNR",band+"mixed_snr_db"],["약해진 음성 구간 (>6 dB)",band+"below_6db_pct"],
+    ["장치 RMS 변화",band+"device_rms_gain_db"],["깨끗한 음성 SNR",band+"clean_snr_db"]]);
+  table("clean", [["음성 SNR","clean.active_snr_db"],["첫소리 변화","clean.onset_gain_db"],
+    ["끝음 변화","clean.tail_gain_db"],["크게 약해진 구간 (>12 dB)","clean.loss_over_12_db_pct"]]);
+}
+left.addEventListener("change", () => { select(left.value === right.value ? previous : right.value); view(); });
+right.addEventListener("change", view);
+el("band").addEventListener("change", view);
+el("swap").addEventListener("click", () => { left.value = right.value; select(previous); view(); });
+view();
+</script></body></html>

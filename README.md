@@ -73,6 +73,12 @@ help check for loss of high frequencies even when the overall
 signal-to-noise ratio improves. A 16 kHz source cannot test the upper
 two bands.
 
+For multiple takes, [compare a CSV of recording pairs](docs/WERMAN_COMPARISON.ko.md#여러-문장과-마이크를-함께-비교하려면).
+Group microphones by sentence to give each sentence equal weight.
+The offline report lets you swap settings, inspect frequency bands and
+check how many sentences support each estimate. It saves aggregate
+results and plug-in settings without input paths or audio.
+
 The Original entry in LiveTrack selects the stock Xiph weights inside
 this plug-in. The werman comparison loads a separate VST3.
 Add `--controls` to the [comparison command](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
