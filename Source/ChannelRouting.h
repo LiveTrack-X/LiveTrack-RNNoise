@@ -4,6 +4,7 @@
 
 #include <JuceHeader.h>
 #include <cmath>
+#include <cstring>
 
 namespace livetrack_rnnoise {
 
@@ -62,10 +63,8 @@ public:
     {
         for (int i = 0; i < length; ++i)
         {
-            if (selection == automatic)
-                detect (left[i], right[i]);
-
-            const float weight = balance.getNextValue();
+            const float weight = selection == automatic ? automaticWeight (left[i], right[i])
+                                                        : balance.getNextValue();
             const float mid = weight * left[i] + (1.0f - weight) * right[i];
             fold (left[i], right[i], mid, amount.getNextValue());
         }
@@ -76,6 +75,11 @@ public:
     // histories in the two resamplers and in the recurrent network.
     static void foldOutput (float* left, float* right, int length, Ramp ramp) noexcept
     {
+        // Once both outputs match, folding again can flush very quiet
+        // values when the processor halves them before summing.
+        if (! ramp.isSmoothing() && std::memcmp (left, right, sizeof (float) * static_cast<std::size_t> (length)) == 0)
+            return;
+
         for (int i = 0; i < length; ++i)
         {
             const float mid = 0.5f * left[i] + 0.5f * right[i];
@@ -100,7 +104,7 @@ private:
         leftHold = rightHold = 0;
     }
 
-    void detect (float left, float right) noexcept
+    float automaticWeight (float left, float right) noexcept
     {
         // Avoid following zero crossings or momentary gaps. A new phrase
         // after a long pause takes the first active side at unity gain.
@@ -109,13 +113,24 @@ private:
         leftHold = std::abs (left) > minimum ? hold : juce::jmax (0, leftHold - 1);
         rightHold = std::abs (right) > minimum ? hold : juce::jmax (0, rightHold - 1);
         if (leftHold == 0 && rightHold == 0)
-            return;
+        {
+            // Soft onsets can start below -100 dBFS. When the other
+            // channel is digitally silent, pass the first samples at
+            // unity without latching activity or changing the ramp.
+            const float current = balance.getNextValue();
+            if (right == 0.0f)
+                return 1.0f;
+            if (left == 0.0f)
+                return 0.0f;
+            return current;
+        }
 
         const float target = rightHold == 0 ? 1.0f : (leftHold == 0 ? 0.0f : 0.5f);
         if (fresh)
             balance.setCurrentAndTargetValue (target);
         else
             balance.setTargetValue (target);
+        return balance.getNextValue();
     }
 
     Ramp amount, balance;

@@ -233,8 +233,17 @@ and one silent channel. Average uses half of each channel, so a single
 mic loses 6.02 dB at the input to the model. Auto L/R uses the active
 side at unity and returns to Average when both are present. Activity
 means a sample above −100 dBFS in magnitude. Each side stays active
-for 250 ms after its last such sample. A fresh one-sided onset starts
-at full level. Mode and source changes use a 10 ms transition.
+for 250 ms after its last such sample. When neither side is active and
+the other input is exactly zero, even a first sample at or below
+−100 dBFS passes at unity. It does not start the 250 ms timer.
+Mode and source changes use a 10 ms transition.
+
+In a Windows VST3 check, the Auto L/R output matched a true mono
+track sample for sample on both outputs in all 264 cases. We put
+48 Korean speech mixtures and 18 test signals on the left and then
+on the right, with **On signal** off and on. The unused side was
+digitally silent. The check covers routing, not microphone gain or
+perceived speech quality.
 
 If the other input has a persistent noise floor, choose **Left only**
 or **Right only**. This also avoids cancellation when the two inputs

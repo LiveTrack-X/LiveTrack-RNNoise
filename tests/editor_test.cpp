@@ -352,13 +352,22 @@ void checkAutomaticSource()
     router.prepare (48000.0);
     router.setMode (true, true, ChannelRouting::automatic);
     check (run (router, 0.0f, 0.0f, 33) == 0.0f, "an initial pause stays silent");
+    check (run (router, 1.0e-9f, 0.0f, 1) == 1.0e-9f
+               && run (router, 0.0f, -1.0e-5f, 1) == -1.0e-5f,
+           "sub-threshold starts on a single connected side retain unity gain");
+    check (run (router, 1.0e-6f, -1.0e-6f, 1) == 0.0f,
+           "a tiny sample does not latch a side or replace the default balance");
     check (run (router, 0.4f, 0.0f, 1) == 0.4f, "left only starts at full level");
     check (run (router, 0.4f, 0.2f, 480) == 0.3f, "both inputs return to average");
     check (run (router, 0.4f, 0.0f, 11999) == 0.2f, "short gaps do not trigger a gain change");
     check (run (router, 0.4f, 0.0f, 480) == 0.4f, "silent side detection uses 250 ms plus transition");
-    check (run (router, 0.0f, 0.0f, 13000) == 0.0f && run (router, 0.0f, -0.2f, 1) == -0.2f,
+    check (run (router, 0.0f, 0.0f, 13000) == 0.0f
+               && run (router, 0.0f, -2.0e-7f, 4) == -2.0e-7f
+               && run (router, 0.0f, -0.2f, 1) == -0.2f,
            "a new phrase can start on the other channel");
     check (run (router, 0.000001f, -0.2f, 480) == -0.2f, "inaudible offset does not select the quiet input");
+    check (run (router, 0.000001f, 0.0f, 8) == 0.0f,
+           "the active channel holds through zero crossings on the selected side");
     router.setMode (true, false, ChannelRouting::leftOnly);
     check (run (router, 0.4f, 0.2f, 480) == 0.4f, "manual left ignores the other input");
     router.setMode (true, false, ChannelRouting::rightOnly);
