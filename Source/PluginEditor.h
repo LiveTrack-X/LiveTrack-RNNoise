@@ -70,13 +70,14 @@ private:
     juce::Label modelLabel, channelLabel, modeLabel, sourceLabel, startupLabel;
     juce::TextButton monoButton { "Mono" }, stereoButton { "Stereo" };
     juce::ComboBox modelCombo, sourceCombo, startupCombo;
+    juce::ToggleButton onSignalButton { "On signal" };
     juce::ToggleButton vadGateButton { "Enabled" };
 
     SliderField mix, attenuationLimit;
     SliderField threshold, grace, gateFloor, attack, release, retro;
 
     std::unique_ptr<ParameterState::ComboBoxAttachment> modelAttachment, sourceAttachment, startupAttachment;
-    std::unique_ptr<ParameterState::ButtonAttachment> bypassAttachment;
+    std::unique_ptr<ParameterState::ButtonAttachment> bypassAttachment, onSignalAttachment;
     std::unique_ptr<juce::ParameterAttachment> gateAttachment, channelAttachment;
 
     UpdateChecker updateChecker { *this };

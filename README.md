@@ -10,9 +10,10 @@ Standalone where supported) plug-in.
 [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · Installation, control roles,
 and tuning for speech, singing, and live monitoring.
 
-![V1 editor with latency, mono and stereo routing, startup, noise suppression and gate controls](docs/images/v1-editor.png)
+![V1 editor showing Mono selected on a stereo input, the On signal switch and the gate controls](docs/images/v1-editor.png)
 
-Hover over the model selector, sliders and switches for help. The
+The screenshot shows Mono selected on a stereo track. New instances
+start in Stereo. Hover over the model selector, sliders and switches for help. The
 **Latency** readout includes sample-rate conversion and active lookahead.
 It shows the delay reported to the host, excluding the audio device and
 host buffers. Before the audio engine is ready it shows two dashes.
@@ -25,8 +26,10 @@ host buffers. Before the audio engine is ready it shows two dashes.
 
 **시작 순간의 잡음**은 기본 `Startup → Soft (1 ms)`가 처리 지연만큼
 출력을 무음으로 유지한 뒤 부드럽게 엽니다. 잡음이 더 오래 지속된다면
-`Quiet (120 ms)`를 저장하고 오디오를 다시 준비하세요.
-처음 100 ms의 말소리도 함께 사라지니 첫 음절을 확인하세요.
+`Quiet (120 ms)`를 선택하세요. 호스트가 먼저 무음만 보내는 경우에는
+**On signal**을 켜고 저장한 뒤 오디오를 다시 준비하세요. 마이크에 처음
+신호가 들어올 때부터 시간을 셉니다. Quiet은 첫 100 ms의 말소리도 지우므로
+첫 음절이 중요하면 **Soft + On signal**로 시작하세요.
 [입력 선택과 시작 설정](docs/USER_GUIDE.ko.md#한쪽-마이크만-들릴-때)
 
 **타건 억제 기본값은 Attenuation Limit MAX, Mix 100%입니다.** 목소리가
@@ -190,7 +193,7 @@ input → channel selection → [resample to 48 kHz]
 ```
 
 The **Noise Suppression** panel contains Model, Mix, Attenuation Limit,
-Channel Mode, Mono Source and Startup. The **VAD Gate** panel controls
+Channel Mode, Mono Source, Startup and On signal. The **VAD Gate** panel controls
 how the output level changes between vocal passages. With **Enabled**
 off, all six gate controls are disabled, their settings are kept, and
 the additional Lookahead latency is removed. With **Enabled** on, the gate is applied
@@ -220,6 +223,7 @@ in parentheses where they changed.
 | Channel Mode | Mono / Stereo | Stereo | Preserves two independent channels with a linked gate, or folds the selected source to both outputs. A one-channel host bus stays mono. |
 | Mono Source | Average / Auto L/R / Left only / Right only | Average | Chooses the input to denoise in Mono on a stereo bus. Auto L/R keeps a single active side at full input level. |
 | Startup | Off / Soft (1 ms) / Quiet (120 ms) | Soft (1 ms) | Controls how output opens when the host prepares audio. The model receives input from sample zero. |
+| On signal | On / Off | Off | Waits for the first nonzero sample on the selected input before counting the Startup interval. Available with Soft and Quiet. |
 | Bypass | on/off | off | Outputs the unprocessed input directly while the engine keeps running internally. The unprocessed input does not incur the engine delay. |
 
 ### A microphone on only one side
@@ -248,7 +252,15 @@ default latency, full gain returns after 31 ms or 150 ms respectively.
 Quiet discards the first part of immediate speech. **Off** preserves
 the original processed onset. All three have the same reported latency.
 
-Startup is sampled on the first non-empty block after audio preparation
+Some hosts feed digital silence to the plug-in before opening the
+microphone. With **On signal** turned off, that silence can use up the
+whole fade. Turn it on to start counting from the first nonzero sample
+after channel selection. Either stereo channel can start the timer.
+In Mono, only the chosen or folded signal counts. This is a one-time
+check for digital silence. Even faint room noise can start it.
+It does not wait for speech or for the VAD gate to open.
+
+The plug-in reads both choices on the first non-empty block after audio preparation
 or an explicit host reset. When a VST3 host disables processing with
 `setProcessing(false)`, the next stream starts with fresh input detection,
 silent model history, empty delay queues and the saved gate and Mix settings.
@@ -265,9 +277,19 @@ the processor outputs silence unless Bypass is explicitly on. The
 plug-in cannot mute a route that is already live before it loads.
 
 Older sessions retain their saved controls. Missing channel and startup
-settings load as Stereo, Average and Soft. To match an earlier cold start,
-select Off before the next audio preparation. Use
-builds with the same set of controls for matched candidate comparisons.
+settings load as Stereo, Average, Soft and On signal off. To match a
+build from before Startup was introduced, set Startup to Off before
+the next audio preparation. Use builds with the same set of controls
+for matched candidate comparisons.
+
+**Windows x64 VST3 check.** At 48 kHz we rendered 147 inputs with
+and without 14,777 leading zero samples. After that much silence,
+Quiet alone had already finished in every case. With On signal enabled,
+Soft returned exact zeros for the first 1,440 samples after the first
+input signal. Quiet returned zeros for the first 6,240. Both outputs
+matched Startup Off sample for sample once the respective fade ended.
+These are offline plug-in measurements. A DAW's monitoring path and an
+audio interface's direct output are outside that test.
 
 ### Typing while speaking
 

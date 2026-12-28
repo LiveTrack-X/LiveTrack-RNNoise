@@ -32,7 +32,7 @@ namespace livetrack_rnnoise {
  *  - Mix                       dry/wet, default 100% wet
  *  - Attenuation Limit         per-band cap, default MAX (unlimited)
  * plus Model (Original / LiveTrack RNNoise), Bypass, Channel Mode,
- * Mono Source and Startup. Stereo is unchanged on a mono host bus.
+ * Mono Source, Startup and Startup On Signal. Mono host buses stay mono.
  *
  * Unlike the original, non-48 kHz host rates are resampled to 48 kHz
  * internally instead of being unsupported.
@@ -101,6 +101,7 @@ private:
     std::atomic<float>* channelModeParam = nullptr;
     std::atomic<float>* monoSourceParam = nullptr;
     std::atomic<float>* startupParam = nullptr;
+    std::atomic<float>* startupOnSignalParam = nullptr;
     ChannelRouting routing;
     StartupEnvelope startup;
     bool firstAudioBlock = true;

@@ -33,6 +33,7 @@ jobs:
           python -B tests/compare_voice_test.py
           python -B tests/compare_batch_test.py
           python -B tests/compare_gate_test.py
+          python -B tests/compare_phrases_test.py
 
   build:
     name: Build (${{ matrix.os }})

@@ -128,17 +128,24 @@ class GateTests(unittest.TestCase):
         current = dict(gate.DEFAULTS, **routing)
         self.assertTrue(gate.is_factory_default(gate.DEFAULTS))
         self.assertTrue(gate.is_factory_default(current))
+        self.assertFalse(gate.is_factory_default(dict(gate.DEFAULTS, startup_on_signal="Off")))
+        routing["startup_on_signal"] = "Off"
+        current = dict(current, startup_on_signal="Off")
+        self.assertTrue(gate.is_factory_default(current))
+        self.assertFalse(gate.is_factory_default(dict(current, startup_on_signal="On")))
         for change in (dict(channel_mode="Mono"), dict(mono_source="Auto L/R"), dict(startup="Off"),
                        dict(startup="Quiet (120 ms)"), dict(mix="97"), dict(unknown="1")):
             self.assertFalse(gate.is_factory_default(dict(current, **change)))
         for key in routing:
-            self.assertFalse(gate.is_factory_default({k: v for k, v in current.items() if k != key}))
+            omitted = {k: v for k, v in current.items() if k != key}
+            self.assertEqual(gate.is_factory_default(omitted), key == "startup_on_signal")
 
         def render(file, x, *, match=None):
             y, state = self.host(file, x, match=match)
             if file.name == "V1" and match is None:
                 state["settings"] = current
-                state["raw_values"] = dict(state["raw_values"], channel_mode=0., mono_source=0., startup=.5)
+                state["raw_values"] = dict(state["raw_values"], channel_mode=0., mono_source=0.,
+                                           startup=.5, startup_on_signal=0.)
             return y, state
 
         with mock.patch.object(gate.host, "render", render):
@@ -147,6 +154,8 @@ class GateTests(unittest.TestCase):
             if key != "werman":
                 self.assertEqual({k: row["settings"][k] for k in routing}, routing)
                 self.assertEqual(row["raw_values"]["startup"], .5)
+                self.assertEqual(row["raw_values"]["startup_on_signal"], 0.)
+                self.assertEqual(row["settings"]["startup_on_signal"], "Off")
 
     def test_reject_wrong_defaults_or_settings_change(self):
         calls = 0

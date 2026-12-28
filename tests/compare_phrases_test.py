@@ -147,8 +147,9 @@ class PhraseTests(unittest.TestCase):
             y, state = self.render(file, x, match=match)
             if file.name == "V1" and match is None:
                 state["settings"] = dict(state["settings"], channel_mode="Stereo", mono_source="Average",
-                                         startup="Soft (1 ms)")
-                state["raw_values"] = dict(state["raw_values"], channel_mode=0., mono_source=0., startup=.5)
+                                         startup="Soft (1 ms)", startup_on_signal="Off")
+                state["raw_values"] = dict(state["raw_values"], channel_mode=0., mono_source=0.,
+                                           startup=.5, startup_on_signal=0.)
             return y, state
 
         with mock.patch.object(ph.host, "render", render):
@@ -157,6 +158,8 @@ class PhraseTests(unittest.TestCase):
             if key != "werman":
                 self.assertEqual(row["settings"]["startup"], "Soft (1 ms)")
                 self.assertEqual(row["raw_values"]["startup"], .5)
+                self.assertEqual(row["raw_values"]["startup_on_signal"], 0.)
+                self.assertEqual(row["settings"]["startup_on_signal"], "Off")
                 self.assertEqual(row["settings"]["channel_mode"], "Stereo")
 
     def test_defaults_must_match_and_werman_must_be_independent(self):

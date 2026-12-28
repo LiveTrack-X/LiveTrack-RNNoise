@@ -131,20 +131,47 @@ class StartupEnvelope
 public:
     enum Mode { off, soft, quiet };
 
-    void start (int mode, int latency, double rate) noexcept
+    void start (int mode, int latency, double rate, bool onSignal = false) noexcept
     {
-        mute = mode == off ? 0 : latency + (mode == quiet ? juce::roundToInt (rate * 0.1) : 0);
+        waiting = onSignal && mode != off;
+        mute = mode == off || waiting ? 0 : latency;
+        if (mode == quiet)
+            mute += juce::roundToInt (rate * 0.1);
         rise = mode == off ? 0 : juce::roundToInt (rate * (mode == quiet ? 0.020 : 0.001));
         position = 0;
     }
 
-    void apply (float* const* output, int channels, int length, bool audible) noexcept
+    bool waitingForSignal() const noexcept { return waiting; }
+
+    // Examine the routed input before the in-place engine overwrites it.
+    // Count only exact digital silence. Even very quiet speech starts the
+    // envelope, which cannot be re-armed by gaps between words.
+    int leadingSilence (const float* const* input, int channels, int length, int latency) noexcept
     {
-        const int silent = juce::jmin (mute, length);
+        if (! waiting)
+            return 0;
+
+        for (int i = 0; i < length; ++i)
+            for (int ch = 0; ch < channels; ++ch)
+                if (input[ch][i] != 0.0f)
+                {
+                    // Lookahead may have changed during an empty pre-roll.
+                    mute += latency;
+                    waiting = false;
+                    return i;
+                }
+        return length;
+    }
+
+    void apply (float* const* output, int channels, int length, bool audible, int prefix = 0) noexcept
+    {
+        jassert (prefix >= 0 && prefix <= length);
+        const int consumed = juce::jmin (mute, length - prefix);
+        const int silent = prefix + consumed;
         if (audible && silent > 0)
             for (int ch = 0; ch < channels; ++ch)
                 juce::FloatVectorOperations::clear (output[ch], silent);
-        mute -= silent;
+        mute -= consumed;
 
         for (int i = silent; i < length && position < rise; ++i, ++position)
         {
@@ -159,6 +186,7 @@ public:
     }
 
 private:
+    bool waiting = false;
     int mute = 0, rise = 0, position = 0;
 };
 

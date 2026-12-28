@@ -157,15 +157,26 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
 
     auto* source = dynamic_cast<juce::ComboBox*> (findControl (editor, "monoSource"));
     auto* start = dynamic_cast<juce::ComboBox*> (findControl (editor, "startup"));
-    check (source && start, "source and startup selectors exist");
-    if (source == nullptr || start == nullptr)
+    auto* signal = dynamic_cast<juce::ToggleButton*> (findControl (editor, "startupOnSignal"));
+    check (source && start && signal, "source and startup controls exist");
+    if (source == nullptr || start == nullptr || signal == nullptr)
         return;
     check (! source->isEnabled() && source->getNumItems() == 4 && source->getText() == "Average"
                && start->getNumItems() == 3 && start->getText() == "Soft (1 ms)",
            "fresh Stereo disables source and uses a soft start");
 
+    check (signal->isEnabled() && ! signal->getToggleState() && signal->getTooltip().isNotEmpty()
+               && signal->getParentComponent() == start->getParentComponent()
+               && ! signal->getBounds().intersects (start->getBounds())
+               && signal->getParentComponent()->getLocalBounds().contains (signal->getBounds()),
+           "On signal is visible, initially off and clear of the startup menu");
+    start->setSelectedItemIndex (0, juce::sendNotificationSync);
+    check (! signal->isEnabled(), "Startup Off disables the signal trigger");
+    start->setSelectedItemIndex (1, juce::sendNotificationSync);
+    check (signal->isEnabled(), "Soft enables the signal trigger");
+
     auto previous = state.copyState();
-    for (auto id : { "monoSource", "startup" })
+    for (auto id : { "monoSource", "startup", "startupOnSignal" })
         previous.removeChild (previous.getChildWithProperty ("id", id), nullptr);
     auto child = previous.getChildWithProperty ("id", "channelMode");
     check (child.isValid(), "channel mode is included in state");
@@ -179,6 +190,9 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
     check (source->isEnabled(), "Mono enables its source selector on a stereo bus");
     source->setSelectedItemIndex (1, juce::sendNotificationSync);
     start->setSelectedItemIndex (2, juce::sendNotificationSync);
+    signal->setToggleState (true, juce::sendNotificationSync);
+    check (state.getRawParameterValue ("startupOnSignal")->load() == 1.0f,
+           "On signal updates the host parameter");
     check (state.getRawParameterValue ("monoSource")->load() == 1.0f
                && state.getRawParameterValue ("startup")->load() == 2.0f,
            "source and startup selections reach the host");
@@ -187,13 +201,21 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
     processor.setStateInformation (old.getData(), static_cast<int> (old.getSize()));
     check (mode->getIndex() == 0 && ! mono->getToggleState() && stereo->getToggleState()
                && state.getRawParameterValue ("monoSource")->load() == 0.0f
-               && state.getRawParameterValue ("startup")->load() == 1.0f,
-           "legacy preset restored over a Mono instance selects Stereo, Average and Soft");
+               && state.getRawParameterValue ("startup")->load() == 1.0f
+               && ! signal->getToggleState(),
+           "legacy preset restores Stereo, Average and Soft at host start");
     processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
     check (mode->getIndex() == 1 && mono->getToggleState() && ! stereo->getToggleState()
                && state.getRawParameterValue ("monoSource")->load() == 1.0f
-               && state.getRawParameterValue ("startup")->load() == 2.0f,
-           "new preset restores Mono, Auto L/R and Quiet");
+               && state.getRawParameterValue ("startup")->load() == 2.0f
+               && signal->getToggleState(),
+           "new preset restores Mono, Auto L/R, Quiet and On signal");
+    auto routed = state.copyState();
+    routed.removeChild (routed.getChildWithProperty ("id", "startupOnSignal"), nullptr);
+    juce::AudioProcessor::copyXmlToBinary (*routed.createXml(), old);
+    processor.setStateInformation (old.getData(), static_cast<int> (old.getSize()));
+    check (! signal->getToggleState() && mode->getIndex() == 1 && start->getSelectedItemIndex() == 2,
+           "a previous Quiet preset retains its host start time");
     stereo->setToggleState (true, juce::sendNotificationSync);
     check (mode->getIndex() == 0 && ! mono->getToggleState(),
            "Stereo updates the host parameter");
@@ -469,6 +491,100 @@ void checkStartup()
     check (loudest (12000) == 0.0f, "no dry leak after release");
 }
 
+void checkFirstSignal()
+{
+    // Compare a complete envelope with different positions of the first
+    // non-zero sample. Include an opening on the right channel only.
+    bool timing = true;
+    for (int mode : { StartupEnvelope::off, StartupEnvelope::soft, StartupEnvelope::quiet })
+        for (int before : { 0, 1, 126, 127, 128, 20561 })
+        {
+            constexpr int block = 127;
+            constexpr int tail = 10300;
+            juce::AudioBuffer<float> input (2, before + tail), out (2, before + tail), ref (2, tail);
+            input.clear();
+            input.setSample (1, before, -1.0e-10f);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                juce::FloatVectorOperations::fill (out.getWritePointer (ch), 0.3f, out.getNumSamples());
+                juce::FloatVectorOperations::fill (ref.getWritePointer (ch), 0.3f, ref.getNumSamples());
+            }
+
+            StartupEnvelope trigger, direct;
+            trigger.start (mode, 1440, 48000.0, true);
+            // Host lookahead can change before the first real input.
+            direct.start (mode, 3360, 48000.0);
+            direct.apply (ref.getArrayOfWritePointers(), 2, tail, true);
+            int skipped = 0;
+            for (int i = 0; i < out.getNumSamples(); i += block)
+            {
+                const int n = std::min (block, out.getNumSamples() - i);
+                const float* in[] { input.getReadPointer (0, i), input.getReadPointer (1, i) };
+                float* target[] { out.getWritePointer (0, i), out.getWritePointer (1, i) };
+                const int prefix = trigger.leadingSilence (in, 2, n, 3360);
+                skipped += prefix;
+                trigger.apply (target, 2, n, true, prefix);
+            }
+            timing = timing && ! trigger.waitingForSignal()
+                     && skipped == (mode == StartupEnvelope::off ? 0 : before);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                if (before > 0 && mode != StartupEnvelope::off)
+                    timing = timing && out.getMagnitude (ch, 0, before) == 0.0f;
+                timing = timing && std::equal (ref.getReadPointer (ch), ref.getReadPointer (ch) + tail,
+                                                out.getReadPointer (ch, before));
+            }
+        }
+    check (timing, "digital pre-roll waits once, on either channel, with sample accuracy");
+
+    LiveTrackRNNoiseProcessor p;
+    auto& state = p.getValueTreeState();
+    state.getParameter ("startup")->setValueNotifyingHost (1.0f);
+    state.getParameter ("startupOnSignal")->setValueNotifyingHost (1.0f);
+    state.getParameter ("mix")->setValueNotifyingHost (0.5f);
+    state.getParameter ("vadGate")->setValueNotifyingHost (0.0f);
+    p.prepareToPlay (48000, 128);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> b (2, 12121);
+    const auto silent = [&] { b.clear(); p.processBlock (b, midi); };
+    const auto right = [&] {
+        b.clear();
+        juce::FloatVectorOperations::fill (b.getWritePointer (1, 301), 0.3f, 11820);
+        p.processBlock (b, midi);
+    };
+
+    silent();
+    right();
+    check (b.getMagnitude (0, 301 + 6240) == 0.0f && b.getMagnitude (1, 7501, 1000) > 0.01f,
+           "Quiet covers the first live signal after multiple empty chunks");
+    silent();
+    silent();
+    right();
+    check (b.getMagnitude (1, 2000, 1000) > 0.01f, "a pause does not re-arm the startup mute");
+    p.reset();
+    silent();
+    right();
+    check (b.getMagnitude (0, 301 + 6240) == 0.0f && b.getMagnitude (1, 7501, 1000) > 0.01f,
+           "host reset re-arms the first signal trigger");
+
+    // Only the input selected by the user may consume the wait.
+    state.getParameter ("channelMode")->setValueNotifyingHost (1.0f);
+    state.getParameter ("monoSource")->setValueNotifyingHost (2.0f / 3.0f);
+    p.reset();
+    right();
+    b.clear();
+    juce::FloatVectorOperations::fill (b.getWritePointer (0), 0.3f, b.getNumSamples());
+    p.processBlock (b, midi);
+    check (b.getMagnitude (0, 6240) == 0.0f && b.getMagnitude (7200, 1000) > 0.01f,
+           "a muted input cannot start the envelope before the selected side");
+    p.getBypassParameter()->setValueNotifyingHost (1.0f);
+    p.reset();
+    silent();
+    right();
+    check (b.getSample (1, 301) == 0.3f && b.getSample (0, 301) == 0.0f,
+           "explicit Bypass still returns both original channels while waiting");
+}
+
 } // namespace
 
 int main (int argc, char** argv)
@@ -488,6 +604,7 @@ int main (int argc, char** argv)
     checkChannelAudio();
     checkAutomaticSource();
     checkStartup();
+    checkFirstSignal();
 
     auto* latency = dynamic_cast<juce::Label*> (findControl (*editor, "reportedLatency"));
     auto* bypass = dynamic_cast<juce::ToggleButton*> (findControl (*editor, "bypass"));

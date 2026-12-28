@@ -259,6 +259,11 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     sourceField.addAndMakeVisible (sourceCombo);
     startupField.addAndMakeVisible (startupLabel);
     startupField.addAndMakeVisible (startupCombo);
+    startupField.addAndMakeVisible (onSignalButton);
+    onSignalButton.setComponentID ("startupOnSignal");
+    onSignalButton.setTitle ("Start on first input signal");
+    onSignalButton.setWantsKeyboardFocus (true);
+    describe (onSignalButton, "Wait through digital silence before starting Soft or Quiet. The first non-zero input starts the fade once. Quiet can mute the first word.");
     sourceCombo.setComponentID ("monoSource");
     sourceCombo.setName ("Mono Source");
     startupCombo.setComponentID ("startup");
@@ -306,7 +311,10 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     sourceCombo.addItemList (source.choices, 1);
     startupCombo.addItemList (startup.choices, 1);
     sourceAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "monoSource", sourceCombo);
+    startupCombo.onChange = [this] { onSignalButton.setEnabled (startupCombo.getSelectedItemIndex() != StartupEnvelope::off); };
     startupAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "startup", startupCombo);
+    onSignalAttachment = std::make_unique<ParameterState::ButtonAttachment> (state, "startupOnSignal", onSignalButton);
+    onSignalButton.setEnabled (startupCombo.getSelectedItemIndex() != StartupEnvelope::off);
 
     channelAttachment = std::make_unique<juce::ParameterAttachment> (
         *state.getParameter ("channelMode"),
@@ -418,7 +426,11 @@ void LiveTrackRNNoiseEditor::resized()
     };
     layoutChoice (modelField, modelLabel, modelCombo);
     layoutChoice (sourceField, sourceLabel, sourceCombo);
-    layoutChoice (startupField, startupLabel, startupCombo);
+    auto startupArea = startupField.getLocalBounds();
+    auto startupTitle = startupArea.removeFromTop (16);
+    onSignalButton.setBounds (startupTitle.removeFromRight (86).withHeight (17));
+    startupLabel.setBounds (startupTitle);
+    startupCombo.setBounds (startupArea.reduced (0, 1));
 
     auto modes = channelField.getLocalBounds();
     modeLabel.setBounds (modes.removeFromTop (16));

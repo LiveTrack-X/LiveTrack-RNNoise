@@ -28,6 +28,7 @@ constexpr auto kBypassId = "bypass";
 constexpr auto kChannelModeId = "channelMode";
 constexpr auto kMonoSourceId = "monoSource";
 constexpr auto kStartupId = "startup";
+constexpr auto kStartupOnSignalId = "startupOnSignal";
 
 juce::AudioParameterFloatAttributes percentAttributes()
 {
@@ -141,6 +142,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
         juce::ParameterID { kStartupId, 2 }, "Startup",
         juce::StringArray { "Off", "Soft (1 ms)", "Quiet (120 ms)" }, StartupEnvelope::soft));
 
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { kStartupOnSignalId, 3 }, "Startup On Signal", false));
+
     return { params.begin(), params.end() };
 }
 
@@ -164,6 +168,7 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
     channelModeParam = apvts.getRawParameterValue (kChannelModeId);
     monoSourceParam = apvts.getRawParameterValue (kMonoSourceId);
     startupParam = apvts.getRawParameterValue (kStartupId);
+    startupOnSignalParam = apvts.getRawParameterValue (kStartupOnSignalId);
 
 #if LIVETRACK_RNNOISE_HAS_MODEL
     // The embedded buffer is static storage, so it stays valid for the
@@ -357,7 +362,7 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         // the host can still be queued on the message thread at this point.
         const int delay = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
         startup.start (static_cast<int> (startupParam->load (std::memory_order_relaxed)),
-                       delay, engine.getHostRate());
+                       delay, engine.getHostRate(), startupOnSignalParam->load (std::memory_order_relaxed) > 0.5f);
         firstAudioBlock = false;
     }
 
@@ -380,12 +385,16 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         if (routing.active())
             routing.foldInput (outPtrs[0], outPtrs[1], chunk);
 
+        const int prefix = startup.waitingForSignal()
+            ? startup.leadingSilence (inPtrs, numChannels, chunk,
+                                      engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled))
+            : 0;
         engine.process (inPtrs, outPtrs, chunk, params);
 
         if (routing.active() && ! bypassed)
             ChannelRouting::foldOutput (outPtrs[0], outPtrs[1], chunk, startRamp);
 
-        startup.apply (outPtrs, numChannels, chunk, ! bypassed && params.mix > 0.0f);
+        startup.apply (outPtrs, numChannels, chunk, ! bypassed && params.mix > 0.0f, prefix);
 
         if (bypassed)
             for (int ch = 0; ch < numChannels; ++ch)
@@ -424,6 +433,7 @@ void LiveTrackRNNoiseProcessor::setStateInformation (const void* data, int sizeI
             supplyMissing (kChannelModeId, 0.0f);
             supplyMissing (kMonoSourceId, ChannelRouting::average);
             supplyMissing (kStartupId, StartupEnvelope::soft);
+            supplyMissing (kStartupOnSignalId, 0.0f);
             apvts.replaceState (restored);
         }
 }

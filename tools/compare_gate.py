@@ -28,9 +28,9 @@ DEFAULTS = {
 
 
 def is_factory_default(settings):
-    """Accept complete V1 states from before or after the channel controls were added."""
-    current = dict(DEFAULTS, channel_mode="Stereo", mono_source="Average", startup="Soft (1 ms)")
-    return settings == DEFAULTS or settings == current
+    """Match the complete factory state for each supported V1 control set."""
+    routed = dict(DEFAULTS, channel_mode="Stereo", mono_source="Average", startup="Soft (1 ms)")
+    return settings in (DEFAULTS, routed, dict(routed, startup_on_signal="Off"))
 
 
 def prepare(speech, noise, peak_dbfs=None):
