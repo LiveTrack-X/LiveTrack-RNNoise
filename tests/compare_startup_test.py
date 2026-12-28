@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests of the cold-start checker without opening an audio device."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import compare_startup as start
+
+
+class Parameter:
+    def __init__(self, text, options=None):
+        self.initial = text
+        self.options = options
+        self.raw_value = None
+
+    @property
+    def string_value(self):
+        if self.raw_value is None:
+            return self.initial
+        return self.options[round(self.raw_value * (len(self.options) - 1))]
+
+
+class Component:
+    reported_latency_samples = 1440
+
+    def __init__(self, *, signal="Off", fault=""):
+        self.fault = fault
+        defaults = dict(start.DEFAULTS, channel_mode="Stereo", mono_source="Average",
+                        startup="Soft (1 ms)", startup_on_signal=signal)
+        options = {
+            "channel_mode": ["Stereo", "Mono"],
+            "mono_source": ["Average", "Auto L/R", "Left only", "Right only"],
+            "startup": ["Off", "Soft (1 ms)", "Quiet (120 ms)"],
+            "startup_on_signal": ["Off", "On"], "vad_gate": ["Off", "On"],
+            "mix": ["0", "100"], "bypass": ["Off", "On"],
+        }
+        self.parameters = {k: Parameter(v, options.get(k)) for k, v in defaults.items()}
+        if fault == "missing":
+            self.parameters.pop("startup_on_signal")
+
+    def process(self, x, rate, *, buffer_size, reset):
+        if reset or buffer_size not in (127, 257) or rate != 48000:
+            raise AssertionError("The checker needs a fresh, uncompensated stream.")
+        p = {k: v.string_value for k, v in self.parameters.items()}
+        if self.fault == "latency":
+            self.reported_latency_samples = 0
+        if self.fault == "invalid":
+            return np.full_like(x, np.nan)
+        if self.fault == "format":
+            return x.astype("float64")
+        if self.fault == "automated":
+            self.parameters["mix"].raw_value = 0.
+        if p["bypass"] == "On":
+            return x * .25 if self.fault == "bypass" else x
+        if p["channel_mode"] == "Mono":
+            if x.ndim != 2 or p["mono_source"] != "Auto L/R":
+                raise AssertionError("Missing Auto L/R state.")
+            x = np.stack([x.sum(axis=0)] * 2)
+        if p["mix"] == "0":
+            if p["vad_gate"] != "Off":
+                raise AssertionError("Gate must be disabled in the dry control.")
+            return x if self.fault == "compensated" else np.roll(x, 1440, axis=-1)
+        # Let a little fully processed sound lead the stated delay, as can
+        # happen at the output of a windowed analysis/synthesis stage.
+        y = np.roll(x, 960, axis=-1) * np.float32(.12)
+        if self.fault == "silent":
+            return np.zeros_like(y)
+        if p["startup"] != "Off":
+            quiet = p["startup"] == "Quiet (120 ms)"
+            n = 6240 if quiet else 1440
+            length = 960 if quiet else 48
+            if p["startup_on_signal"] == "On" and self.fault != "early":
+                n += int(np.argmax(x.reshape(-1, x.shape[-1])[0] != 0))
+            y[..., :n] = 0
+            ramp = np.arange(length, dtype="f4") / np.float32(length)
+            y[..., n:n+length] *= (ramp*ramp) * (3 - 2*ramp)
+            if self.fault == "leak":
+                y[..., n-1] = 1.e-8
+            if self.fault == "after":
+                y[..., n+length] = 1.
+        if x.ndim == 2 and self.fault == "half":
+            y *= .5
+        if x.ndim == 2 and self.fault == "right":
+            y[1] = 0
+        return y
+
+
+class StartupTests(unittest.TestCase):
+    module = Path("private-source/never-recorded.vst3")
+
+    def analyze(self, **kwargs):
+        with mock.patch.object(start.host.pedalboard, "load_plugin", side_effect=lambda _: Component(**kwargs)) as load:
+            result = start.analyze(self.module)
+            self.assertEqual(load.call_count, result["renders"])
+            return result
+
+    def test_both_factory_states_and_exact_silence(self):
+        for signal in ("On", "Off"):
+            result = self.analyze(signal=signal)
+            self.assertEqual(result["factory_on_signal"], signal)
+            self.assertEqual(result["renders"], 56)
+            immediate, after = result["trials"]
+            self.assertEqual(immediate["input_sample"], 0)
+            self.assertEqual(after["input_sample"], 14777)
+            for trial in result["trials"]:
+                self.assertEqual(trial["routes"], ["mono", "left", "right", "stereo"])
+                m = trial["mono"]
+                self.assertGreater(m["off"]["nonzero_before_latency"], 0)
+                self.assertIsNone(m["quiet_signal"]["peak_first_100_ms_dbfs"])
+                self.assertEqual(m["soft_signal"]["nonzero_before_latency"], 0)
+                self.assertIsNotNone(m["soft_signal"]["peak_after_120_ms_dbfs"])
+            self.assertEqual(immediate["mono"]["quiet"]["nonzero_before_latency"], 0)
+            self.assertEqual(after["mono"]["quiet"], after["mono"]["off"])
+            self.assertIn("silent", start.table(result))
+            self.assertNotIn("private-source", json.dumps(result, allow_nan=False))
+
+    def test_faults_are_not_reported_as_success(self):
+        for kind in ("leak", "early", "after", "right", "half", "compensated", "bypass", "invalid",
+                     "latency", "format", "missing", "automated", "silent"):
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                self.analyze(fault=kind)
+
+    def test_zeros_removed_only_for_constructing_the_two_cases(self):
+        x = np.zeros(50001, "f")
+        x[8001:8005] = [1.e-7, .2, .3, -.1]
+        with mock.patch.object(start.host.sf, "read", return_value=(x, 48000)):
+            chunk, n = start.input_clip(Path("private-microphone.wav"))
+        np.testing.assert_array_equal(chunk, x[8001:32001])
+        self.assertEqual(n, 8001)
+        with mock.patch.object(start.host.sf, "read", return_value=(x[:8005], 48000)):
+            chunk, n = start.input_clip(self.module)
+        self.assertEqual(len(chunk), 24000)
+        self.assertFalse(chunk[4:].any())
+
+    def test_input_checks(self):
+        for clip, rate in ((np.zeros(0), 48000), (np.zeros(30), 48000), (np.ones((40, 2)), 48000),
+                           (np.ones(20), 44100), (np.array([np.nan]), 48000), (np.array([2.]), 48000)):
+            with mock.patch.object(start.host.sf, "read", return_value=(clip, rate)), self.assertRaises(ValueError):
+                start.input_clip(self.module)
+
+    def test_exact_mute_first_sample_and_unmodified_return(self):
+        ref = np.ones(30000, dtype=np.float32)
+        for kind, end, count in (("soft_signal", 16217, 48), ("quiet_signal", 21017, 960)):
+            y = start.envelope(ref, kind, 14777)
+            self.assertFalse(y[:end+1].any())
+            self.assertGreater(y[end+1], 0.)
+            self.assertLess(y[end+count-1], 1.)
+            self.assertEqual(y[end+count//2], .5)
+            np.testing.assert_array_equal(y[end+count:], ref[end+count:])
+        np.testing.assert_array_equal(ref, np.ones_like(ref))
+
+    def test_inconsistent_default_and_changed_binary(self):
+        counter = iter(["Off", "On"])
+        with mock.patch.object(start.host.pedalboard, "load_plugin", side_effect=lambda _: Component(signal=next(counter))):
+            with self.assertRaisesRegex(ValueError, "Inconsistent"):
+                start.analyze(self.module)
+        with mock.patch.object(start.host, "file_identity", side_effect=["a", "b"]):
+            with self.assertRaisesRegex(ValueError, "changed during"):
+                self.analyze()
+
+    def test_existing_output_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "prior.json"
+            out.write_bytes(b"keep")
+            with mock.patch.object(sys, "argv", ["compare_startup.py", "--livetrack", "vst", "--out", str(out)]), \
+                    mock.patch("sys.stderr"), mock.patch.object(start, "analyze") as run:
+                with self.assertRaises(SystemExit):
+                    start.main()
+                run.assert_not_called()
+            self.assertEqual(out.read_bytes(), b"keep")
+
+
+if __name__ == "__main__":
+    unittest.main()

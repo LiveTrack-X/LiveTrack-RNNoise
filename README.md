@@ -325,6 +325,22 @@ matched Startup Off sample for sample once the respective fade ended.
 These are offline plug-in measurements. A DAW's monitoring path and an
 audio interface's direct output are outside that test.
 
+You can [check startup locally](tools/compare_startup.py) at 48 kHz.
+Use the [comparison tool dependencies](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
+and your own trusted VST3. The test runs without audio playback.
+
+```powershell
+python tools/compare_startup.py --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --out "build/startup-01.json"
+```
+
+The tool tests an immediate input and an input after about 308 ms of
+zeros. It compares single-sided **Mono → Auto L/R** and identical stereo
+inputs against a mono bus. It also checks the dry delay and explicit
+Bypass. A `silent` cell means all samples in that window are zero.
+`off` disables only the startup fade. All five rows use the trained
+model. See the [Korean guide](docs/USER_GUIDE.ko.md#시작-구간을-직접-검사하려면)
+to repeat the test with a mono WAV file.
+
 ### Typing while speaking
 
 Start with **MAX and 100% Mix** to give the model its full range and

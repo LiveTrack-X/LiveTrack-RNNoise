@@ -15,6 +15,32 @@ Saved values take precedence. The default favors less keyboard and mouse
 bleed during speech. A closed gate still passes some signal. Mute the
 sending app before entering sensitive text.
 
+### Input channels and the first sound
+
+- Leave **Stereo** selected for separate left and right signals. For a
+  single mic on a stereo bus, choose **Mono → Auto L/R**. One active
+  channel enters the model at unity. Two active channels are averaged.
+  If the unused channel carries steady noise, choose the connected side.
+- **Soft** starts with silence for the reported latency, then fades in
+  over 1 ms. **Quiet** holds silence for another 100 ms and fades in over
+  20 ms. At 48 kHz and default settings the fade ends after 31 ms or
+  150 ms. Quiet can cut an immediate first word.
+- Enable **On signal** when a host sends zero samples before opening the
+  input. The first nonzero routed sample starts the timer once. Even room
+  noise counts. Preparation or an explicit host reset arms it again.
+  Stopping transport may leave the stream running.
+- The processor clears queued audio when a host stops VST3 processing. An unsuccessful
+  initialization of the selected LiveTrack model mutes processing and
+  shows a warning. Explicit Bypass passes the input. A host's parallel
+  dry path or an interface's direct monitor remains outside this control.
+
+The [Windows checks](README.md#starting-from-silence) use real plug-in
+binaries in an offline host. The [VST3 regression test](tests/vst3_restart/main.cpp)
+covers 72 restarts, six model switches and returns, 48 one-sided starts
+and 24 bypass transitions. The [CI run for `df4d24a`](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/52305409060)
+also exercised the built modules on Windows, macOS and Linux. Live
+monitoring in the intended audio setup still needs a listening check.
+
 ### MAX defaults and voice quality
 
 The Windows x64 VST3 at MAX and 100% Mix scored 4.449 dB on 24 quiet
@@ -45,7 +71,7 @@ singing scenes and 0.44 dB lower on 14 noisy speech scenes. At 100% Mix,
 to 7 at 97% Mix. These are signal tests. They cannot establish subjective
 voice quality or guarantee privacy.
 
-The MAX build passed five native tests. In the Windows host, its VST3
+The earlier MAX build passed five native tests. In the Windows host, its VST3
 bundle and single file agreed at 15 rate and block combinations. Twelve
 saved state and preset cases were checked. Restoring 30 dB with 95% Mix
 reproduced all 144 speech buffers and 170 full evaluation metrics from
@@ -79,7 +105,11 @@ limitations, matched controls, and an offline comparison tool.
 
 ### CPU and compatibility
 
-The V1 embedded weights are unchanged. Supported x64 builds now
+The x64 kernels in `fddcca1` group convolution coefficients in
+blocks of 32. The [CPU comparison](docs/WERMAN_COMPARISON.ko.md)
+separates output equality from elapsed time and overruns under load.
+
+The V1 embedded weights are unchanged. Supported x64 builds
 prepare a read-only layout for the sparse GRU matrices during processor
 construction. The new Windows VST3 matched the MAX build in 126 direct
 comparisons and 624 timed pairs. Paired median processing time for
@@ -257,28 +287,19 @@ for the measurements and the checks against the archived v0.0.3 binary.
 
 ## Plug-in
 
-- Plug-in is complete with the retrained LiveTrack RNNoise model
-  embedded (default selection) and the Original model kept for A/B
-  comparison. Signal flow: input → [resample] → RNNoise with Attenuation
-  Limit → Mix → [optional VAD gate stage] → output. The
-  VAD gate is a separate stage with its own **VAD Gate on/off**
-  parameter (default on, preserving previous behaviour/presets);
-  off = pure noise suppression, VAD Threshold (0–100 %, default
-  60 % — deliberately below werman's 85 % so singing / female voices
-  pass the gate; ~60 % recommended for singing/female voices,
-  talk-only use can raise it towards 85–95 %) / Grace /
-  Retroactive Grace / Gate Floor (−60–0 dB, default −20 dB; closed
-  gate is not full silence) / Gate Attack (0–100 ms, default 3 ms) /
-  Gate Release (0–500 ms, default 20 ms) inert and
-  retroactive-grace latency removed. Every parameter is adjustable
-  with a recommended default.
-  Also: Model selector (Original / LiveTrack RNNoise), sample-rate
-  adaptation (8–192 kHz → 48 kHz sinc resampling), latency reporting
-  (30 ms + retroactive grace while the gate is on + resampler delay;
-  re-reported on gate toggle). The editor separates Noise Suppression and
-  VAD Gate into panels, with the gate toggle inside its panel and the
-  gate controls disabled while off. The footer shows
-  "Created by LiveTrack", the version, and GitHub update status.
+- The plug-in embeds the retrained LiveTrack RNNoise model and offers
+  Original for comparison. The model selector changes the active model
+  in the same plug-in. [Details of the two models](docs/MODEL_COMPARISON.ko.md).
+- Audio runs through channel selection, optional conversion to 48 kHz,
+  RNNoise with the selected attenuation limit, Mix, optional VAD gate,
+  conversion to the host rate, channel output and startup gain.
+- Turning off VAD Gate disables Threshold, Grace Period, Lookahead,
+  Closed Level, Attack and Release. This also removes the latency added by
+  Lookahead. With the gate on, Closed Level defaults to −20 dB. A closed
+  gate can still pass sound. [Controls and tuning](docs/USER_GUIDE.ko.md).
+- Supported host rates range from 8 to 192 kHz. The processor reports
+  30 ms plus resampling delay and any active Lookahead. Microphone,
+  interface and host buffering add further latency.
 - Verified locally on Linux: CMake configure + VST3/Standalone build,
   engine tests pass (44.1/48/96 kHz latency & alignment, gate on/off
   incl. gate-off purity and latency, attenuation limit, resampling).
@@ -307,14 +328,14 @@ for the measurements and the checks against the archived v0.0.3 binary.
 - Commit `581f207` fixed loading the embedded LiveTrack model. The
   engine and editor tests cover model creation, and the engine test
   checks that the embedded model produces different output from Original.
-- The redesigned editor includes that fix. Windows x64 Release builds
+- The original editor redesign included that fix. Windows x64 Release builds
   of VST2, VST3 and Standalone succeeded. The engine and editor tests
   passed. pluginval v1.0.4 passed both plug-in formats at strictness 5,
   including editor, state and automation tests. The standalone window
   was checked at 125% display scaling. See the
   [Korean user guide](docs/USER_GUIDE.ko.md) for controls and tuning.
 - [Continuous integration for the editor redesign](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51902861467)
-  passed on Windows, Ubuntu and macOS. The editor changes are on
-  `main`.
+  passed on Windows, Ubuntu and macOS. Current development continues
+  on `main`.
 - Listening feedback using the embedded model in the intended host is
   pending. A replacement model is pending selection and listening validation.
