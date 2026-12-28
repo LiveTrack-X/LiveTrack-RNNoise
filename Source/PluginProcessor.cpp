@@ -284,6 +284,7 @@ void LiveTrackRNNoiseProcessor::updateLatency()
 void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     inputStatus.store ({}, std::memory_order_relaxed);
+    startupQueued.store (false, std::memory_order_relaxed);
     provisionedBlockSize = juce::jmax (4096, samplesPerBlock);
     preparedChannels.store (getTotalNumInputChannels(), std::memory_order_relaxed);
     rateSupported = std::isfinite (sampleRate) && sampleRate >= 8000.0 && sampleRate <= 192000.0;
@@ -315,12 +316,21 @@ void LiveTrackRNNoiseProcessor::reset()
     // A host can stop and resume processing without another prepareToPlay.
     // Only the audio thread touches the engine and detector histories.
     resetPending.store (true, std::memory_order_release);
+    startupQueued.store (false, std::memory_order_relaxed);
+}
+
+void LiveTrackRNNoiseProcessor::requestStartup() noexcept
+{
+    if (getInputStatus().phase != StartupEnvelope::Phase::stopped
+        && hasWetMix() && bypassParam->load (std::memory_order_relaxed) <= 0.5f)
+        startupQueued.store (true, std::memory_order_release);
 }
 
 void LiveTrackRNNoiseProcessor::releaseResources()
 {
     engine.release();
     inputStatus.store ({}, std::memory_order_relaxed);
+    startupQueued.store (false, std::memory_order_relaxed);
     preparationIssue.store (retrainedModel != nullptr ? PreparationIssue::none : PreparationIssue::missingModel,
                             std::memory_order_relaxed);
     preparedChannels.store (0, std::memory_order_relaxed);
@@ -344,6 +354,7 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         || numChannels != preparedChannels.load (std::memory_order_relaxed))
     {
         inputStatus.store ({}, std::memory_order_relaxed);
+        startupQueued.store (false, std::memory_order_relaxed);
         // Never substitute another model or expose the input during preparation.
         // Discard any queued sound before processing resumes on a valid choice.
         if (! firstAudioBlock)
@@ -382,17 +393,22 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     const bool wantMono = numChannels == 2 && channelModeParam->load (std::memory_order_relaxed) > 0.5f;
     routing.setBlockMode (wantMono, static_cast<int> (monoSourceParam->load (std::memory_order_relaxed)),
                           buffer, static_cast<int> (autoLevelParam->load (std::memory_order_relaxed)));
-    if (firstAudioBlock || startup.beforeSignal())
+    // Re-arm just the output envelope on a running stream. Leave the model,
+    // VAD, delay queues and Auto L/R history untouched. Consume stale clicks
+    // even if Bypass or Mix has changed since the editor requested a start.
+    const bool requested = isStartupQueued() && startupQueued.exchange (false, std::memory_order_acquire);
+    const bool startNow = firstAudioBlock || (requested && ! bypassed && params.mix > 0.0f);
+    if (startNow || startup.beforeSignal())
     {
         const auto value = static_cast<int> (startupParam->load (std::memory_order_relaxed));
         const auto mode = static_cast<StartupEnvelope::Mode> (value);
         const bool onSignal = startupOnSignalParam->load (std::memory_order_relaxed) > 0.5f;
         const int level = onSignal ? static_cast<int> (startupLevelParam->load (std::memory_order_relaxed)) : -1;
-        if (firstAudioBlock || mode != activeInput.startupMode || level != activeInput.signalLevel)
+        if (startNow || mode != activeInput.startupMode || level != activeInput.signalLevel)
         {
             // The latency notification to the host may still be queued.
             const int delay = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
-            if (firstAudioBlock)
+            if (startNow)
                 startup.start (mode, delay, engine.getHostRate(), onSignal, level);
             else
                 startup.restore (mode, delay, engine.getHostRate(), onSignal, level);

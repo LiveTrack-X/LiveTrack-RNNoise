@@ -99,6 +99,10 @@ public:
     }
     bool hasWetMix() const noexcept { return mixParam->load (std::memory_order_relaxed) > 0.0f; }
 
+    // Momentary editor action. It is never stored in a preset or automated.
+    void requestStartup() noexcept;
+    bool isStartupQueued() const noexcept { return startupQueued.load (std::memory_order_acquire); }
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void parameterChanged (const juce::String& parameterID, float newValue) override;
@@ -132,6 +136,8 @@ private:
     InputStatus activeInput;
     bool firstAudioBlock = true;
     std::atomic<bool> resetPending { false };
+    static_assert (std::atomic<bool>::is_always_lock_free);
+    std::atomic<bool> startupQueued { false };
     std::atomic<PreparationIssue> preparationIssue { PreparationIssue::none };
     std::atomic<int> preparedChannels { 0 };
 

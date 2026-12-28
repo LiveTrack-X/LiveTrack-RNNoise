@@ -789,6 +789,108 @@ void checkStartupLevel()
     p.releaseResources();
 }
 
+void checkManualStartup()
+{
+    using E = StartupEnvelope;
+    bool preserved = true, timed = true, cancel = true;
+    juce::MidiBuffer midi;
+    for (const int rate : { 44100, 48000, 96000 })
+        for (const int mode : { E::soft, E::quiet })
+            for (bool wait : { false, true })
+            {
+                LiveTrackRNNoiseProcessor p, reference;
+                const auto set = [] (LiveTrackRNNoiseProcessor& target, const char* id, float value)
+                {
+                    auto* param = target.getValueTreeState().getParameter (id);
+                    param->setValueNotifyingHost (param->convertTo0to1 (value));
+                };
+                const auto both = [&] (const char* id, float value)
+                {
+                    for (auto* target : { &p, &reference })
+                        set (*target, id, value);
+                };
+                both ("startup", E::off);
+                both ("mix", 0.97f);
+                both ("channelMode", wait ? 1.0f : 0.0f);
+                both ("monoSource", ChannelRouting::rightOnly);
+                both ("vadRetroactiveGracePeriod", wait ? 20.0f : 0.0f);
+                for (auto* processor : { &p, &reference })
+                    processor->prepareToPlay (rate, 127);
+
+                int cursor = 0;
+                auto send = [&] (int length, int lead = 0)
+                {
+                    juce::AudioBuffer<float> a (2, length);
+                    for (int i = 0; i < length; ++i, ++cursor)
+                    {
+                        a.setSample (0, i, 0.19f * std::cos (cursor * 0.043f));
+                        a.setSample (1, i, i < lead ? 1.0e-6f : 0.21f + 0.18f * std::sin (cursor * 0.026f));
+                    }
+                    juce::AudioBuffer<float> b;
+                    b.makeCopyOf (a);
+                    p.processBlock (a, midi);
+                    reference.processBlock (b, midi);
+                    return std::make_pair (std::move (a), std::move (b));
+                };
+                send (rate / 4 + 137);
+                set (p, "startup", static_cast<float> (mode));
+                set (p, "startupLevel", E::minus84);
+                set (p, "startupOnSignal", wait ? 1.0f : 0.0f);
+                const int latency = p.getLatencySamples();
+                p.requestStartup();
+                p.requestStartup();
+                juce::AudioBuffer<float> empty (2, 0);
+                p.processBlock (empty, midi);
+                timed = timed && p.isStartupQueued();
+                const int lead = wait ? 4127 : 0;
+                const int mute = lead + latency + (mode == E::quiet ? juce::roundToInt (rate * 0.1) : 0);
+                const int fade = juce::roundToInt (rate * (mode == E::quiet ? 0.020 : 0.001));
+                const auto audio = send (mute + fade + 4509, lead);
+                timed = timed && ! p.isStartupQueued() && p.getLatencySamples() == latency
+                              && p.getInputStatus().phase == E::Phase::complete;
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    const auto* out = audio.first.getReadPointer (ch);
+                    const auto* continuous = audio.second.getReadPointer (ch);
+                    timed = timed && audio.second.getMagnitude (ch, 0, mute) > 0.0f
+                                  && audio.first.getMagnitude (ch, 0, mute) == 0.0f;
+                    for (int j = 0; j < fade; ++j)
+                    {
+                        const auto x = static_cast<float> (j) / static_cast<float> (fade);
+                        const auto gain = x * x * (3.0f - 2.0f * x);
+                        timed = timed && out[mute + j] == continuous[mute + j] * gain;
+                    }
+                    preserved = preserved && audio.second.getMagnitude (ch, mute + fade, 4509) > 0.0f
+                               && std::equal (out + mute + fade, out + audio.first.getNumSamples(), continuous + mute + fade);
+                }
+
+                // If a dry path takes over between a click and the callback,
+                // the action must not mute the stream when wet audio returns.
+                p.requestStartup();
+                both ("bypass", 1.0f);
+                send (187);
+                p.requestStartup();
+                cancel = cancel && ! p.isStartupQueued();
+                both ("bypass", 0.0f);
+                p.requestStartup();
+                both ("mix", 0.0f);
+                send (211);
+                p.requestStartup();
+                cancel = cancel && ! p.isStartupQueued();
+                both ("mix", 0.97f);
+                const auto again = send (4096);
+                for (int ch = 0; ch < 2; ++ch)
+                    cancel = cancel && std::equal (again.first.getReadPointer (ch), again.first.getReadPointer (ch) + 4096,
+                                                   again.second.getReadPointer (ch));
+                p.requestStartup();
+                p.reset();
+                cancel = cancel && ! p.isStartupQueued();
+            }
+    check (timed, "Re-arm starts at the next audio block and observes the selected channel and lookahead");
+    check (preserved, "Re-arm preserves the running model and returns to identical output after the fade");
+    check (cancel, "Bypass, zero Mix and host resets do not leave a delayed manual mute");
+}
+
 void checkFirstSignal()
 {
     // Compare a complete envelope with different positions of the first
@@ -903,6 +1005,13 @@ void checkInputStatus (LiveTrackRNNoiseProcessor& p, juce::Component& editor, co
     auto* label = dynamic_cast<juce::Label*> (findControl (editor, "inputStatus"));
     check (label && label->isVisible() && label->getTooltip().isNotEmpty(),
            "input status is available in the open editor");
+    auto* rearm = dynamic_cast<juce::TextButton*> (findControl (editor, "rearmStartup"));
+    check (label && rearm && rearm->isVisible()
+               && rearm->getTooltip().isNotEmpty() && rearm->onClick
+               && rearm->getParentComponent() == label->getParentComponent()
+               && ! rearm->getBounds().intersects (label->getBounds())
+               && rearm->getParentComponent()->getLocalBounds().contains (rearm->getBounds()),
+           "Re-arm is a separate action next to the input status");
     if (label == nullptr)
         return;
 
@@ -959,21 +1068,25 @@ void checkInputStatus (LiveTrackRNNoiseProcessor& p, juce::Component& editor, co
     check (feed (0.0f, 0.25f, 960).phase == Phase::complete, "fade ends after 20 ms");
     expect ("Stereo input   |   Auto R", "right.png");
     set ("startupLevel", StartupEnvelope::minus66);
-    expect ("Stereo input   |   Auto R   |   Restart audio for Startup");
+    expect ("Stereo input   |   Auto R   |   Startup pending");
     set ("startupLevel", StartupEnvelope::minus84);
     check (feed (0.12f, 0.0f, 11999).activity == Activity::both, "the readout respects the 250 ms hold");
     set ("startup", 1.0f);
-    expect ("Stereo input   |   Auto L+R   |   Restart audio for Startup", "pending.png");
+    expect ("Stereo input   |   Auto L+R   |   Startup pending", "pending.png");
+    check (rearm && rearm->isEnabled() && rearm->getWantsKeyboardFocus() && rearm->getButtonText() == "Apply",
+           "a pending change can be applied without reopening the host");
     check (feed (0.12f, 0.0f, 1).activity == Activity::left, "the previous side expires on schedule");
     set ("startup", 2.0f);
     expect ("Stereo input   |   Auto L", "left.png");
     set ("startupOnSignal", 0.0f);
-    expect ("Stereo input   |   Auto L   |   Restart audio for Startup");
+    expect ("Stereo input   |   Auto L   |   Startup pending");
     set ("bypass", 1.0f);
     expect ("Stereo input   |   Bypass (dry)", "bypass.png");
+    check (rearm && ! rearm->isEnabled(), "Bypass disables manual startup");
     set ("mix", 0.0f);
     set ("bypass", 0.0f);
     expect ("Stereo input   |   Auto L   |   Mix 0%", "mix-zero.png");
+    check (rearm && ! rearm->isEnabled(), "zero Mix disables manual startup");
     set ("mix", 1.0f);
     p.reset();
     check (p.getInputStatus().phase == Phase::stopped, "host reset invalidates the previous readout");
@@ -984,6 +1097,51 @@ void checkInputStatus (LiveTrackRNNoiseProcessor& p, juce::Component& editor, co
     set ("monoSource", 2.0f);
     check (feed (0.25f, 0.0f, 480).activity == Activity::inactive, "manual input hides auto activity");
     expect ("Stereo input");
+    if (rearm && rearm->onClick)
+    {
+        check (rearm->isEnabled() && rearm->getButtonText() == "Re-arm",
+               "a completed start can be repeated");
+        set ("startupOnSignal", 1.0f);
+        expect ("Stereo input   |   Startup pending");
+        juce::MemoryBlock before, after;
+        p.getStateInformation (before);
+        rearm->onClick();
+        check (p.isStartupQueued() && ! rearm->isEnabled() && rearm->getButtonText() == "Queued",
+               "Apply is one-shot while waiting for the audio callback");
+        check (feed (-1.0e-6f, 0.3f, 8019).phase == Phase::waiting,
+               "Apply waits for the selected side even on a running stream");
+        expect ("Stereo input   |   Waiting > -84 dB");
+        check (! rearm->isEnabled(), "the waiting timer is already armed");
+        check (feed (0.1f, 0.0f, 6239).phase == Phase::muted
+                   && feed (0.1f, 0.0f, 1).phase == Phase::fading
+                   && feed (0.1f, 0.0f, 960).phase == Phase::complete,
+               "Apply uses the full Quiet mute and fade");
+        expect ("Stereo input");
+        rearm->onClick();
+        check (feed (0.0f, 0.0f, 1).phase == Phase::waiting,
+               "Re-arm works without a parameter change");
+        p.getStateInformation (after);
+        check (before == after && p.getLatencySamples() == 1440,
+               "manual startup leaves the host state and latency intact");
+        feed (0.1f, 0.0f, 310);
+        set ("startup", 0.0f);
+        expect ("Stereo input   |   Startup pending");
+        check (rearm->isEnabled() && rearm->getButtonText() == "Apply",
+               "a user can explicitly end the current mute");
+        rearm->onClick();
+        status = feed (0.1f, 0.0f, 1);
+        check (status.phase == Phase::complete && status.startupMode == StartupEnvelope::off
+                   && ! p.isStartupQueued(),
+               "applying Off cancels the envelope on the next block");
+        expect ("Stereo input");
+        check (! rearm->isEnabled(), "there is no envelope to repeat when Startup is Off");
+        set ("startup", 1.0f);
+        expect ("Stereo input   |   Startup pending");
+        rearm->onClick();
+        p.releaseResources();
+        check (! p.isStartupQueued(), "teardown discards queued clicks");
+        p.prepareToPlay (48000.0, 512);
+    }
     set ("startup", 0.0f);
     p.reset();
     feed (0.25f, 0.0f, 80);
@@ -992,6 +1150,7 @@ void checkInputStatus (LiveTrackRNNoiseProcessor& p, juce::Component& editor, co
     p.releaseResources();
     check (p.getInputStatus().phase == Phase::stopped, "release clears the last block");
     expect ("");
+    check (rearm && ! rearm->isEnabled(), "stopped audio has no manual startup action");
     state.replaceState (saved);
     p.prepareToPlay (48000.0, 512);
     expect ("Stereo input");
@@ -1021,6 +1180,7 @@ int main (int argc, char** argv)
     checkLateStart();
     checkFirstSignal();
     checkStartupLevel();
+    checkManualStartup();
     const bool showStatuses = argc == 3 && juce::String::fromUTF8 (argv[1]) == "--status";
     const auto previews = showStatuses ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File{};
     check (! showStatuses || previews.isDirectory(), "status preview directory exists when requested");

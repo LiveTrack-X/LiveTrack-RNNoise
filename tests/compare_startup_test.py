@@ -92,11 +92,15 @@ class Component:
             length = 960 if quiet else 48
             if p["startup_on_signal"] == "On" and self.fault != "early":
                 choice = "Any" if self.fault == "ignore_level" else p.get("startup_level", "Any")
-                peak = {"Any": 0., "-84 dB": 6.31e-5, "-72 dB": 2.51e-4, "-66 dB": 5.01e-4}[choice]
-                n += int(np.argmax(np.abs(x.reshape(-1, x.shape[-1])[0]) > peak))
+                peak = {"Any": 0., "-84 dB": .00006309573445,
+                        "-72 dB": .00025118864315, "-66 dB": .00050118723363}[choice]
+                hit = np.flatnonzero(np.abs(x.reshape(-1, x.shape[-1])[0]) > np.float32(peak))
+                n += int(hit[0]) if len(hit) else x.shape[-1]
             y[..., :n] = 0
-            ramp = np.arange(length, dtype="f4") / np.float32(length)
+            ramp = np.arange(y[..., n:n+length].shape[-1], dtype="f4") / np.float32(length)
             y[..., n:n+length] *= (ramp*ramp) * (3 - 2*ramp)
+            if self.fault == "default_only" and self.parameters["startup"].raw_value is None:
+                y[..., 0] = .25
             if self.fault == "leak":
                 y[..., n-1] = 1.e-8
             if self.fault == "after":
@@ -201,6 +205,82 @@ class StartupTests(unittest.TestCase):
                            (np.ones(20), 44100), (np.array([np.nan]), 48000), (np.array([2.]), 48000)):
             with mock.patch.object(start.host.sf, "read", return_value=(clip, rate)), self.assertRaises(ValueError):
                 start.input_clip(self.module)
+
+    def marked(self, x, event_ms, **kwargs):
+        audio = Path("private/mic.wav")
+        with mock.patch.object(start.host.sf, "read", return_value=(x, 48000)) as read, \
+                mock.patch.object(start.host.pedalboard, "load_plugin",
+                                  side_effect=lambda _: Component(level="Any", **kwargs)) as load:
+            result = start.analyze(self.module, audio, event_ms=event_ms)
+        read.assert_called_once()
+        self.assertEqual(load.call_count, result["renders"])
+        self.assertEqual(result["renders"], 70)
+        self.assertNotIn("mic.wav", json.dumps(result, allow_nan=False))
+        return result
+
+    def test_event_keeps_the_recorded_prefix_and_the_real_factory(self):
+        mark = 16800
+        x = np.zeros(mark + 24000, dtype="f4")
+        x[480:mark] = -10. ** (-90. / 20.)
+        x[mark:] = .25
+        report = self.marked(x, 350.)
+        self.assertEqual(report["leading_zeros_removed"], 480)
+        event = report["event"]
+        self.assertEqual(event["input_sample"], mark)
+        self.assertEqual(event["recorded_samples_after_marker"], 24000)
+        self.assertAlmostEqual(event["input_peak_before_marker_dbfs"], -90., places=4)
+        rows = event["profiles"]
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(rows["factory"], rows["soft"])
+        self.assertEqual(rows["quiet_signal / Any"]["trigger_sample"], 480)
+        self.assertIsNotNone(rows["quiet_signal / Any"]["peak_first_100_ms_dbfs"])
+        guarded = rows["quiet_signal / -84 dB"]
+        self.assertEqual(guarded["trigger_sample"], mark)
+        self.assertIsNone(guarded["peak_event_to_delay_dbfs"])
+        self.assertIsNone(guarded["peak_first_100_ms_dbfs"])
+        self.assertIsNone(guarded["rms_first_100_ms_dbfs"])
+        self.assertEqual(rows["factory"]["first_above_minus84_from_event"], 960)
+        self.assertIsNotNone(rows["factory"]["peak_event_to_delay_dbfs"])
+        self.assertIsNone(rows["factory"]["peak_first_delay_dbfs"])
+        self.assertIn("factory", start.table(report))
+        self.assertIn("quiet_signal / -84 dB", start.table(report))
+        self.assertIn("Peak before marker (dBFS) -90.00", start.table(report))
+        self.assertIn("20.00", next(line for line in start.table(report).splitlines() if line.startswith("factory")))
+        self.assertNotIn("event", self.analyze())
+
+    def test_event_strict_threshold_and_no_hit(self):
+        limit = np.float32(.00006309573445)
+        x = np.zeros(24000, dtype="f4")
+        x[4] = -limit
+        x[12] = np.nextafter(limit, np.float32(1.))
+        rows = self.marked(x, 0., signal="On")["event"]["profiles"]
+        self.assertEqual(rows["factory"], rows["soft_signal / Any"])
+        self.assertEqual(rows["factory"]["trigger_sample"], 4)
+        self.assertEqual(rows["soft_signal / -84 dB"]["trigger_sample"], 12)
+        self.assertIsNone(rows["soft_signal / -72 dB"]["trigger_sample"])
+        self.assertIsNone(rows["soft_signal / -72 dB"]["peak_first_100_ms_dbfs"])
+        self.assertIsNone(rows["soft_signal / -72 dB"]["first_above_minus84_from_event"])
+        self.assertIsNone(self.marked(x, 0.)["event"]["input_peak_before_marker_dbfs"])
+
+    def test_event_at_end_and_incomplete_fade(self):
+        x = np.full(24108, 1.e-7, dtype="f4")
+        x[-1] = .5
+        event = self.marked(x, 500.)["event"]
+        self.assertEqual(event["recorded_samples_after_marker"], 108)
+        self.assertEqual(event["profiles"]["quiet_signal / -84 dB"]["trigger_sample"], 24107)
+        x = np.full(24000, 1.e-7, dtype="f4")
+        x[-14:] = .75
+        self.marked(x, 0.)
+
+    def test_event_invalid_marker_and_factory_fault(self):
+        x = np.full(24000, .5, dtype="f4")
+        for marker in (-1., 500., float("nan"), float("inf"), 1.e300):
+            with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "event-ms"):
+                self.marked(x, marker)
+        with self.assertRaisesRegex(ValueError, "input"):
+            start.analyze(self.module, event_ms=0.)
+        with self.assertRaisesRegex(ValueError, "factory"):
+            self.marked(x, 0., fault="default_only")
 
     def test_exact_mute_first_sample_and_unmodified_return(self):
         ref = np.ones(30000, dtype=np.float32)

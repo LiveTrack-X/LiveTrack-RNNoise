@@ -240,7 +240,8 @@ public:
 
     // The selected input may still be below its startup level even while
     // another input is live.
-    // A negative count locks the envelope until the next host reset.
+    // A negative count ignores preset changes until a host reset or an
+    // explicit manual start. Pauses and ordinary edits must not re-arm.
     bool beforeSignal() const noexcept { return elapsedBeforeSignal >= 0; }
 
     void restore (int mode, int latency, double rate, bool onSignal, int level = any) noexcept

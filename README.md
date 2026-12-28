@@ -40,8 +40,10 @@ host buffers. Before the audio engine is ready it shows two dashes.
 - **시작 잡음이 더 길고 첫말 전에 여유가 있으면** `Quiet`을 쓰세요.
   지연 뒤 100 ms를 더 막고 20 ms 동안 엽니다. 바로 말하면 첫 음절도
   가려집니다. 첫말이 중요하면 **Soft**를 권합니다.
-- **Restart audio for Startup**이 보이면 설정을 저장한 뒤 오디오를
-  다시 초기화하세요. 단어 사이의 쉼마다 처음부터 열리지는 않습니다.
+- **Startup pending**이 보이면 말하기 전에 **Apply**를 누르세요.
+  같은 설정으로 무음부터 한 번 더 시작하려면 **Re-arm**을 누르세요.
+  두 버튼은 호스트가 오디오를 계속 처리할 때 쓸 수 있습니다.
+  이미 송출된 소리는 되돌릴 수 없습니다.
 
 호스트의 별도 원음 경로나 오디오 인터페이스의 직접 모니터도 확인하세요.
 [입력 선택과 시작 설정](docs/USER_GUIDE.ko.md#한쪽-마이크만-들릴-때)
@@ -256,7 +258,7 @@ in parentheses where they changed.
 | Channel Mode | Mono / Stereo | Stereo | Preserves two independent channels with a linked gate, or folds the selected source to both outputs. A one-channel host bus stays mono. |
 | Mono Source | Average / Auto L/R / Left only / Right only | Average | Chooses the input to denoise in Mono on a stereo bus. Auto L/R keeps a single active side at full input level. |
 | Auto Level | −100 / −84 / −72 / −60 dB | −100 dB | In Mono with Auto L/R, sets the peak above which each input counts as active. This does not change the one-time Startup Level. |
-| Startup | Off / Soft (1 ms) / Quiet (120 ms) | Soft (1 ms) | Controls how output opens when the host prepares audio. The model receives input from sample zero. |
+| Startup | Off / Soft (1 ms) / Quiet (120 ms) | Soft (1 ms) | Controls how output opens at audio startup or after a manual restart of the timer. The model receives input from sample zero. |
 | On signal | On / Off | Off | With Soft or Quiet, starts the timer on the selected input instead of the first host block. |
 | Startup Level | Any / −84 / −72 / −66 dB | Any | With On signal enabled, waits for the first sample whose absolute value exceeds the selected peak in dBFS. Any accepts any nonzero sample. |
 | Bypass | on/off | off | Outputs the unprocessed input directly while the engine keeps running internally. The unprocessed input does not incur the engine delay. |
@@ -318,9 +320,13 @@ noise suppression.
   **Startup mute** and
   **Fading in** show the opening stages. The display samples the latest
   processed block ten times a second, so brief stages may pass between updates.
-- **Restart audio for Startup** means the current stream still uses the
-  previous Startup settings. Restart the host's audio engine, or reset the
-  plug-in's processing. Toggling transport may leave processing active.
+- **Startup pending** means the current stream still uses the previous
+  settings. **Apply** uses your choices on the next nonempty block.
+  **Re-arm** repeats the same opening after it finishes. **Queued** means
+  the button is waiting for an audio block. These actions leave the
+  running model, gate history and reported delay intact.
+  Use them before speaking. Soft and Quiet mute the output again.
+  Applying Off cancels the opening, including a wait for signal.
 - **Bypass (dry)** sends the original inputs. **Mix 0%** removes the
   model's contribution while routing and the gate can still affect output.
   Both skip the opening envelope.
@@ -363,9 +369,10 @@ restoring a project. You can still change Startup, On signal and Startup
 Level until the selected input first meets the start condition. With
 On signal off, time already spent processing silence counts toward the
 mute and fade. Turning it on during digital silence makes the timer
-wait for input. After the trigger, changes apply on the next reset.
-Load the threshold before the first noisy input. If a host has already
-sent nonzero samples with Any selected, save the setting and reset audio.
+wait for input. Once triggered, the current opening continues until you
+press **Apply** or the host resets processing. If the first faint noise
+has already triggered Any, choose a level, then press **Apply** before
+the next sound you want to protect.
 
 When a VST3 host disables processing with
 `setProcessing(false)`, the next stream starts with fresh input detection,
@@ -373,10 +380,12 @@ silent model history, empty delay queues and the saved gate and Mix settings.
 This also applies with Startup Off. Resetting uses state prepared ahead of
 time and does not reload the model.
 
-Some hosts keep processing during transport stops. After input begins,
-pauses between words, gate openings and parameter changes do not restart
-the fade. Save the choice and reinitialize the plug-in to try it.
-Explicit Bypass and Mix 0% skip the fade. Before preparation, after
+Some hosts keep processing during transport stops. Pauses between words
+and gate openings do not restart the fade. Press **Re-arm** once before
+opening the microphone, or reset audio for a fresh stream. The click
+is local to the editor and is not saved or automated. It cannot undo
+audio already sent. Bypass and Mix 0% skip startup and disable the button.
+Before preparation, after
 release, at unsupported rates or with an inconsistent channel count,
 the processor outputs silence unless Bypass is explicitly on. The
 plug-in cannot mute a route that is already live before it loads.
@@ -446,6 +455,35 @@ Bypass. A `silent` cell means all samples in that window are zero.
 `off` disables only the startup fade. All five rows use the trained
 model. See the [Korean guide](docs/USER_GUIDE.ko.md#시작-구간을-직접-검사하려면)
 to repeat the test with a mono WAV file.
+
+To keep the **actual lead-in** to a sound, mark its time from the
+beginning of the unprocessed mono file. For example, if the key lands
+350 ms into the recording, run the following on a build with Startup Level.
+
+```powershell
+python tools/compare_startup.py --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --input "C:\Audio\start.wav" --event-ms 350 --out "build/startup-event-01.json"
+```
+
+The extra table uses the original input up to the marker and up to
+500 ms after it, padding short clips with zeros. It adds 14 mono renders
+(70 total, or 157 with both checks below). The `factory` row uses a fresh
+instance with no parameter writes. Compare the peak in the first 30 ms
+of processing (`Start 0-30`) with the first 30 ms after the marker
+(`Event 0-30`). The second window can include earlier sounds. A peak
+there alone cannot establish that Bypass was active. The next two
+columns show peak and RMS over the following 100 ms. The last column
+times the first output above −84 dBFS from the marker. Audibility depends on
+your listening setup. Use a short, unprocessed
+clip. The JSON includes neither the input filename nor the audio.
+
+In a 48 kHz Windows VST3 check, the first 30 ms of processing were
+silent in all 1,152 V1 factory runs. With 308 ms of silence before
+typing, output exceeded −84 dBFS within 30 ms of the marked keystroke
+in 46 of 48 cases. Soft with On signal and Any reduced that count to
+zero. A −90 dBFS pre-roll still triggered Any in all 48. With the
+threshold set to −84 dB, the count fell to zero again. This checks
+opening time, not whether the later keystroke is audible.
+[See the keyed and mouse-click results](docs/USER_GUIDE.ko.md#실제-vst3에서-확인한-시작-구간).
 
 For a build that includes Startup Level, add `--check-levels` and
 choose a fresh `--out` path. This adds 60 renders to the 56 standard

@@ -72,6 +72,7 @@ private:
     juce::Component modelField, gateControls, channelField, sourceField, startupField;
     juce::Label modelLabel, channelLabel, modeLabel, sourceLabel, autoLabel, startupLabel;
     juce::TextButton monoButton { "Mono" }, stereoButton { "Stereo" };
+    juce::TextButton rearmButton { "Re-arm" };
     juce::ComboBox modelCombo, sourceCombo, autoCombo, startupCombo, levelCombo;
     juce::ToggleButton onSignalButton { "On signal" };
     juce::ToggleButton vadGateButton { "Enabled" };

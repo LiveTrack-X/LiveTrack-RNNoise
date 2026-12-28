@@ -251,9 +251,18 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     styleLabel (startupLabel, "Startup", 13.0f, secondary);
     channelLabel.setComponentID ("inputStatus");
     channelLabel.setInterceptsMouseClicks (true, false);
-    describe (channelLabel, "Host input and recent Auto L/R activity. Both sides use their average. Restart audio to apply a pending Startup change.");
+    describe (channelLabel, "Host input and recent Auto L/R activity. Both sides use their average. Apply a pending Startup change here or restart host audio.");
     channelLabel.setJustificationType (juce::Justification::centredRight);
     denoisePanel.addAndMakeVisible (channelLabel);
+    rearmButton.setComponentID ("rearmStartup");
+    rearmButton.setTitle ("Re-arm Startup");
+    rearmButton.setWantsKeyboardFocus (true);
+    describe (rearmButton, "Apply the selected Startup settings on the next audio block. Soft and Quiet mute the output again. Use before speaking. The model keeps running.");
+    rearmButton.onClick = [this, &processor] {
+        processor.requestStartup();
+        refreshChannelControls();
+    };
+    denoisePanel.addAndMakeVisible (rearmButton);
     denoisePanel.addAndMakeVisible (channelField);
     denoisePanel.addAndMakeVisible (sourceField);
     denoisePanel.addAndMakeVisible (startupField);
@@ -282,7 +291,7 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     startupCombo.setComponentID ("startup");
     startupCombo.setName ("Startup");
     describe (sourceCombo, "Average uses half of each input. Auto L/R keeps a single active input at full level. Left or Right selects one input.");
-    describe (startupCombo, "Soft fades in for 1 ms after the reported delay. Quiet adds 100 ms of silence and a 20 ms fade. Off preserves the onset. Changes after input begins apply at the next audio start.");
+    describe (startupCombo, "Soft fades in for 1 ms after the reported delay. Quiet adds 100 ms of silence and a 20 ms fade. Off preserves the onset. Use Apply to change a running stream or wait for the next audio start.");
     for (auto* button : { &monoButton, &stereoButton })
     {
         button->setClickingTogglesState (true);
@@ -392,6 +401,15 @@ void LiveTrackRNNoiseEditor::refreshChannelControls()
     const int level = onSignalButton.getToggleState() ? levelCombo.getSelectedItemIndex() : -1;
     using Phase = StartupEnvelope::Phase;
     using Activity = ChannelRouting::Activity;
+    const bool ready = status.phase != Phase::stopped && owner.hasWetMix() && ! bypassButton.getToggleState();
+    const bool pending = ready && (startupCombo.getSelectedItemIndex() != status.startupMode
+                                || (status.startupMode != StartupEnvelope::off && level != status.signalLevel));
+    const bool queued = owner.isStartupQueued();
+    rearmButton.setEnabled (ready && ! queued
+                            && (pending || (status.phase == Phase::complete && status.startupMode != StartupEnvelope::off)));
+    rearmButton.setButtonText (queued ? "Queued" : (pending ? "Apply" : "Re-arm"));
+    rearmButton.setColour (juce::TextButton::buttonColourId, pending ? warning : well);
+    rearmButton.setColour (juce::TextButton::textColourOffId, pending ? background : ink);
     juce::String hint = single ? "Mono input" : (owner.getLatencyTenthsMs() >= 0 ? "Stereo input" : "");
     auto colour = secondary;
     if (hint.isNotEmpty() && bypassButton.getToggleState())
@@ -419,10 +437,9 @@ void LiveTrackRNNoiseEditor::refreshChannelControls()
             hint += "   |   Mix 0%";
             colour = warning;
         }
-        else if (startupCombo.getSelectedItemIndex() != status.startupMode
-                 || (status.startupMode != StartupEnvelope::off && level != status.signalLevel))
+        else if (pending)
         {
-            hint += "   |   Restart audio for Startup";
+            hint += "   |   Startup pending";
             colour = warning;
         }
         else if (status.phase == Phase::waiting)
@@ -561,7 +578,10 @@ void LiveTrackRNNoiseEditor::resized()
 
     denoisePanel.setBounds (area.removeFromTop (155));
     auto denoiseFields = denoisePanel.getLocalBounds().reduced (inset, 0);
-    channelLabel.setBounds (denoiseFields.removeFromTop (41).removeFromRight (350));
+    auto status = denoiseFields.removeFromTop (41).removeFromRight (370);
+    rearmButton.setBounds (status.removeFromRight (71).withSizeKeepingCentre (71, 25));
+    status.removeFromRight (9);
+    channelLabel.setBounds (status);
     denoiseFields.removeFromTop (8);
     layoutFields (denoiseFields.removeFromTop (fieldHeight), { &modelField, &mix, &attenuationLimit });
     denoiseFields.removeFromTop (7);
