@@ -382,6 +382,40 @@ void checkModel (Instance& instance, const std::vector<float>& factory, int samp
     require (restored == factory, "factory model did not return after Original");
 }
 
+// Split the same input at fixed sample positions, once inside the startup
+// mute and once after it. An explicit Bypass overrides the audible mute.
+// Disabling it must reveal the same in-flight signal as continuous processing.
+void checkBypass (Instance& instance, const std::vector<float>& factory, int samples)
+{
+    const int rate = static_cast<int> (instance.setup.sampleRate);
+    const auto input = instance.signal (samples, 1);
+    for (const int split : { rate / 200, rate / 6 })
+        for (const bool inPlace : { false, true })
+        {
+            std::vector<float> first, last;
+            for (int ch = 0; ch < instance.channels; ++ch)
+            {
+                const auto begin = input.begin() + ch * samples;
+                first.insert (first.end(), begin, begin + split);
+                last.insert (last.end(), begin + split, begin + samples);
+            }
+
+            Changes bypass, enable;
+            bypass.set (parameter ("bypass"), 1.0);
+            enable.set (parameter ("bypass"), 0.0);
+            instance.restart (0);
+            const auto dry = instance.run (first, inPlace, &bypass);
+            require (dry == first, "explicit Bypass failed to preserve the input");
+            const auto wet = instance.run (last, inPlace, &enable);
+            for (int ch = 0; ch < instance.channels; ++ch)
+            {
+                const auto begin = wet.begin() + ch * (samples - split);
+                require (std::equal (begin, begin + (samples - split), factory.begin() + ch * samples + split),
+                         "disabling Bypass changed the running model or startup envelope");
+            }
+        }
+}
+
 void checkRouting (Module& module, int rate, int latency)
 {
     Instance mono, stereo;
@@ -485,6 +519,7 @@ void check (Module& module, int rate, int channels, uint32 latency)
         }
 
     checkModel (instance, cold, samples);
+    checkBypass (instance, cold, samples);
 }
 } // namespace
 
@@ -508,7 +543,7 @@ int main (int argc, char** argv)
         checkRouting (module, 48000, 1440);
         checkRouting (module, 44100, 1478);
         checkRouting (module, 96000, 3104);
-        std::puts ("PASS: 72 VST3 restarts, 6 model round trips, 48 one-sided inputs");
+        std::puts ("PASS: 72 VST3 restarts, 6 model round trips, 24 Bypass transitions, 48 one-sided inputs");
         return 0;
     }
     catch (const std::exception& e)

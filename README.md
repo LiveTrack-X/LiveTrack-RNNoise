@@ -519,6 +519,11 @@ to Original and back in six rate and bus combinations. Original must
 produce different audio and the restored model must reproduce the factory
 output exactly. This check assumes the V1 model is embedded.
 
+In 24 additional runs, the host explicitly enables Bypass from the first
+block, then disables it either during startup or after the fade. While
+Bypass is on, the output must equal the input. From the first sample after
+Bypass turns off, it must match a continuously active instance exactly.
+
 For 48 more cases the host places very quiet opening samples after a
 silent pre-roll and sends the signal to just one input. With Mono and
 Auto L/R selected, both outputs must match a true mono track. These cases
