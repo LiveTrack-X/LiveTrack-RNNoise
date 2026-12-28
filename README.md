@@ -34,6 +34,7 @@ werman 기본값은 295개, 이전 V1 30 dB·95%는 212개였습니다. 97%에�
 조용해진 타건에도 입력 시점이나 소리의 특징이 남을 수 있습니다.
 MAX와 게이트만으로 입력 내용의 노출을 막을 수는 없습니다.
 Bypass를 켜면 처리 전 원음이 나갑니다.
+[말끝에 타건이 새는지, 첫 음절이 잘리는지 함께 확인하기](docs/WERMAN_COMPARISON.ko.md#말을-멈춘-뒤의-타건과-첫-음절을-함께-확인하려면)
 
 **Quick start.** Select LiveTrack RNNoise on the microphone track. New
 instances use **Attenuation Limit MAX, Mix 100%, Attack 3 ms**. If your
@@ -223,7 +224,9 @@ The gate stays open while it detects speech and for at least 200 ms after the
 last voice detection. **Closed Level** helps in longer pauses. Raising
 **Threshold** may cut quiet words. For sustained singing, compare the
 same note with the gate off and on before adjusting Grace Period or
-Release.
+Release. The [local gate test](tools/compare_gate.py) compares soft
+onsets with a keystroke or click at six delays after speech. It accepts
+separate voice and device recordings and writes numbers only.
 
 **Typing privacy.** [Research on recorded keyboard
 sounds](https://arxiv.org/abs/2308.01074) has demonstrated key
