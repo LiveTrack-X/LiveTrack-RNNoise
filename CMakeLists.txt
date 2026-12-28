@@ -93,7 +93,8 @@ if(LIVETRACK_RNNOISE_AVX AND _lt_native_x64)
                    cmake/rnnoise-shim/paired_rows_avx.c)
     # The 960-point transform uses the x64 SSE2 baseline.
     set(_lt_inference cmake/rnnoise-shim/nnet_dispatch.c
-                      cmake/rnnoise-shim/fft960.c ${_lt_kernel})
+                      cmake/rnnoise-shim/fft960.c
+                      cmake/rnnoise-shim/packed.cpp ${_lt_kernel})
     if(MSVC)
         set_source_files_properties(${_lt_kernel} PROPERTIES COMPILE_OPTIONS "/arch:AVX;/fp:precise")
     else()
@@ -283,6 +284,18 @@ if(LIVETRACK_RNNOISE_BUILD_TESTS)
             ${rnnoise_SOURCE_DIR}/src cmake/rnnoise-shim)
         target_link_libraries(livetrack_fft_test PRIVATE rnnoise)
         add_test(NAME fft_parity COMMAND livetrack_fft_test)
+
+        # Each process constructs at most one model-specific layout.
+        find_package(Threads REQUIRED)
+        add_executable(livetrack_packed_test tests/packed_test.cpp)
+        add_dependencies(livetrack_packed_test livetrack_model_header)
+        target_include_directories(livetrack_packed_test PRIVATE
+            Source "${CMAKE_CURRENT_BINARY_DIR}/generated" ${rnnoise_SOURCE_DIR}/src cmake/rnnoise-shim)
+        target_link_libraries(livetrack_packed_test PRIVATE rnnoise Threads::Threads)
+        foreach(_case embedded synthetic column unaligned count shape negative absent)
+            add_test(NAME packed_${_case} COMMAND livetrack_packed_test ${_case})
+            set_tests_properties(packed_${_case} PROPERTIES SKIP_RETURN_CODE 77)
+        endforeach()
     endif()
     add_executable(livetrack_rnnoise_engine_test
         tests/engine_test.cpp

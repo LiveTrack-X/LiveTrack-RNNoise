@@ -3,6 +3,7 @@
 
 #include "livetrack_dispatch.h"
 #include <immintrin.h>
+#include "packed.h"
 
 /* Each RNNoise sparse block contains four columns of eight contiguous
  * coefficients. Keep their accumulation order identical to compute_linear_c.
@@ -13,6 +14,37 @@ static inline __m256 add_block(__m256 sum, const float *w, const float *x)
         sum = _mm256_add_ps(sum, _mm256_mul_ps(_mm256_loadu_ps(w + 8 * column),
                                                _mm256_broadcast_ss(x + column)));
     return sum;
+}
+
+static void packed_rows(float *out, const LiveTrackPacked *plan, int rows, const float *in)
+{
+    const int *index = plan->index;
+    const float *w = plan->weights;
+    for (int row = 0; row < rows; row += 32)
+    {
+        const int *dest = index;
+        const int shared = index[LT_TILE_LANES];
+        const int *tail = index + LT_TILE_LANES + 1;
+        index += LT_TILE_HEADER;
+        __m256 a = _mm256_setzero_ps(), b = a, c = a, d = a;
+        for (int j = 0; j < shared; ++j)
+        {
+            a = add_block(a, w, in + index[0]);
+            b = add_block(b, w + 32, in + index[1]);
+            c = add_block(c, w + 64, in + index[2]);
+            d = add_block(d, w + 96, in + index[3]);
+            index += 4;
+            w += 128;
+        }
+        for (int j = 0; j < tail[0]; ++j) { a = add_block(a, w, in + *index++); w += 32; }
+        for (int j = 0; j < tail[1]; ++j) { b = add_block(b, w, in + *index++); w += 32; }
+        for (int j = 0; j < tail[2]; ++j) { c = add_block(c, w, in + *index++); w += 32; }
+        for (int j = 0; j < tail[3]; ++j) { d = add_block(d, w, in + *index++); w += 32; }
+        _mm256_storeu_ps(out + dest[0], a);
+        _mm256_storeu_ps(out + dest[1], b);
+        _mm256_storeu_ps(out + dest[2], c);
+        _mm256_storeu_ps(out + dest[3], d);
+    }
 }
 
 static void sparse_rows(float *out, const float *w, const int *index, int rows, const float *in)
@@ -78,7 +110,10 @@ void livetrack_float_rows_avx(const LinearLayer *layer, float *out, const float 
 {
     const int rows = layer->nb_outputs;
     const int cols = layer->nb_inputs;
-    if (layer->weights_idx)
+    const LiveTrackPacked *plan = livetrack_find_packed(layer);
+    if (plan)
+        packed_rows(out, plan, rows, in);
+    else if (layer->weights_idx)
         sparse_rows(out, layer->float_weights, layer->weights_idx, rows, in);
     else
         dense_rows(out, layer->float_weights, rows, cols, in);

@@ -8,6 +8,9 @@
 extern "C" {
 #endif
 
+// Only call with the immutable embedded model during processor construction.
+int livetrack_prepare_embedded (const DenoiseState* state);
+
 // The two prepared states must be distinct and belong to the same audio stream.
 void livetrack_continue_stream (DenoiseState* next, const DenoiseState* current);
 

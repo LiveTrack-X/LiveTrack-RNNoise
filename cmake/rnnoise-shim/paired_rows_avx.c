@@ -3,6 +3,7 @@
 
 #include "livetrack_dispatch.h"
 #include <immintrin.h>
+#include "packed.h"
 
 /* The two channels have different histories. Load a block of eight
  * coefficients once, keeping the scalar accumulation order on each side. */
@@ -29,8 +30,61 @@ static inline void store_pair(float *left, float *right, const RowPair *pair)
     _mm256_storeu_ps(right, pair->right);
 }
 
-void livetrack_pair_rows_avx(const LinearLayer *layer, float *out_l, float *out_r,
-                             const float *left, const float *right)
+static void packed_pair(float *out_l, float *out_r, const LiveTrackPacked *plan, int rows,
+                        const float *left, const float *right)
+{
+    const int *index = plan->index;
+    const float *w = plan->weights;
+    for (int row = 0; row < rows; row += 32)
+    {
+        const int *dest = index;
+        const int shared = index[LT_TILE_LANES];
+        const int *tail = index + LT_TILE_LANES + 1;
+        index += LT_TILE_HEADER;
+        const RowPair empty = { _mm256_setzero_ps(), _mm256_setzero_ps() };
+        RowPair a = empty, b = empty, c = empty, d = empty;
+        for (int j = 0; j < shared; ++j)
+        {
+            add_sparse_block(&a, w, left + index[0], right + index[0]);
+            add_sparse_block(&b, w + 32, left + index[1], right + index[1]);
+            add_sparse_block(&c, w + 64, left + index[2], right + index[2]);
+            add_sparse_block(&d, w + 96, left + index[3], right + index[3]);
+            index += 4;
+            w += 128;
+        }
+        for (int j = 0; j < tail[0]; ++j)
+        {
+            add_sparse_block(&a, w, left + *index, right + *index);
+            ++index;
+            w += 32;
+        }
+        for (int j = 0; j < tail[1]; ++j)
+        {
+            add_sparse_block(&b, w, left + *index, right + *index);
+            ++index;
+            w += 32;
+        }
+        for (int j = 0; j < tail[2]; ++j)
+        {
+            add_sparse_block(&c, w, left + *index, right + *index);
+            ++index;
+            w += 32;
+        }
+        for (int j = 0; j < tail[3]; ++j)
+        {
+            add_sparse_block(&d, w, left + *index, right + *index);
+            ++index;
+            w += 32;
+        }
+        store_pair(out_l + dest[0], out_r + dest[0], &a);
+        store_pair(out_l + dest[1], out_r + dest[1], &b);
+        store_pair(out_l + dest[2], out_r + dest[2], &c);
+        store_pair(out_l + dest[3], out_r + dest[3], &d);
+    }
+}
+
+static void unpacked_pair(const LinearLayer *layer, float *out_l, float *out_r,
+                          const float *left, const float *right)
 {
     const int rows = layer->nb_outputs;
     const int cols = layer->nb_inputs;
@@ -89,6 +143,19 @@ void livetrack_pair_rows_avx(const LinearLayer *layer, float *out_l, float *out_
         store_pair(out_l + row + 16, out_r + row + 16, &c);
         store_pair(out_l + row + 24, out_r + row + 24, &d);
     }
+}
+
+void livetrack_pair_rows_avx(const LinearLayer *layer, float *out_l, float *out_r,
+                             const float *left, const float *right)
+{
+    const int rows = layer->nb_outputs;
+    const int cols = layer->nb_inputs;
+    const LiveTrackPacked *plan = livetrack_find_packed(layer);
+    if (plan)
+        packed_pair(out_l, out_r, plan, rows, left, right);
+    else
+        unpacked_pair(layer, out_l, out_r, left, right);
+
     if (layer->bias)
         for (int row = 0; row < rows; row += 8)
         {

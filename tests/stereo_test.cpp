@@ -110,9 +110,15 @@ int main()
    #if defined(LIVETRACK_AVX_DISPATCH)
     supported = livetrack_has_avx() != 0;
    #endif
-    if (!model || !compare (model.get(), model.get(), supported, "V1")
-               || !compare (nullptr, model.get(), false, "Original + V1")
-               || !compare (model.get(), nullptr, false, "V1 + Original"))
+    if (!model || !compare (model.get(), model.get(), supported, "V1 before preparation"))
+        return 1;
+    State probe (rnnoise_create (model.get()), rnnoise_destroy);
+    if (!probe || (livetrack_prepare_embedded (probe.get()) != 0) != supported)
+        return 1;
+    probe.reset();
+    if (!compare (model.get(), model.get(), supported, "V1 after preparation")
+        || !compare (nullptr, model.get(), false, "Original + V1")
+        || !compare (model.get(), nullptr, false, "V1 + Original"))
         return 1;
    #endif
     return 0;

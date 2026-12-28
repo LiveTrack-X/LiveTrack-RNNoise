@@ -266,3 +266,25 @@ float livetrack_process_pair(LiveTrackPair *work, DenoiseState *left, DenoiseSta
     const float b = rnnoise_process_frame(right, out_r, in_r);
     return MAX16(a, b);
 }
+
+#if defined(LIVETRACK_AVX_DISPATCH)
+#include "packed.h"
+#endif
+
+int livetrack_prepare_embedded(const DenoiseState *state)
+{
+#if defined(LIVETRACK_AVX_DISPATCH)
+    if (state && state->arch)
+    {
+        const RNNoise *m = &state->model;
+        const LinearLayer *layers[LT_MATRIX_COUNT] = {
+            &m->gru1_input, &m->gru1_recurrent, &m->gru2_input, &m->gru2_recurrent,
+            &m->gru3_input, &m->gru3_recurrent
+        };
+        return livetrack_prepare_packed(layers);
+    }
+#else
+    (void)state;
+#endif
+    return 0;
+}

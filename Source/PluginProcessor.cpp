@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 LiveTrack
 #include "PluginProcessor.h"
+#include "RnnoiseStream.h"
 #include "PluginEditor.h"
 
 // Generated at build time by cmake/EmbedModel.cmake from
@@ -161,7 +162,10 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
     if (retrainedModel != nullptr)
     {
         if (auto* probe = rnnoise_create (retrainedModel))
+        {
+            livetrack_prepare_embedded (probe);
             rnnoise_destroy (probe);
+        }
         else
         {
             rnnoise_model_free (retrainedModel);

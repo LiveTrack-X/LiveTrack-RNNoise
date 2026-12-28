@@ -295,6 +295,14 @@ about 48 KiB of scratch space during stereo preparation. If preparation
 cannot reserve that space, the two channels run independently. The
 reported latency and saved parameters stay the same.
 
+On Windows and Linux x64 with AVX, V1 also groups the weights of six
+sparse GRU matrices once when the embedded model loads. Instances of
+the same module share about 3.49 MiB of extra storage for the current
+weights. If preparation fails, the original kernels still work. In the
+Windows comparison, the output was bit-identical. Offline processing
+was faster, while some timed blocks under load took longer. See the
+[latency and CPU tests](docs/WERMAN_COMPARISON.ko.md#v1의-gru-가중치-읽기-최적화).
+
 The same x64 build also evaluates 16 pitch lags at once using baseline
 SSE2. Each lag visits samples in order. The remaining lags use the
 upstream function. The 960-point analysis and synthesis FFT uses four

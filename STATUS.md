@@ -79,6 +79,16 @@ limitations, matched controls, and an offline comparison tool.
 
 ### CPU and compatibility
 
+The V1 embedded weights are unchanged. Supported x64 builds now
+prepare a read-only layout for the sparse GRU matrices during processor
+construction. The new Windows VST3 matched the MAX build in 126 direct
+comparisons and 624 timed pairs. Paired median processing time for
+8 seconds of input fell 3.87–7.65% in the offline test. Some high-load
+128-sample blocks took longer, and concurrent use of the same file
+can change the timing results. See the [controls and measurements](docs/WERMAN_COMPARISON.ko.md#v1의-gru-가중치-읽기-최적화).
+The Windows AVX build passed 13 native tests. The reference build passed
+two. The plug-in remains at v0.0.1.
+
 On one Windows Ryzen 7 5800X, median offline processing time fell
 21–28% for mono and 26–32% for different left and right signals. Two
 identical channels took 58–61% less time than before. The VST3 output
