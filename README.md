@@ -39,11 +39,14 @@ host buffers. Before the audio engine is ready it shows two dashes.
 [설정별 비교와 한계](docs/DEFAULTS.ko.md) · [werman 기본값과 비교](docs/WERMAN_COMPARISON.ko.md)
 · [내 목소리로 100%와 97% 비교](docs/WERMAN_COMPARISON.ko.md#목소리를-먼저-비교하려면)
 
-작은 한국어 말과 무선 키보드가 겹친 24문장에서 [자동 인식 오류](docs/WERMAN_COMPARISON.ko.md#작은-한국어-말에서-들리는-자음과-말끝)는
-1,050자 중 MAX 100%에서 266개, MAX 97%에서 237개였습니다. 같은 조건에서
-werman 기본값은 295개, 이전 V1 30 dB·95%는 212개였습니다. 97%에서는
-[타건과 클릭도 더 남았습니다](docs/DEFAULTS.ko.md#현재-v1에서-mix를-97로-낮추면).
-음성 인식 결과만으로 음질을 판단하기 어려우니 작은 발음과 말끝을 직접 비교하세요.
+[시작 무음이 있는 V1과 werman 기본값을 비교했습니다](docs/WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교).
+작은 한국어 말과 무선 키보드가 겹친 24문장(1,050자)에서 글자 오류는
+werman 295개, **V1 MAX 100% 266개, MAX 97% 237개**였습니다.
+V1에서 이전 설정인 30 dB·95%를 쓰면 208개로 줄지만 타건이 더 남았습니다.
+V1 기본값은 werman보다 타건 성분이 1.66 dB 더 남았고,
+마우스 클릭만 말과 겹친 구간에서는 SNR이 1.27 dB 높았습니다.
+[97%에서 돌아오는 타건과 클릭](docs/DEFAULTS.ko.md#현재-v1에서-mix를-97로-낮추면)과
+작은 자음, 말끝을 함께 들어 보세요.
 
 **민감한 내용을 입력하기 전에는 송출 앱에서 마이크를 음소거하세요.**
 조용해진 타건에도 입력 시점이나 소리의 특징이 남을 수 있습니다.
@@ -57,8 +60,15 @@ voice sounds weak, keep MAX and change **Mix to 97%**. Saved projects
 keep their own values. Read the [measurements and compatibility
 checks](docs/DEFAULTS.ko.md) in Korean.
 
-**How does this compare with werman?** In a Windows VST3 comparison before
-the Startup control was added, quiet Korean speech with typing scored 4.45 dB for
+**How does this compare with werman?** With Soft startup enabled, V1
+left 1.66 dB more of the wireless keyboard component than werman v1.22
+during quiet speech. In the mouse-only noise condition, overlap SNR was
+1.27 dB higher for V1. See [the matched results](docs/WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교)
+for 24 quiet Korean sentences, the built-in Original model, the previous
+settings and the separate Orbit 11 candidate.
+
+An earlier Windows VST3 comparison used different typing audio and
+predated the Startup control. Quiet Korean speech with typing scored 4.45 dB for
 LiveTrack and 4.57 dB for werman v1.22 (24 sentences). This small
 difference was inconclusive. In 12 noisy singing scenes LiveTrack
 averaged 12.505 dB and werman 8.318 dB. In 14 noisy speech scenes
@@ -95,8 +105,10 @@ The offline report lets you swap settings, inspect frequency bands and
 check how many sentences support each estimate. It saves aggregate
 results and plug-in settings without input paths or audio.
 
-The Original entry in LiveTrack selects the stock Xiph weights inside
-this plug-in. The werman comparison loads a separate VST3.
+The Original entry selects the stock Xiph model inside this plug-in.
+The trained model uses 1,536 inputs to the output layers and adjusts gain
+history for changes in band energy. Original uses 384 inputs and stores
+the preceding gains directly. The werman comparison loads a separate VST3.
 Add `--controls` to the [comparison command](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
 to test both LiveTrack models with the factory attenuation limit and
 with MAX. This keeps Mix and all gate parameters fixed. When the
