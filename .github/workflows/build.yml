@@ -94,6 +94,16 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a ctest --test-dir build --output-on-failure
 
+      - name: Test VST3 stop and restart on the built plug-in
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S tests/vst3_restart -B build/qa-restart -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/qa-restart --config Release --parallel 2
+          args=(ctest --test-dir build/qa-restart -C Release --output-on-failure)
+          if [ "$RUNNER_OS" = "Linux" ]; then args=(xvfb-run -a "${args[@]}"); fi
+          "${args[@]}"
+
       - name: Package
         shell: bash
         run: |

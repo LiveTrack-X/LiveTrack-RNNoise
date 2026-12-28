@@ -454,13 +454,31 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure   # headless: xvfb-run -a ctest ...
 ```
 
+To check the built VST3 itself, run the following after the Release build.
+The offline host uses the JUCE SDK headers already in `build/_deps`. It loads
+only this build, without opening a device or installing the plug-in.
+
+```sh
+cmake -S tests/vst3_restart -B build/qa-restart -DCMAKE_BUILD_TYPE=Release
+cmake --build build/qa-restart --config Release --parallel 2
+ctest --test-dir build/qa-restart -C Release --output-on-failure
+```
+
+On headless Linux, prefix the last command with `xvfb-run -a`. The test interrupts
+audio mid-frame, then restarts with only `setProcessing`, with reactivation,
+or with a new processing setup. It checks all 72 combinations of restart
+path, sample rate (44.1, 48 or 96 kHz), mono/stereo, shared/separate buffers
+and silent/active input. Silence must remain silent. Replaying the same input
+must match a clean start sample for sample, including the initial mute.
+A host that forwards audio before the VST3 starts is outside this test.
+
 ### GitHub Actions
 
 `.github/workflows/build.yml` builds **VST2 and VST3 for Windows, Linux,
 and macOS** (matrix: `windows-latest`, `ubuntu-latest`, `macos-15`; AU
 and Standalone are included where the platform supports them) on every
-push/PR, runs the engine and editor tests on Linux (under Xvfb), and
-uploads versioned per-OS zip artefacts
+push/PR, runs the engine and editor tests on Linux (under Xvfb) and the
+VST3 restart test on all three systems, then uploads versioned per-OS zip artefacts
 (`LiveTrackRNNoise-v<version>-<platform>.zip`). Pushing a `v*` tag
 additionally creates a GitHub release with those zips attached.
 
