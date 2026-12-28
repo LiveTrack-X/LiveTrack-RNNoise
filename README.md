@@ -220,6 +220,15 @@ sung tails weaken, leave MAX selected and compare **97% Mix**. This
 blends 3% aligned input with 97% processed audio by amplitude. It
 does not imply that only 3% of the noise survives.
 
+If you have only a clean voice recording, the [voice-only
+check](tools/compare_phrases.py) marks soft starts and endings for review.
+It compares MAX at 100% and 97% with a third pass at 100% with the gate
+off. The tool writes a numeric report by default. Add `--audio` for a
+local player that switches files at the same position. Keep that folder
+private. See the [instructions](docs/WERMAN_COMPARISON.ko.md#목소리-파일-하나로-첫소리와-말끝을-확인하려면)
+and the [measurements and limitations](docs/MODEL_COMPARISON.ko.md#첫소리와-말끝을-따로-확인한-결과)
+in Korean.
+
 The gate stays open while it detects speech and for at least 200 ms after the
 last voice detection. **Closed Level** helps in longer pauses. Raising
 **Threshold** may cut quiet words. For sustained singing, compare the
