@@ -29,7 +29,7 @@ class Parameter:
 class Component:
     reported_latency_samples = 1440
 
-    def __init__(self, *, signal="Off", fault=""):
+    def __init__(self, *, signal="Off", fault="", level=None):
         self.fault = fault
         defaults = dict(start.DEFAULTS, channel_mode="Stereo", mono_source="Average",
                         startup="Soft (1 ms)", startup_on_signal=signal)
@@ -41,6 +41,8 @@ class Component:
             "mix": ["0", "100"], "bypass": ["Off", "On"],
         }
         self.parameters = {k: Parameter(v, options.get(k)) for k, v in defaults.items()}
+        if level is not None:
+            self.parameters["startup_level"] = Parameter(level, ("Any", "-84 dB", "-72 dB", "-66 dB"))
         if fault == "missing":
             self.parameters.pop("startup_on_signal")
 
@@ -76,7 +78,9 @@ class Component:
             n = 6240 if quiet else 1440
             length = 960 if quiet else 48
             if p["startup_on_signal"] == "On" and self.fault != "early":
-                n += int(np.argmax(x.reshape(-1, x.shape[-1])[0] != 0))
+                choice = "Any" if self.fault == "ignore_level" else p.get("startup_level", "Any")
+                peak = {"Any": 0., "-84 dB": 6.31e-5, "-72 dB": 2.51e-4, "-66 dB": 5.01e-4}[choice]
+                n += int(np.argmax(np.abs(x.reshape(-1, x.shape[-1])[0]) > peak))
             y[..., :n] = 0
             ramp = np.arange(length, dtype="f4") / np.float32(length)
             y[..., n:n+length] *= (ramp*ramp) * (3 - 2*ramp)
@@ -94,11 +98,33 @@ class Component:
 class StartupTests(unittest.TestCase):
     module = Path("private-source/never-recorded.vst3")
 
-    def analyze(self, **kwargs):
+    def analyze(self, check_levels=False, **kwargs):
         with mock.patch.object(start.host.pedalboard, "load_plugin", side_effect=lambda _: Component(**kwargs)) as load:
-            result = start.analyze(self.module)
+            result = start.analyze(self.module, levels=check_levels)
             self.assertEqual(load.call_count, result["renders"])
             return result
+
+    def test_optional_levels_and_previous_threshold(self):
+        report = self.analyze(check_levels=True, level="Any")
+        self.assertEqual(report["renders"], 116)
+        self.assertEqual([r["level"] for r in report["level_checks"]], ["-84 dB", "-72 dB", "-66 dB"])
+        for row in report["level_checks"]:
+            mono = row["mono"]
+            self.assertIsNone(mono["quiet_signal"]["peak_first_100_ms_dbfs"])
+            self.assertIsNotNone(mono["quiet_signal_previous"]["peak_first_100_ms_dbfs"])
+            self.assertEqual(mono["soft_signal"]["nonzero_before_latency"], 0)
+        self.assertIn("Lead-in -90 dBFS", start.table(report))
+        self.assertNotIn("level_checks", self.analyze(level="Any"))
+
+    def test_old_build_cannot_silently_skip_levels(self):
+        with self.assertRaisesRegex(ValueError, "with Startup Level"):
+            self.analyze(check_levels=True)
+
+    def test_detect_wrong_level_selection_and_early_output(self):
+        with self.assertRaisesRegex(ValueError, "Incorrect timing"):
+            self.analyze(check_levels=True, level="Any", fault="ignore_level")
+        with self.assertRaisesRegex(ValueError, "Expected V1"):
+            self.analyze(check_levels=True, level="-84 dB")
 
     def test_both_factory_states_and_exact_silence(self):
         for signal in ("On", "Off"):

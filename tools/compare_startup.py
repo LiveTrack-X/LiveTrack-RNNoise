@@ -26,6 +26,7 @@ PROFILES = {
     "quiet_signal": (1., "Quiet (120 ms)", True),
 }
 ROUTES = ("mono", "left", "right", "stereo")
+LEVELS = ("Any", "-84 dB", "-72 dB", "-66 dB")
 
 
 def probe():
@@ -65,7 +66,7 @@ def layout(x, route):
     raise ValueError("Unknown input route.")
 
 
-def render(path, x, route, profile, block):
+def render(path, x, route, profile, block, level=None):
     plugin = host.pedalboard.load_plugin(str(host.plugin_path(path).resolve()))
 
     def settings():
@@ -73,9 +74,9 @@ def render(path, x, route, profile, block):
 
     fresh = settings()
     initial = fresh.get("startup_on_signal")
-    if initial not in ("On", "Off") or fresh != dict(
-            DEFAULTS, channel_mode="Stereo", mono_source="Average",
-            startup="Soft (1 ms)", startup_on_signal=initial):
+    factory = dict(DEFAULTS, channel_mode="Stereo", mono_source="Average",
+                   startup="Soft (1 ms)", startup_on_signal=initial)
+    if initial not in ("On", "Off") or fresh not in (factory, dict(factory, startup_level="Any")):
         raise ValueError("Expected V1 with channel selection and On signal, at MAX and 100% Mix.")
 
     expected = fresh.copy()
@@ -90,6 +91,10 @@ def render(path, x, route, profile, block):
     value, text, on_signal = PROFILES.get(profile, PROFILES["quiet_signal"])
     set_value("startup", value, text)
     set_value("startup_on_signal", float(on_signal), "On" if on_signal else "Off")
+    if level is not None:
+        if "startup_level" not in fresh:
+            raise ValueError("This test needs a V1 build with Startup Level.")
+        set_value("startup_level", level / (len(LEVELS) - 1), LEVELS[level])
     if profile == "bypass":
         set_value("bypass", 1., "On")
     elif profile == "delay":
@@ -139,7 +144,51 @@ def describe(y, first):
     }
 
 
-def analyze(path, source=None):
+def check_levels(path, report):
+    """Measure the optional startup trigger with a synthetic low-level lead-in."""
+    results = []
+    for level, dbfs in enumerate((-90, -78, -69), start=1):
+        # The pre-roll is louder than the preceding choice, but quieter
+        # than the selected one. Use both signs and keep the leading edge.
+        pre = np.full(PRE_ROLL, 10. ** (dbfs / 20.), dtype=np.float32)
+        pre[(np.arange(PRE_ROLL) // 7) % 2 == 1] *= -1
+        x = np.concatenate((pre, probe(), np.zeros(LATENCY, dtype=np.float32)))
+        item = {"pre_roll_peak_dbfs": dbfs, "level": LEVELS[level], "previous": LEVELS[level - 1],
+                "pre_roll_samples": PRE_ROLL, "mono": {}}
+        mono = {}
+        for route in ROUTES:
+            signal = layout(x, route)
+            for profile, choice in (("off", level), ("soft_signal", level - 1), ("soft_signal", level),
+                                    ("quiet_signal", level - 1), ("quiet_signal", level)):
+                y, initial = render(path, signal, route, profile, 257, choice)
+                if initial != report["factory_on_signal"]:
+                    raise ValueError("Inconsistent factory trigger.")
+                report["renders"] += 1
+                if y.ndim == 2:
+                    if not np.array_equal(y[0], y[1]):
+                        raise ValueError(f"Startup Level produced different channels for {route}.")
+                    y = y[0]
+                slot = profile if choice == level else profile + "_previous"
+                if route != "mono":
+                    if not np.array_equal(y, mono[slot]):
+                        raise ValueError(f"Startup Level did not match mono for {route}.")
+                    continue
+                mono[slot] = y
+                if profile == "off":
+                    continue
+                armed_at = PRE_ROLL if choice == level else 0
+                if not np.array_equal(y, envelope(mono["off"], profile, armed_at)):
+                    raise ValueError(f"Incorrect timing for {profile} at {LEVELS[choice]}.")
+                item["mono"][slot] = describe(y, PRE_ROLL)
+        if not mono["off"][PRE_ROLL + LATENCY + 5760:].any():
+            raise ValueError("No sustained output after the low-level pre-roll.")
+        if np.array_equal(mono["quiet_signal"], mono["quiet_signal_previous"]):
+            raise ValueError("The two trigger positions were indistinguishable.")
+        results.append(item)
+    return results
+
+
+def analyze(path, source=None, *, levels=False):
     clip, removed = input_clip(source)
     identity = host.file_identity(path)
     report = {
@@ -183,6 +232,8 @@ def analyze(path, source=None):
         if source is None and not mono["off"][first + LATENCY + 5760:].any():
             raise ValueError("Built-in probe produced no sustained output.")
         report["trials"].append(trial)
+    if levels:
+        report["level_checks"] = check_levels(path, report)
     if host.file_identity(path) != identity:
         raise ValueError("The plug-in changed during the test.")
     return report
@@ -199,6 +250,11 @@ def table(report):
             early = fmt(info["peak_first_100_ms_dbfs"])
             late = fmt(info["peak_after_120_ms_dbfs"])
             rows.append(f'{trial["input_sample"]:>15}   {name:<13}   {pre:>14}   {early:>12}   {late:>12}')
+    for item in report.get("level_checks", ()):
+        before = item["mono"]["quiet_signal_previous"]["peak_first_100_ms_dbfs"]
+        after = item["mono"]["quiet_signal"]["peak_first_100_ms_dbfs"]
+        rows.append(f'Lead-in {item["pre_roll_peak_dbfs"]} dBFS, Quiet first 100 ms (peak dBFS) '
+                    f'{item["previous"]} {fmt(before)}, {item["level"]} {fmt(after)}')
     rows.append(f'{report["renders"]} renders. Startup, one-sided routing, delay and Bypass checked.')
     rows.append("Offline only. Direct monitoring and other host paths are outside this check.")
     return "\n".join(rows)
@@ -209,11 +265,13 @@ def main():
     parser.add_argument("--livetrack", required=True, type=Path)
     parser.add_argument("--input", type=Path, help="Optional mono WAV at 48 kHz.")
     parser.add_argument("--out", required=True, type=Path, help="New JSON file for measurements.")
+    parser.add_argument("--check-levels", action="store_true",
+                        help="Run additional synthetic checks of the Startup Level choices.")
     args = parser.parse_args()
     if args.out.exists() or args.out.is_symlink():
         parser.error("Choose a new JSON file.")
     try:
-        report = analyze(args.livetrack, args.input)
+        report = analyze(args.livetrack, args.input, levels=args.check_levels)
         text = json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2)
         args.out.parent.mkdir(exist_ok=True, parents=True)
         with args.out.open("x", encoding="utf8") as f:

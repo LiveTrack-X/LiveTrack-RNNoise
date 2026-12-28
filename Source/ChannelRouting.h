@@ -9,13 +9,13 @@
 
 namespace livetrack_rnnoise {
 
-// Look at samples before the in-place processor overwrites them. A tiny
-// onset counts even when it is below the Auto L/R activity threshold.
-inline int firstSignalOffset (const float* const* input, int channels, int length) noexcept
+// Scan before the in-place processor overwrites the input. By default,
+// even a single sample below the Auto L/R activity threshold counts.
+inline int firstSignalOffset (const float* const* input, int channels, int length, float minimum = 0.0f) noexcept
 {
     for (int i = 0; i < length; ++i)
         for (int ch = 0; ch < channels; ++ch)
-            if (input[ch][i] != 0.0f)
+            if (std::abs (input[ch][i]) > minimum)
                 return i;
     return length;
 }
@@ -187,22 +187,39 @@ public:
     enum Mode : std::uint8_t { off, soft, quiet };
     enum class Phase : std::uint8_t { stopped, waiting, muted, fading, complete };
 
-    void start (int mode, int latency, double rate, bool onSignal = false) noexcept
+    // These choices affect the one-shot startup timer only. Keep the
+    // original signal for the model, including while waiting for a peak.
+    enum Level { any, minus84, minus72, minus66 };
+
+    static constexpr float triggerPeak (int level) noexcept
     {
-        silentInputSamples = 0;
-        restore (mode, latency, rate, onSignal);
+        switch (level)
+        {
+            case minus84: return 0.00006309573445f;
+            case minus72: return 0.00025118864315f;
+            case minus66: return 0.00050118723363f;
+            default:      return 0.0f;
+        }
     }
 
-    // The selected signal may still be absent while another input is live.
-    // A negative count locks the envelope until the next host reset.
-    bool beforeSignal() const noexcept { return silentInputSamples >= 0; }
+    void start (int mode, int latency, double rate, bool onSignal = false, int level = any) noexcept
+    {
+        elapsedBeforeSignal = 0;
+        restore (mode, latency, rate, onSignal, level);
+    }
 
-    void restore (int mode, int latency, double rate, bool onSignal) noexcept
+    // The selected input may still be below its startup level even while
+    // another input is live.
+    // A negative count locks the envelope until the next host reset.
+    bool beforeSignal() const noexcept { return elapsedBeforeSignal >= 0; }
+
+    void restore (int mode, int latency, double rate, bool onSignal, int level = any) noexcept
     {
         if (! beforeSignal())
             return;
 
         waiting = onSignal && mode != off;
+        minimum = waiting ? triggerPeak (level) : 0.0f;
         mute = mode == off || waiting ? 0 : latency;
         if (mode == quiet)
             mute += juce::roundToInt (rate * 0.1);
@@ -214,7 +231,7 @@ public:
         // preset arrived partway through its fade. Clamp before narrowing.
         if (! waiting)
         {
-            const auto passed = static_cast<int> (juce::jmin<std::int64_t> (silentInputSamples, mute + rise));
+            const auto passed = static_cast<int> (juce::jmin<std::int64_t> (elapsedBeforeSignal, mute + rise));
             position = juce::jmax (0, passed - mute);
             mute = juce::jmax (0, mute - passed);
         }
@@ -248,21 +265,21 @@ public:
         return position < rise ? Phase::fading : Phase::complete;
     }
 
-    // Always observe the first routed input, including with Startup off.
+    // Observe the selected input, including with Startup off.
     // An ordinary pause between words must never re-arm this envelope.
     int leadingSilence (const float* const* input, int channels, int length, int latency) noexcept
     {
         if (! beforeSignal())
             return 0;
 
-        const int offset = firstSignalOffset (input, channels, length);
+        const int offset = firstSignalOffset (input, channels, length, minimum);
         if (offset == length)
         {
-            silentInputSamples += length;
+            elapsedBeforeSignal += length;
             return waiting ? length : 0;
         }
 
-        silentInputSamples = -1;
+        elapsedBeforeSignal = -1;
         if (! waiting)
             return 0;
 
@@ -298,7 +315,8 @@ public:
     }
 
 private:
-    std::int64_t silentInputSamples = 0;
+    std::int64_t elapsedBeforeSignal = 0;
+    float minimum = 0.0f;
     bool waiting = false;
     int mute = 0, rise = 0, position = 0;
     int nominal = 0, previousLatency = 0;

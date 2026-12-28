@@ -262,11 +262,15 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     sourceField.addAndMakeVisible (sourceCombo);
     startupField.addAndMakeVisible (startupLabel);
     startupField.addAndMakeVisible (startupCombo);
+    startupField.addChildComponent (levelCombo);
     startupField.addAndMakeVisible (onSignalButton);
     onSignalButton.setComponentID ("startupOnSignal");
     onSignalButton.setTitle ("Start on first input signal");
     onSignalButton.setWantsKeyboardFocus (true);
-    describe (onSignalButton, "Wait through digital silence before starting Soft or Quiet. The first non-zero sample on the selected input starts the timer once. Quiet can mute the first word.");
+    describe (onSignalButton, "Wait for the first signal above the selected level. Quiet also mutes the first 100 ms. A fast first word can be lost.");
+    levelCombo.setComponentID ("startupLevel");
+    levelCombo.setName ("Startup Level");
+    describe (levelCombo, "Any starts on the first non-zero sample. Select a peak level in dBFS to ignore faint noise. The output stays muted until the selected input exceeds it. Try -84 dB first. This runs once per start.");
     sourceCombo.setComponentID ("monoSource");
     sourceCombo.setName ("Mono Source");
     startupCombo.setComponentID ("startup");
@@ -313,11 +317,15 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     auto& startup = static_cast<juce::AudioParameterChoice&> (*state.getParameter ("startup"));
     sourceCombo.addItemList (source.choices, 1);
     startupCombo.addItemList (startup.choices, 1);
+    const auto& level = static_cast<juce::AudioParameterChoice&> (*state.getParameter ("startupLevel"));
+    levelCombo.addItemList (level.choices, 1);
     sourceAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "monoSource", sourceCombo);
-    startupCombo.onChange = [this] { onSignalButton.setEnabled (startupCombo.getSelectedItemIndex() != StartupEnvelope::off); };
+    startupCombo.onChange = [this] { layoutStartupControls(); };
+    onSignalButton.onClick = [this] { layoutStartupControls(); };
     startupAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "startup", startupCombo);
     onSignalAttachment = std::make_unique<ParameterState::ButtonAttachment> (state, "startupOnSignal", onSignalButton);
-    onSignalButton.setEnabled (startupCombo.getSelectedItemIndex() != StartupEnvelope::off);
+    levelAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "startupLevel", levelCombo);
+    layoutStartupControls();
 
     channelAttachment = std::make_unique<juce::ParameterAttachment> (
         *state.getParameter ("channelMode"),
@@ -369,6 +377,7 @@ void LiveTrackRNNoiseEditor::refreshChannelControls()
     const bool selectable = ! single && monoButton.getToggleState();
     sourceField.setEnabled (selectable);
     const auto status = owner.getInputStatus();
+    const int level = onSignalButton.getToggleState() ? levelCombo.getSelectedItemIndex() : -1;
     using Phase = StartupEnvelope::Phase;
     using Activity = ChannelRouting::Activity;
     juce::String hint = single ? "Mono input" : (owner.getLatencyTenthsMs() >= 0 ? "Stereo input" : "");
@@ -399,13 +408,13 @@ void LiveTrackRNNoiseEditor::refreshChannelControls()
             colour = warning;
         }
         else if (startupCombo.getSelectedItemIndex() != status.startupMode
-                 || (status.startupMode != StartupEnvelope::off && onSignalButton.getToggleState() != status.onSignal))
+                 || (status.startupMode != StartupEnvelope::off && level != status.signalLevel))
         {
             hint += "   |   Restart audio for Startup";
             colour = warning;
         }
         else if (status.phase == Phase::waiting)
-            hint += "   |   Waiting for signal";
+            hint += level > 0 ? "   |   Waiting > " + levelCombo.getText() : juce::String ("   |   Waiting for signal");
         else if (status.phase == Phase::muted)
             hint += "   |   Startup mute";
         else if (status.phase == Phase::fading)
@@ -479,6 +488,34 @@ void LiveTrackRNNoiseEditor::paint (juce::Graphics& g)
     g.fillAll (background);
 }
 
+void LiveTrackRNNoiseEditor::layoutStartupControls()
+{
+    const bool available = startupCombo.getSelectedItemIndex() != StartupEnvelope::off;
+    onSignalButton.setEnabled (available);
+    const bool showLevel = available && onSignalButton.getToggleState();
+    if (levelCombo.isVisible() != showLevel)
+    {
+        // Only the visible labels change. Leave choice indices, saved
+        // values and the full host parameter text intact.
+        const int selected = startupCombo.getSelectedId();
+        startupCombo.changeItemText (StartupEnvelope::soft + 1, showLevel ? "Soft" : "Soft (1 ms)");
+        startupCombo.changeItemText (StartupEnvelope::quiet + 1, showLevel ? "Quiet" : "Quiet (120 ms)");
+        startupCombo.setSelectedId (selected, juce::dontSendNotification);
+        levelCombo.setVisible (showLevel);
+    }
+
+    if (startupField.getWidth() == 0)
+        return;
+
+    auto row = startupField.getLocalBounds().withTrimmedTop (16).reduced (0, 1);
+    if (showLevel)
+    {
+        levelCombo.setBounds (row.removeFromRight (89));
+        row.removeFromRight (4);
+    }
+    startupCombo.setBounds (row);
+}
+
 void LiveTrackRNNoiseEditor::resized()
 {
     auto area = getLocalBounds().reduced (20);
@@ -508,7 +545,7 @@ void LiveTrackRNNoiseEditor::resized()
     auto startupTitle = startupArea.removeFromTop (16);
     onSignalButton.setBounds (startupTitle.removeFromRight (86).withHeight (17));
     startupLabel.setBounds (startupTitle);
-    startupCombo.setBounds (startupArea.reduced (0, 1));
+    layoutStartupControls();
 
     auto modes = channelField.getLocalBounds();
     modeLabel.setBounds (modes.removeFromTop (16));

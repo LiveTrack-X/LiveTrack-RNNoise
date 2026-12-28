@@ -10,11 +10,12 @@ Standalone where supported) plug-in.
 [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · Installation, control roles,
 and tuning for speech, singing, and live monitoring.
 
-![V1 on a stereo track with a single right mic, Mono, Auto R and Quiet with On signal](docs/images/v1-auto-right.png)
+![V1 with a right-hand mic, Auto R, Quiet and On signal at -84 dB](docs/images/v1-auto-right.png)
 
 The example uses one right-hand microphone on a stereo track. The
 **Auto R** indicator confirms the right input is active. New instances
-start in Stereo with Soft and On signal off. Hover over controls for help. The
+start in Stereo with Soft, On signal off and Startup Level set to Any.
+Hover over controls for help. The
 **Latency** readout includes sample-rate conversion and active lookahead.
 It shows the delay reported to the host, excluding the audio device and
 host buffers. Before the audio engine is ready it shows two dashes.
@@ -26,17 +27,20 @@ host buffers. Before the audio engine is ready it shows two dashes.
 기본 `Stereo`는 두 채널을 분리해 둡니다. Mono의 자동 선택 결과는
 `Auto L`(왼쪽), `Auto R`(오른쪽), `Auto L+R`(양쪽 평균)로 표시됩니다.
 
-**시작 순간의 잡음**은 기본 `Startup → Soft (1 ms)`가 처리 지연만큼
-출력을 무음으로 유지한 뒤 부드럽게 엽니다. 잡음이 더 오래 지속된다면
-`Quiet (120 ms)`를 선택하세요. 호스트가 먼저 무음만 보내는 경우에는
-**On signal**을 켜세요. 선택한 입력에 처음 신호가 들어올 때부터 시간을 셉니다.
-켜기 전에 신호가 들어왔다면 설정을 저장하고 오디오를 다시 준비하세요.
-Quiet은 첫 100 ms의 말소리도 지우므로
-첫 음절이 중요하면 **Soft + On signal**로 시작하세요.
-호스트가 무음부터 보내고 나중에 설정을 복원해도 첫 입력 전까지 반영합니다.
-시작 무음 중 Lookahead나 게이트 설정이 바뀌면 새 지연에 맞춰 엽니다.
-`Waiting for signal`은 선택한 입력의 첫 신호를 기다리는 상태입니다.
-`Restart audio for Startup`이 보이면 오디오를 다시 초기화해야 새 설정이 적용됩니다.
+**첫 소리가 새면** 먼저 `Startup → Soft`와 **On signal**을 써 보세요.
+기본 설정은 호스트가 처리를 시작한 뒤 표시된 지연만큼 출력을 막고
+1 ms 동안 엽니다. On signal을 켜면 선택한 입력을 기다린 뒤 시간을 셉니다.
+
+- **오디오가 열리기 전에도 잡음이 있으면** Startup 오른쪽의 `Any`를
+  `−84 dB`로 바꿔 보세요. 순간 크기가 이 값을 넘어야 한 번 시작합니다.
+  `Waiting > -84 dB`가 계속 보이고 목소리가 안 나오면 `Any`로 돌리세요.
+- **시작 잡음이 더 길고 첫말 전에 여유가 있으면** `Quiet`을 쓰세요.
+  지연 뒤 100 ms를 더 막고 20 ms 동안 엽니다. 바로 말하면 첫 음절도
+  가려집니다. 첫말이 중요하면 **Soft**를 권합니다.
+- **Restart audio for Startup**이 보이면 설정을 저장한 뒤 오디오를
+  다시 초기화하세요. 단어 사이의 쉼마다 처음부터 열리지는 않습니다.
+
+호스트의 별도 원음 경로나 오디오 인터페이스의 직접 모니터도 확인하세요.
 [입력 선택과 시작 설정](docs/USER_GUIDE.ko.md#한쪽-마이크만-들릴-때)
 
 **하단에 `LiveTrack unavailable. Muted.`가 뜨면** 선택한 모델이 필요한
@@ -218,7 +222,8 @@ input → channel selection → [resample to 48 kHz]
 ```
 
 The **Noise Suppression** panel contains Model, Mix, Attenuation Limit,
-Channel Mode, Mono Source, Startup and On signal. The **VAD Gate** panel controls
+Channel Mode, Mono Source, Startup, On signal and Startup Level.
+The **VAD Gate** panel controls
 how the output level changes between vocal passages. With **Enabled**
 off, all six gate controls are disabled, their settings are kept, and
 the additional Lookahead latency is removed. With **Enabled** on, the gate is applied
@@ -248,7 +253,8 @@ in parentheses where they changed.
 | Channel Mode | Mono / Stereo | Stereo | Preserves two independent channels with a linked gate, or folds the selected source to both outputs. A one-channel host bus stays mono. |
 | Mono Source | Average / Auto L/R / Left only / Right only | Average | Chooses the input to denoise in Mono on a stereo bus. Auto L/R keeps a single active side at full input level. |
 | Startup | Off / Soft (1 ms) / Quiet (120 ms) | Soft (1 ms) | Controls how output opens when the host prepares audio. The model receives input from sample zero. |
-| On signal | On / Off | Off | Waits for the first nonzero sample on the selected input before counting the Startup interval. Available with Soft and Quiet. |
+| On signal | On / Off | Off | With Soft or Quiet, starts the timer on the selected input instead of the first host block. |
+| Startup Level | Any / −84 / −72 / −66 dB | Any | With On signal enabled, waits for the first sample whose absolute value exceeds the selected peak in dBFS. Any accepts any nonzero sample. |
 | Bypass | on/off | off | Outputs the unprocessed input directly while the engine keeps running internally. The unprocessed input does not incur the engine delay. |
 
 ### A microphone on only one side
@@ -288,7 +294,9 @@ transition. Very faint samples can pass below the detection threshold
 without lighting an indicator. Activity alone cannot confirm speech or
 noise suppression.
 
-- **Waiting for signal** means On signal is armed. **Startup mute** and
+- **Waiting for signal** means On signal is armed. **Waiting > -84 dB**
+  shows the selected peak threshold when using a numeric level.
+  **Startup mute** and
   **Fading in** show the opening stages. The display samples the latest
   processed block ten times a second, so brief stages may pass between updates.
 - **Restart audio for Startup** means the current stream still uses the
@@ -316,18 +324,29 @@ mute ends. After the fade starts, changing delay does not restart it.
 
 Some hosts feed digital silence to the plug-in before opening the
 microphone. With **On signal** turned off, that silence can use up the
-whole fade. Turn it on to start counting from the first nonzero sample
-after channel selection. Either stereo channel can start the timer.
-In Mono, only the chosen or folded signal counts. This is a one-time
-check for digital silence. Even faint room noise can start it.
-It does not wait for speech or for the VAD gate to open.
+whole fade. Turn it on to wait for input. In stereo either channel
+can start the timer. In Mono only the selected or folded input counts.
+
+**Startup Level** appears next to Soft or Quiet when On signal is enabled.
+**Any** starts the timer on the first nonzero sample. If a tiny click or
+background hiss starts it too soon, try **−84 dB**. With a peak level of
+−90 dBFS, for example, the timer will wait. **−72 dB** and **−66 dB**
+require successively larger peaks. The comparison is strict and uses
+either polarity. An input that never crosses the selected level stays
+muted. Try Any if very soft speech fails to open the output.
+
+The model still receives the full input while the output is muted.
+This one-time trigger is separate from the VAD gate and Auto L/R activity.
+It cannot distinguish a loud startup click from the first word.
 
 **Presets restored after startup.** A host may send silence while
-restoring a project. You can still change Startup and On signal until
-the first nonzero sample reaches the selected input. With On signal off,
-time already spent processing that silence counts toward the mute and
-fade. Turning it on during the silence makes the timer wait for input.
-Once the selected signal starts, later changes apply on the next reset.
+restoring a project. You can still change Startup, On signal and Startup
+Level until the selected input first meets the start condition. With
+On signal off, time already spent processing silence counts toward the
+mute and fade. Turning it on during digital silence makes the timer
+wait for input. After the trigger, changes apply on the next reset.
+Load the threshold before the first noisy input. If a host has already
+sent nonzero samples with Any selected, save the setting and reset audio.
 
 When a VST3 host disables processing with
 `setProcessing(false)`, the next stream starts with fresh input detection,
@@ -352,7 +371,8 @@ Explicit Bypass still passes the input. If the engine itself fails to
 initialize, neither model can process audio.
 
 Older sessions retain their saved controls. Missing channel and startup
-settings load as Stereo, Average, Soft and On signal off. To match a
+settings load as Stereo, Average, Soft, On signal off and level Any.
+To match a
 build from before Startup was introduced, set Startup to Off before
 the next audio preparation. Use builds with the same set of controls
 for matched candidate comparisons.
@@ -380,6 +400,18 @@ On the previous Windows VST3 at `247912d`, 288 and 336 cases respectively
 produced differences. These tests use deliberate parameter changes.
 They cannot identify the source of a particular sound in a live setup.
 
+An offline Windows VST3 test at 48 kHz used **Mono Auto L/R, MAX 100%**
+and **On signal**. Each of 48 Korean speech clips had four starts and
+seven types of leading audio. With a **−90 dBFS peak** before a keypress
+or click, **Any** started Quiet early. The median level in the first
+100 ms of the delayed output was −34.4 dBFS for keys and −49.5 dBFS
+for clicks. **−84 dB** kept this window at digital zero in all 48 cases
+per device. It also muted the first 100 ms if speech started immediately.
+With **Soft** and the same leading noise, the largest extra delay in
+triggering on speech alone was 3.31 ms. The largest loss in the first
+100 ms was 0.109 dB compared with starting Soft at the first speech
+sample. These measurements cover the test clips and the VST3 path only.
+
 You can [check startup locally](tools/compare_startup.py) at 48 kHz.
 Use the [comparison tool dependencies](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
 and your own trusted VST3. The test runs without audio playback.
@@ -395,6 +427,11 @@ Bypass. A `silent` cell means all samples in that window are zero.
 `off` disables only the startup fade. All five rows use the trained
 model. See the [Korean guide](docs/USER_GUIDE.ko.md#시작-구간을-직접-검사하려면)
 to repeat the test with a mono WAV file.
+
+For a build that includes Startup Level, add `--check-levels` and
+choose a fresh `--out` path. This adds 60 renders to the 56 standard
+checks. The extra checks use synthetic front-end noise at peak levels of
+−90, −78 and −69 dBFS even if a WAV file is supplied.
 
 ### Typing while speaking
 
@@ -635,6 +672,9 @@ silent pre-roll and sends the signal to just one input. With Mono and
 Auto L/R selected, both outputs must match a true mono track. These cases
 also check Soft and Quiet with **On signal** off and on. The host verifies
 silence during the startup mute and sample equality once the fade ends.
+The host also tests 72 starts with low-level input before a louder
+signal. This covers three thresholds, three rates, either active side,
+both opening modes and in-place and separate output buffers.
 Audio sent through other paths before the host loads the VST3 is outside
 this test.
 

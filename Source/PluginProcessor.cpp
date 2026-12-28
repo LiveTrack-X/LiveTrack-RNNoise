@@ -28,6 +28,7 @@ constexpr auto kChannelModeId = "channelMode";
 constexpr auto kMonoSourceId = "monoSource";
 constexpr auto kStartupId = "startup";
 constexpr auto kStartupOnSignalId = "startupOnSignal";
+constexpr auto kStartupLevelId = "startupLevel";
 
 juce::AudioParameterFloatAttributes percentAttributes()
 {
@@ -143,6 +144,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
 
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { kStartupOnSignalId, 3 }, "Startup On Signal", false));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { kStartupLevelId, 4 }, "Startup Level",
+        juce::StringArray { "Any", "-84 dB", "-72 dB", "-66 dB" }, StartupEnvelope::any));
 
     return { params.begin(), params.end() };
 }
@@ -168,6 +172,7 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
     monoSourceParam = apvts.getRawParameterValue (kMonoSourceId);
     startupParam = apvts.getRawParameterValue (kStartupId);
     startupOnSignalParam = apvts.getRawParameterValue (kStartupOnSignalId);
+    startupLevelParam = apvts.getRawParameterValue (kStartupLevelId);
 
 #if LIVETRACK_RNNOISE_HAS_MODEL
     // The embedded buffer is static storage, so it stays valid for the
@@ -376,16 +381,17 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         const auto value = static_cast<int> (startupParam->load (std::memory_order_relaxed));
         const auto mode = static_cast<StartupEnvelope::Mode> (value);
         const bool onSignal = startupOnSignalParam->load (std::memory_order_relaxed) > 0.5f;
-        if (firstAudioBlock || mode != activeInput.startupMode || onSignal != activeInput.onSignal)
+        const int level = onSignal ? static_cast<int> (startupLevelParam->load (std::memory_order_relaxed)) : -1;
+        if (firstAudioBlock || mode != activeInput.startupMode || level != activeInput.signalLevel)
         {
             // The latency notification to the host may still be queued.
             const int delay = engine.getLatencySamples (params.retroBlocks, params.vadGateEnabled);
             if (firstAudioBlock)
-                startup.start (mode, delay, engine.getHostRate(), onSignal);
+                startup.start (mode, delay, engine.getHostRate(), onSignal, level);
             else
-                startup.restore (mode, delay, engine.getHostRate(), onSignal);
+                startup.restore (mode, delay, engine.getHostRate(), onSignal, level);
             activeInput.startupMode = mode;
-            activeInput.onSignal = onSignal;
+            activeInput.signalLevel = static_cast<std::int8_t> (level);
             firstAudioBlock = false;
         }
     }
@@ -466,6 +472,7 @@ void LiveTrackRNNoiseProcessor::setStateInformation (const void* data, int sizeI
             supplyMissing (kMonoSourceId, ChannelRouting::average);
             supplyMissing (kStartupId, StartupEnvelope::soft);
             supplyMissing (kStartupOnSignalId, 0.0f);
+            supplyMissing (kStartupLevelId, StartupEnvelope::any);
             apvts.replaceState (restored);
         }
 }

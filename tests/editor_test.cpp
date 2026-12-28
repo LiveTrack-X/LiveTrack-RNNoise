@@ -158,13 +158,17 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
     auto* source = dynamic_cast<juce::ComboBox*> (findControl (editor, "monoSource"));
     auto* start = dynamic_cast<juce::ComboBox*> (findControl (editor, "startup"));
     auto* signal = dynamic_cast<juce::ToggleButton*> (findControl (editor, "startupOnSignal"));
-    check (source && start && signal, "source and startup controls exist");
-    if (source == nullptr || start == nullptr || signal == nullptr)
+    auto* level = dynamic_cast<juce::ComboBox*> (findControl (editor, "startupLevel"));
+    check (source && start && signal && level, "source and startup controls exist");
+    if (source == nullptr || start == nullptr || signal == nullptr || level == nullptr)
         return;
     check (! source->isEnabled() && source->getNumItems() == 4 && source->getText() == "Average"
                && start->getNumItems() == 3 && start->getText() == "Soft (1 ms)",
            "fresh Stereo disables source and uses a soft start");
 
+    check (! level->isVisible() && level->getNumItems() == 4 && level->getText() == "Any"
+               && level->getTooltip().isNotEmpty(), "the optional startup level defaults to Any");
+    const auto startBounds = start->getBounds();
     check (signal->isEnabled() && ! signal->getToggleState() && signal->getTooltip().isNotEmpty()
                && signal->getParentComponent() == start->getParentComponent()
                && ! signal->getBounds().intersects (start->getBounds())
@@ -176,7 +180,7 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
     check (signal->isEnabled(), "Soft enables the signal trigger");
 
     auto previous = state.copyState();
-    for (auto id : { "monoSource", "startup", "startupOnSignal" })
+    for (auto id : { "monoSource", "startup", "startupOnSignal", "startupLevel" })
         previous.removeChild (previous.getChildWithProperty ("id", id), nullptr);
     auto child = previous.getChildWithProperty ("id", "channelMode");
     check (child.isValid(), "channel mode is included in state");
@@ -193,6 +197,14 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
     signal->setToggleState (true, juce::sendNotificationSync);
     check (state.getRawParameterValue ("startupOnSignal")->load() == 1.0f,
            "On signal updates the host parameter");
+    check (level->isVisible() && level->isEnabled() && start->getText() == "Quiet"
+               && ! level->getBounds().intersects (start->getBounds())
+               && startBounds.contains (level->getBounds()) && startBounds.contains (start->getBounds())
+               && level->getWidth() >= 84 && start->getWidth() >= 70,
+           "enabling On signal shows two separate controls without resizing the editor");
+    level->setSelectedItemIndex (3, juce::sendNotificationSync);
+    check (state.getRawParameterValue ("startupLevel")->load() == StartupEnvelope::minus66
+               && level->getText() == "-66 dB", "the level menu updates the host parameter");
     check (state.getRawParameterValue ("monoSource")->load() == 1.0f
                && state.getRawParameterValue ("startup")->load() == 2.0f,
            "source and startup selections reach the host");
@@ -202,14 +214,21 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
     check (mode->getIndex() == 0 && ! mono->getToggleState() && stereo->getToggleState()
                && state.getRawParameterValue ("monoSource")->load() == 0.0f
                && state.getRawParameterValue ("startup")->load() == 1.0f
-               && ! signal->getToggleState(),
+               && ! signal->getToggleState() && ! level->isVisible() && level->getText() == "Any"
+               && start->getText() == "Soft (1 ms)" && start->getBounds() == startBounds,
            "legacy preset restores Stereo, Average and Soft at host start");
     processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
     check (mode->getIndex() == 1 && mono->getToggleState() && ! stereo->getToggleState()
                && state.getRawParameterValue ("monoSource")->load() == 1.0f
                && state.getRawParameterValue ("startup")->load() == 2.0f
-               && signal->getToggleState(),
-           "new preset restores Mono, Auto L/R, Quiet and On signal");
+               && signal->getToggleState() && level->isVisible() && level->getSelectedItemIndex() == 3,
+           "new preset restores Mono, Auto L/R, Quiet, On signal and its level");
+    auto prior = state.copyState();
+    prior.removeChild (prior.getChildWithProperty ("id", "startupLevel"), nullptr);
+    juce::AudioProcessor::copyXmlToBinary (*prior.createXml(), old);
+    processor.setStateInformation (old.getData(), static_cast<int> (old.getSize()));
+    check (signal->getToggleState() && level->getText() == "Any" && level->isVisible(),
+           "existing On signal presets retain their first nonzero trigger");
     auto routed = state.copyState();
     routed.removeChild (routed.getChildWithProperty ("id", "startupOnSignal"), nullptr);
     juce::AudioProcessor::copyXmlToBinary (*routed.createXml(), old);
@@ -600,6 +619,85 @@ void checkStartup()
     check (loudest (12000) == 0.0f, "no dry leak after release");
 }
 
+void checkStartupLevel()
+{
+    using E = StartupEnvelope;
+    const float expected[] { 0.0f, 0.00006309573f, 0.00025118864f, 0.00050118723f };
+    bool ok = true;
+    for (int index : { E::any, E::minus84, E::minus72, E::minus66 })
+    {
+        const float peak = E::triggerPeak (index);
+        ok = ok && std::abs (peak - expected[index]) < 1.0e-9f;
+        for (int side : { 0, 1 })
+            for (float sign : { 1.0f, -1.0f })
+                for (int pos : { 0, 1, 62, 479, 480, 1023 })
+                {
+                    E e;
+                    e.start (E::soft, 1440, 48000.0, true, index);
+                    juce::AudioBuffer<float> in (2, 1024);
+                    for (int ch = 0; ch < 2; ++ch)
+                        juce::FloatVectorOperations::fill (in.getWritePointer (ch), sign * peak, 1024);
+                    auto* source = in.getArrayOfReadPointers();
+                    // Equality must leave the timer waiting, on both polarities.
+                    ok = ok && e.leadingSilence (source, 2, 1024, 1440) == 1024 && e.beforeSignal();
+                    const float above = peak == 0.0f ? 1.0e-12f : std::nextafter (peak, 1.0f);
+                    in.setSample (side, pos, sign * above);
+                    ok = ok && e.leadingSilence (source, 2, 1024, 1440) == pos && ! e.beforeSignal();
+                    // A pause, including a long one, never arms it again.
+                    in.clear();
+                    ok = ok && e.leadingSilence (source, 2, 1024, 1440) == 0 && ! e.waitingForSignal();
+                }
+    }
+    check (ok, "startup trigger uses a strict sample peak on either selected channel");
+
+    LiveTrackRNNoiseProcessor p;
+    auto& state = p.getValueTreeState();
+    const auto set = [&] (const char* id, float value) {
+        auto* param = state.getParameter (id);
+        param->setValueNotifyingHost (param->convertTo0to1 (value));
+    };
+    set ("channelMode", 1.0f);
+    set ("monoSource", ChannelRouting::rightOnly);
+    set ("startup", E::quiet);
+    set ("startupOnSignal", 1.0f);
+    set ("startupLevel", E::minus72);
+    set ("mix", 0.97f);
+    p.prepareToPlay (48000.0, 127);
+    juce::MidiBuffer midi;
+    const auto process = [&] (float right, int n) {
+        juce::AudioBuffer<float> b (2, n);
+        juce::FloatVectorOperations::fill (b.getWritePointer (0), 0.23f, n);
+        juce::FloatVectorOperations::fill (b.getWritePointer (1), right, n);
+        p.processBlock (b, midi);
+        return b.getMagnitude (0, n);
+    };
+    check (process (0.0001f, 22001) == 0.0f && p.getInputStatus().phase == E::Phase::waiting,
+           "discarded loud input and selected faint noise cannot start the timer");
+    set ("startupLevel", E::minus84);
+    check (process (-0.0001f, 6240) == 0.0f && p.getInputStatus().phase == E::Phase::fading,
+           "lowering the threshold while waiting uses the next qualifying sample");
+    set ("startupLevel", E::minus66);
+    process (-0.0001f, 960);
+    check (process (-0.0001f, 8000) > 0.0f && p.getInputStatus().signalLevel == E::minus84,
+           "later changes cannot close the stream, including at very low levels");
+    p.reset();
+    check (process (0.0001f, 17000) == 0.0f && p.getInputStatus().signalLevel == E::minus66,
+           "reset picks up the stored level");
+    set ("bypass", 1.0f);
+    check (process (0.0001f, 17) == 0.23f, "explicit Bypass retains the original channels");
+    set ("bypass", 0.0f);
+    set ("vadGate", 0.0f);
+    set ("mix", 0.0f);
+    p.reset();
+    check (process (0.0001f, 7200) == 0.0001f, "Mix zero retains the routed dry signal while waiting");
+    set ("mix", 0.97f);
+    set ("startupOnSignal", 0.0f);
+    p.reset();
+    check (process (0.0001f, 12800) > 0.0f && p.getInputStatus().signalLevel < 0,
+           "the stored peak is ignored when On signal is disabled");
+    p.releaseResources();
+}
+
 void checkFirstSignal()
 {
     // Compare a complete envelope with different positions of the first
@@ -754,9 +852,14 @@ void checkInputStatus (LiveTrackRNNoiseProcessor& p, juce::Component& editor, co
     check (p.getInputStatus().phase == Phase::stopped, "no stale status on prepare");
     expect ("Stereo input");
     auto status = feed (0.0f, 0.0f, 14000);
-    check (status.phase == Phase::waiting && status.onSignal && status.startupMode == StartupEnvelope::quiet,
+    check (status.phase == Phase::waiting && status.signalLevel == 0 && status.startupMode == StartupEnvelope::quiet,
            "an empty pre-roll leaves Quiet armed");
     expect ("Stereo input   |   Waiting for signal", "waiting.png");
+    set ("startupLevel", StartupEnvelope::minus84);
+    status = feed (0.0f, -0.000001f, 9000);
+    check (status.phase == Phase::waiting && status.signalLevel == StartupEnvelope::minus84,
+           "quiet pre-roll leaves the peak detector armed");
+    expect ("Stereo input   |   Waiting > -84 dB", "waiting-level.png");
     status = feed (0.0f, 0.25f, 6239);
     check (status.activity == Activity::right && status.phase == Phase::muted, "right only during startup mute");
     expect ("Stereo input   |   Auto R   |   Startup mute", "mute.png");
@@ -764,6 +867,9 @@ void checkInputStatus (LiveTrackRNNoiseProcessor& p, juce::Component& editor, co
     expect ("Stereo input   |   Auto R   |   Fading in", "fade.png");
     check (feed (0.0f, 0.25f, 960).phase == Phase::complete, "fade ends after 20 ms");
     expect ("Stereo input   |   Auto R", "right.png");
+    set ("startupLevel", StartupEnvelope::minus66);
+    expect ("Stereo input   |   Auto R   |   Restart audio for Startup");
+    set ("startupLevel", StartupEnvelope::minus84);
     check (feed (0.12f, 0.0f, 11999).activity == Activity::both, "the readout respects the 250 ms hold");
     set ("startup", 1.0f);
     expect ("Stereo input   |   Auto L+R   |   Restart audio for Startup", "pending.png");
@@ -782,7 +888,7 @@ void checkInputStatus (LiveTrackRNNoiseProcessor& p, juce::Component& editor, co
     check (p.getInputStatus().phase == Phase::stopped, "host reset invalidates the previous readout");
     expect ("Stereo input");
     status = feed (0.0f, 0.0f, 8000);
-    check (status.activity == Activity::inactive && ! status.onSignal && status.phase == Phase::complete,
+    check (status.activity == Activity::inactive && status.signalLevel < 0 && status.phase == Phase::complete,
            "restarting applies pending Startup and forgets the old side");
     set ("monoSource", 2.0f);
     check (feed (0.25f, 0.0f, 480).activity == Activity::inactive, "manual input hides auto activity");
@@ -822,6 +928,7 @@ int main (int argc, char** argv)
     checkStartupLatency();
     checkLateStart();
     checkFirstSignal();
+    checkStartupLevel();
     const bool showStatuses = argc == 3 && juce::String::fromUTF8 (argv[1]) == "--status";
     const auto previews = showStatuses ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File{};
     check (! showStatuses || previews.isDirectory(), "status preview directory exists when requested");

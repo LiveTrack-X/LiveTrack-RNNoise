@@ -133,6 +133,12 @@ class GateTests(unittest.TestCase):
         current = dict(current, startup_on_signal="Off")
         self.assertTrue(gate.is_factory_default(current))
         self.assertFalse(gate.is_factory_default(dict(current, startup_on_signal="On")))
+        self.assertTrue(gate.is_factory_default(dict(current, startup_level="Any")))
+        self.assertFalse(gate.is_factory_default(dict(current, startup_level="-84 dB")))
+        self.assertFalse(gate.is_factory_default(dict(current, startup_level="Any", startup_on_signal="On")))
+        incomplete = dict(current, startup_level="Any")
+        del incomplete["startup_on_signal"]
+        self.assertFalse(gate.is_factory_default(incomplete))
         for change in (dict(channel_mode="Mono"), dict(mono_source="Auto L/R"), dict(startup="Off"),
                        dict(startup="Quiet (120 ms)"), dict(mix="97"), dict(unknown="1")):
             self.assertFalse(gate.is_factory_default(dict(current, **change)))

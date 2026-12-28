@@ -116,7 +116,7 @@ struct Point final : HostObject<IParamValueQueue>
 struct Changes final : HostObject<IParameterChanges>
 {
     Changes() : HostObject (IParameterChanges_iid) {}
-    Point points[5];
+    Point points[6];
     int32 count = 0;
 
     void set (ParamID id, ParamValue value)
@@ -564,6 +564,67 @@ void checkRouting (Module& module, int rate, int latency)
 // A host may start processing silence before applying channel and startup
 // automation. Compare against the same preset present at sample zero.
 // In the one-sided cases the first active block also restores the routing.
+void checkStartupLevel (Module& module, int rate, int latency)
+{
+    // Peaks just inside each selectable limit but above the preceding
+    // one. Mix 97% keeps a tiny reference even on a fully closed band.
+    const float noise[] { 0.0000316f, 0.0001259f, 0.0003548f };
+    Instance instance;
+    instance.open (module, rate, 2);
+    const int lead = rate / 4 + 17, tail = rate / 3, length = lead + tail;
+    for (bool inPlace : { false, true })
+        for (bool right : { false, true })
+            for (bool quiet : { false, true })
+                for (int level = 1; level <= 3; ++level)
+                {
+                    std::vector<float> source (2 * length);
+                    auto channel = source.begin() + (right ? length : 0);
+                    for (int i = 0; i < lead; ++i)
+                        channel[i] = ((i / 7) % 2 ? -1.0f : 1.0f) * noise[level - 1];
+                    auto mic = instance.signal (tail, 3);
+                    std::copy_n (mic.begin(), tail, channel + lead);
+                    channel[lead] = right ? -0.04f : 0.04f;
+                    auto render = [&] (double startupMode, int trigger)
+                    {
+                        instance.restart (0);
+                        Changes initial;
+                        initial.set (parameter ("channelMode"), 1.0);
+                        initial.set (parameter ("monoSource"), 1.0 / 3.0);
+                        initial.set (parameter ("mix"), 0.97);
+                        initial.set (parameter ("startup"), startupMode);
+                        initial.set (parameter ("startupOnSignal"), 1.0);
+                        initial.set (parameter ("startupLevel"), trigger / 3.0);
+                        return instance.run (source, inPlace, &initial);
+                    };
+                    const double mode = quiet ? 1.0 : 0.5;
+                    const auto reference = render (0.0, 0);
+                    const auto first = render (mode, level - 1);
+                    const auto gated = render (mode, level);
+                    const int hold = lead + latency + (quiet ? rate / 10 : 0);
+                    const int fade = static_cast<int> (std::lround (rate * (quiet ? 0.020 : 0.001)));
+                    require (std::equal (gated.begin(), gated.begin() + length, gated.begin() + length),
+                             "startup level changed the mono image");
+                    require (std::any_of (first.begin() + lead - 1024, first.begin() + lead,
+                                          [] (float v) { return v != 0.0f; }),
+                             "lower startup level did not pass the lead-in");
+                    require (std::equal (first.begin() + lead, first.begin() + length, reference.begin() + lead),
+                             "lower startup level opened late");
+                    require (std::all_of (gated.begin(), gated.begin() + hold, [] (float v) { return v == 0.0f; }),
+                             "background signal opened the startup mute");
+                    for (int i = 0; i < fade; ++i)
+                    {
+                        const float t = static_cast<float> (i) / fade;
+                        const float expected = reference[hold + i] * (t * t * (3.0f - 2.0f * t));
+                        require (std::abs (gated[hold + i] - expected) < 1.0e-6f, "startup level fade timing");
+                    }
+                    const auto open = gated.begin() + hold + fade;
+                    require (std::equal (open, gated.begin() + length, reference.begin() + hold + fade),
+                             "startup level changed later samples");
+                    require (std::any_of (open, gated.begin() + length, [] (float v) { return std::abs (v) > 0.001f; }),
+                             "no output after the startup level fade");
+                }
+}
+
 void checkLatePreset (Module& module, int rate, int latency)
 {
     Instance instance;
@@ -679,6 +740,10 @@ int main (int argc, char** argv)
         checkLatePreset (module, 44100, 1478);
         checkLatePreset (module, 96000, 3104);
         std::puts ("PASS: 48 late preset restores during digital pre-roll");
+        checkStartupLevel (module, 48000, 1440);
+        checkStartupLevel (module, 44100, 1478);
+        checkStartupLevel (module, 96000, 3104);
+        std::puts ("PASS: 72 startup level checks with low-level pre-roll");
         std::puts ("PASS: 48 startup latency changes and 1 mid-frame drain");
         std::puts ("PASS: 72 VST3 restarts, 6 model round trips, 24 Bypass transitions, 48 one-sided inputs");
         return 0;

@@ -10,7 +10,7 @@ local builds by their revision and hash. No new release is published.
 
 New instances start at **Attenuation Limit MAX, Mix 100% and
 Gate Attack 3 ms**. If your voice sounds weak, leave MAX in place
-and try Mix 97%. The model weights and parameter ranges are unchanged.
+and try Mix 97%. The model weights and the ranges of existing controls are unchanged.
 Saved values take precedence. The default favors less keyboard and mouse
 bleed during speech. A closed gate still passes some signal. Mute the
 sending app before entering sensitive text.
@@ -36,13 +36,15 @@ sending app before entering sensitive text.
   already rendered output. A running fade stays active without restarting.
 - A preset received while both physical channels are still digitally
   silent sets the routing immediately. After either input becomes active,
-  routing changes use the existing ramp. Startup and On signal can still
-  change until the selected signal first becomes nonzero. With the timer
+  routing changes use the existing ramp. Startup, On signal and Startup
+  Level can change before the first qualifying input. With the timer
   running from host start, any preceding silence counts toward the fade.
 - Enable **On signal** when a host sends zero samples before opening the
-  input. The first nonzero routed sample starts the timer once. Even room
-  noise counts. Preparation or an explicit host reset arms it again.
-  Stopping transport may leave the stream running.
+  input. At **Any**, the first nonzero routed sample starts the timer
+  once. Optional thresholds of −84, −72 and −66 dBFS require the absolute
+  sample value to exceed the selected level. A signal that stays below
+  this level remains muted. Preparation or an explicit host reset arms
+  it again. Stopping transport may leave the stream running.
 - The processor clears queued audio when a host stops VST3 processing. An unsuccessful
   initialization of the selected LiveTrack model mutes processing and
   shows a warning. Explicit Bypass passes the input. A host's parallel
@@ -52,7 +54,16 @@ The [Windows checks](README.md#starting-from-silence) use real plug-in
 binaries in an offline host. The [VST3 regression test](tests/vst3_restart/main.cpp)
 covers 72 restarts, six model switches and returns, 48 one-sided starts,
 24 bypass transitions, 48 changes to startup latency, a mid-frame
-delay reduction and 48 preset restores during digital silence.
+delay reduction, 48 preset restores during digital silence and 72 starts
+with a low-level signal before the louder input.
+In a separate 48 kHz Windows VST3 check, 48 development utterances ×
+four scenes × seven pre-rolls × ten renders gave 13,440 renders,
+including controls. With a −90 dBFS peak before a keypress or mouse click,
+Quiet with On signal at −84 dB kept the first 100 ms of the delayed
+event silent for all 48 inputs per device. Quiet also suppressed speech
+that began immediately. [Test conditions and trade-offs](docs/USER_GUIDE.ko.md#시작-순간-잡음이-들릴-때)
+are documented in the Korean guide.
+
 With the previous Windows VST3 at `2b62bfe`, changing
 Lookahead by 100 ms during the first 117 ms of a Quiet start produced
 early output in all 84 delay increases and late opening in all 84

@@ -11,8 +11,8 @@
 - Noise Suppression 오른쪽에 Auto L, Auto R, Auto L+R과 시작 상태가 표시됩니다. **Restart audio for Startup**이 뜨면 새 시작 설정은 다음 오디오 초기화부터 적용됩니다.
 - 시작할 때 기본 **Soft**는 처리 지연 동안 무음을 내고 1 ms에 걸쳐 소리를 키웁니다. **Quiet**은 100 ms 더 기다린 뒤 20 ms에 걸쳐 소리를 키웁니다. 48 kHz 기본 설정에서는 각각 31 ms, 150 ms에 정상 레벨에 도달합니다. 바로 말하면 Quiet에서 첫 음절이 잘릴 수 있습니다.
 - 시작 무음 중 호스트가 Lookahead나 VAD Gate 값을 복원할 때, 초기 잡음이 먼저 들리거나 첫말이 불필요하게 잘리는 문제를 수정했습니다. 이미 페이드가 시작됐다면 다시 음소거하지 않습니다.
-- 호스트가 마이크를 열기 전에 무음을 보내면 **On signal**을 켜세요. 이미 신호가 들어왔다면 저장 후 오디오를 다시 시작하세요. 채널 선택 후 처음으로 0이 아닌 샘플이 들어왔을 때 한 번 작동합니다. 작은 잡음도 시작 신호가 됩니다.
-- 호스트가 디지털 무음을 먼저 보내고 설정을 나중에 복원해도, 양쪽이 모두 무음인 동안에는 채널 선택을 즉시 적용합니다. Startup과 On signal은 선택한 입력에 첫 신호가 올 때까지 바꿀 수 있습니다.
+- 마이크가 열리기 전부터 무음이 들어오면 **On signal**을 켜세요. **Any**는 0이 아닌 첫 입력에서 시작합니다. 작은 잡음 때문에 너무 일찍 시작하면 옆 메뉴에서 **−84 dB**를 시험하세요. −72, −66 dB는 더 큰 입력까지 기다립니다. 말해도 무음이면 Any로 돌아가세요.
+- 호스트가 디지털 무음 중 설정을 복원하면 채널 선택이 바로 적용됩니다. Startup과 On signal, 시작 레벨은 선택한 신호가 시작 조건을 충족할 때까지 바꿀 수 있습니다. 한 번 시작한 뒤에는 저장하고 오디오를 다시 초기화하세요.
 - 처음부터 무음인 채널은 내부 상태가 변하지 않고 출력과 음성 확률이 0임을 확인한 경우에만 반복 계산을 줄입니다. 작은 첫 입력과 발화 사이의 쉼은 정상 처리합니다.
 - VST3 처리를 중지했다가 다시 켜면 남아 있던 소리를 비웁니다. 선택한 LiveTrack 모델을 준비할 수 없으면 하단에 경고가 뜨고 출력은 무음으로 유지됩니다. Bypass를 켜면 원음이 통과합니다. 호스트의 별도 원음 경로나 오디오 장치의 직접 모니터링은 플러그인에서 제어할 수 없습니다.
 - 기존 프로젝트를 열면 호스트가 저장한 설정을 사용합니다. 감쇠와 게이트를 개별 조정할 수 있으며 48 kHz에서 기본 처리 지연은 30 ms입니다.
@@ -30,11 +30,11 @@ V1 starts with the retrained speech and singing model. Select Original to compar
 - The input indicator shows Auto L, Auto R, Auto L+R and startup progress. **Restart audio for Startup** means the next audio initialization will apply your new settings.
 - **Soft** mutes the output for the reported latency and fades in over 1 ms. **Quiet** adds 100 ms of silence and a 20 ms fade. At 48 kHz and default settings, full gain returns after 31 ms or 150 ms respectively. Quiet can cut the first syllable.
 - The startup mute follows delays restored by Lookahead or VAD Gate before the fade starts. This prevents early output or unnecessarily clipped speech when the delay changes during startup.
-- If a host feeds silence before opening the input, enable **On signal**. Restart processing if the input has already started. The first nonzero routed sample starts the timer once. Faint noise can trigger it.
+- Enable **On signal** to wait for input. **Any** starts on the first nonzero sample, as in older projects. For low-level noise before the mic opens, try **−84 dB**. The −72 and −66 dB choices require larger peaks. Return to Any if quiet speech fails to open the output.
 - VST3 deactivation clears pending sound. A failure to prepare the selected LiveTrack model triggers a warning and silence. Explicit Bypass passes the input. Separate host and hardware monitoring routes remain outside the plug-in.
 - The default latency is 30 ms at 48 kHz. The voice gate and denoising controls operate independently.
 - The first rendered frame uses the saved Mix and gate settings. This fixes a level dip at startup with the gate off. Mix automation still ramps during playback.
-- Channel presets restored during initial digital silence apply immediately. Startup and On signal can be restored until the selected input receives its first nonzero sample. With On signal off, time already spent processing silence counts toward the fade.
+- Channel presets restored during digital silence apply immediately. Startup, On signal and Startup Level can be restored before the selected input triggers the timer. Later changes apply after an audio reset. With On signal off, time spent processing silence counts toward the fade.
 - V1 can skip repeated inference on a channel receiving only digital zeros after verifying that another silent frame leaves the state unchanged and returns zero audio and speech probability. The first nonzero frame and later pauses use the normal path.
 - Supported x64 processors use AVX float kernels. Duplicate stereo input shares inference until the first differing frame for each model.
 - A withdrawn build used the same version number. Check the source revision and checksum when identifying a build. V1 includes the retrained-model loader fix.

@@ -33,7 +33,7 @@ namespace livetrack_rnnoise {
  *  - Mix                       dry/wet, default 100% wet
  *  - Attenuation Limit         per-band cap, default MAX (unlimited)
  * plus Model (Original / LiveTrack RNNoise), Bypass, Channel Mode,
- * Mono Source, Startup and Startup On Signal. Mono host buses stay mono.
+ * Mono Source, Startup, Startup On Signal and Startup Level. Mono buses stay mono.
  *
  * Unlike the original, non-48 kHz host rates are resampled to 48 kHz
  * internally instead of being unsupported.
@@ -88,7 +88,9 @@ public:
         ChannelRouting::Activity activity = ChannelRouting::Activity::inactive;
         StartupEnvelope::Phase phase = StartupEnvelope::Phase::stopped;
         StartupEnvelope::Mode startupMode = StartupEnvelope::off;
-        bool onSignal = false;
+        // A negative value means host start. Zero is the original first
+        // nonzero trigger. Keep this snapshot one lock-free 32-bit word.
+        std::int8_t signalLevel = -1;
     };
     InputStatus getInputStatus() const noexcept
     {
@@ -121,6 +123,7 @@ private:
     std::atomic<float>* monoSourceParam = nullptr;
     std::atomic<float>* startupParam = nullptr;
     std::atomic<float>* startupOnSignalParam = nullptr;
+    std::atomic<float>* startupLevelParam = nullptr;
     ChannelRouting routing;
     StartupEnvelope startup;
     static_assert (std::atomic<InputStatus>::is_always_lock_free);
