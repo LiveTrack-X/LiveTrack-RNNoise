@@ -27,6 +27,7 @@
 
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivsthostapplication.h"
+#include "pluginterfaces/vst/ivstparameterchanges.h"
 
 namespace {
 using namespace Steinberg;
@@ -38,24 +39,33 @@ void require (bool ok, const char* reason)
         throw std::runtime_error (reason);
 }
 
-struct Host final : IHostApplication
+// The host owns these interfaces until the last process call returns.
+template <class Interface>
+struct HostObject : Interface
 {
-    std::atomic<uint32> references { 1 }; // owner outlives the component
+    explicit HostObject (const TUID& id) : type (id) {}
+    const TUID& type;
+    std::atomic<uint32> references { 1 };
+
     tresult PLUGIN_API queryInterface (const TUID iid, void** result) override
     {
         if (result == nullptr)
             return kInvalidArgument;
         *result = nullptr;
-        if (! FUnknownPrivate::iidEqual (iid, IHostApplication_iid)
-            && ! FUnknownPrivate::iidEqual (iid, FUnknown_iid))
+        if (! FUnknownPrivate::iidEqual (iid, type) && ! FUnknownPrivate::iidEqual (iid, FUnknown_iid))
             return kNoInterface;
-        *result = static_cast<IHostApplication*> (this);
+        *result = static_cast<Interface*> (this);
         addRef();
         return kResultOk;
     }
 
     uint32 PLUGIN_API addRef() override  { return ++references; }
     uint32 PLUGIN_API release() override { return --references; }
+};
+
+struct Host final : HostObject<IHostApplication>
+{
+    Host() : HostObject (IHostApplication_iid) {}
 
     tresult PLUGIN_API getName (String128 name) override
     {
@@ -70,6 +80,59 @@ struct Host final : IHostApplication
             *result = nullptr;
         return kNoInterface;
     }
+};
+
+// Use the published automation IDs even when no editor/controller exists.
+// JUCE's VST3 mapping hashes the ASCII parameter ID and clears the sign bit.
+constexpr ParamID parameter (const char* name)
+{
+    ParamID result = 0;
+    while (*name != '\0')
+        result = 31u * result + static_cast<unsigned char> (*name++);
+    return result & 0x7fffffffu;
+}
+
+// Read-only input automation. Each point is applied at sample zero of the
+// first block. A restart after changing a model must also reset DSP history.
+struct Point final : HostObject<IParamValueQueue>
+{
+    Point() : HostObject (IParamValueQueue_iid) {}
+    ParamID id = 0;
+    ParamValue value = 0.0;
+
+    ParamID PLUGIN_API getParameterId() override { return id; }
+    int32 PLUGIN_API getPointCount() override { return 1; }
+    tresult PLUGIN_API getPoint (int32 index, int32& offset, ParamValue& result) override
+    {
+        if (index != 0)
+            return kInvalidArgument;
+        offset = 0;
+        result = value;
+        return kResultOk;
+    }
+    tresult PLUGIN_API addPoint (int32, ParamValue, int32&) override { return kNotImplemented; }
+};
+
+struct Changes final : HostObject<IParameterChanges>
+{
+    Changes() : HostObject (IParameterChanges_iid) {}
+    Point points[5];
+    int32 count = 0;
+
+    void set (ParamID id, ParamValue value)
+    {
+        require (count < static_cast<int32> (std::size (points)), "too many parameters for test");
+        auto& p = points[count++];
+        p.id = id;
+        p.value = value;
+    }
+
+    int32 PLUGIN_API getParameterCount() override { return count; }
+    IParamValueQueue* PLUGIN_API getParameterData (int32 i) override
+    {
+        return i >= 0 && i < count ? &points[i] : nullptr;
+    }
+    IParamValueQueue* PLUGIN_API addParameterData (const ParamID&, int32&) override { return nullptr; }
 };
 
 struct Module
@@ -236,10 +299,9 @@ struct Instance
         process (true);
     }
 
-    std::vector<float> render (int samples, int seed, bool inPlace)
+    std::vector<float> signal (int samples, int seed) const
     {
         std::vector<float> source (samples * channels);
-        std::vector<float> target (source.size(), std::numeric_limits<float>::quiet_NaN());
         if (seed != 0)
         {
             // Deterministic voiced pulse train, broadband hiss and isolated spikes.
@@ -255,6 +317,19 @@ struct Instance
                 }
         }
 
+        return source;
+    }
+
+    std::vector<float> render (int samples, int seed, bool inPlace)
+    {
+        return run (signal (samples, seed), inPlace);
+    }
+
+    std::vector<float> run (std::vector<float> source, bool inPlace, Changes* changes = nullptr)
+    {
+        const int samples = static_cast<int> (source.size()) / channels;
+        require (samples > 0 && samples * channels == static_cast<int> (source.size()), "invalid input");
+        std::vector<float> target (source.size(), std::numeric_limits<float>::quiet_NaN());
         AudioBusBuffers input, output;
         float* in[2] {};
         float* out[2] {};
@@ -279,6 +354,7 @@ struct Instance
                 in[c] = source.data() + c * samples + offset;
                 out[c] = inPlace ? in[c] : target.data() + c * samples + offset;
             }
+            data.inputParameterChanges = offset == 0 ? changes : nullptr;
             require (audio->process (data) == kResultOk, "process");
             offset += data.numSamples;
         }
@@ -289,6 +365,87 @@ struct Instance
         return target;
     }
 };
+
+void checkModel (Instance& instance, const std::vector<float>& factory, int samples)
+{
+    // The enabled factory model must differ from Original. Return to it
+    // through automation and compare all samples with the untouched factory.
+    Changes original, trained;
+    original.set (parameter ("model"), 0.0);
+    trained.set (parameter ("model"), 1.0);
+
+    instance.restart (0);
+    const auto stock = instance.run (instance.signal (samples, 1), true, &original);
+    require (stock != factory, "model switch had no effect");
+    instance.restart (0);
+    const auto restored = instance.run (instance.signal (samples, 1), false, &trained);
+    require (restored == factory, "factory model did not return after Original");
+}
+
+void checkRouting (Module& module, int rate, int latency)
+{
+    Instance mono, stereo;
+    mono.open (module, rate, 1);
+    stereo.open (module, rate, 2);
+
+    // The host supplies a long silent pre-roll. The first tiny samples
+    // precede activity detection, and the source changes sides after reset.
+    auto mic = mono.signal (rate / 3 + 13, 7);
+    mic[0] = 1.7e-7f;
+    mic[1] = -6.4e-6f;
+    mic[2] = 1.0e-5f;
+    const int prefix = rate / 4 + 37;
+    mic.insert (mic.begin(), prefix, 0.0f);
+    const int length = static_cast<int> (mic.size());
+
+    for (bool inPlace : { false, true })
+    {
+        Changes off;
+        off.set (parameter ("startup"), 0.0);
+        mono.restart (0);
+        const auto reference = mono.run (mic, inPlace, &off);
+        const auto onset = reference.begin() + prefix + latency;
+        require (std::any_of (onset, onset + rate / 10, [] (float v) { return std::abs (v) > 0.001f; }),
+                 "no signal in the interval that Quiet should mute");
+
+        for (bool wait : { true, false })
+            for (bool quiet : { true, false })
+            {
+                Changes controls;
+                controls.set (parameter ("startup"), quiet ? 1.0 : 0.5);
+                controls.set (parameter ("startupOnSignal"), wait ? 1.0 : 0.0);
+                mono.restart (0);
+                const auto expected = mono.run (mic, inPlace, &controls);
+
+                if (wait)
+                {
+                    const auto stop = prefix + latency + (quiet ? rate / 10 : 0);
+                    const auto full = stop + (quiet ? rate / 50 : static_cast<int> (std::lround (rate * 0.001)));
+                    require (std::all_of (expected.begin(), expected.begin() + stop, [] (float v) { return v == 0.0f; }),
+                             "On signal failed to wait through pre-roll and startup");
+                    require (std::equal (expected.begin() + full, expected.end(), reference.begin() + full),
+                             "On signal changed the signal after its fade");
+                }
+                else
+                {
+                    require (expected == reference, "unexpected startup after silent pre-roll");
+                }
+
+                controls.set (parameter ("channelMode"), 1.0);
+                controls.set (parameter ("monoSource"), 1.0 / 3.0);
+                for (int side : { 0, 1 })
+                {
+                    std::vector<float> oneSided (2 * length);
+                    std::copy (mic.begin(), mic.end(), oneSided.begin() + side * length);
+                    stereo.restart (0);
+                    const auto both = stereo.run (oneSided, inPlace, &controls);
+                    for (int c : { 0, 1 })
+                        require (std::equal (expected.begin(), expected.end(), both.begin() + c * length),
+                                 "Auto L/R differs from the true mono input");
+                }
+            }
+    }
+}
 
 void check (Module& module, int rate, int channels, uint32 latency)
 {
@@ -326,6 +483,8 @@ void check (Module& module, int rate, int channels, uint32 latency)
             require (repeat == cold, "restarted audio differs from a clean start");
             require (instance.audio->getLatencySamples() == latency, "latency changed on restart");
         }
+
+    checkModel (instance, cold, samples);
 }
 } // namespace
 
@@ -346,7 +505,10 @@ int main (int argc, char** argv)
             check (module, 44100, channels, 1478);
             check (module, 96000, channels, 3104);
         }
-        std::puts ("PASS: 72 VST3 restarts");
+        checkRouting (module, 48000, 1440);
+        checkRouting (module, 44100, 1478);
+        checkRouting (module, 96000, 3104);
+        std::puts ("PASS: 72 VST3 restarts, 6 model round trips, 48 one-sided inputs");
         return 0;
     }
     catch (const std::exception& e)

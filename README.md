@@ -501,7 +501,19 @@ or with a new processing setup. It checks all 72 combinations of restart
 path, sample rate (44.1, 48 or 96 kHz), mono/stereo, shared/separate buffers
 and silent/active input. Silence must remain silent. Replaying the same input
 must match a clean start sample for sample, including the initial mute.
-A host that forwards audio before the VST3 starts is outside this test.
+
+The same host sends VST3 automation without opening an editor. It switches
+to Original and back in six rate and bus combinations. Original must
+produce different audio and the restored model must reproduce the factory
+output exactly. This check assumes the V1 model is embedded.
+
+For 48 more cases the host places very quiet opening samples after a
+silent pre-roll and sends the signal to just one input. With Mono and
+Auto L/R selected, both outputs must match a true mono track. These cases
+also check Soft and Quiet with **On signal** off and on. The host verifies
+silence during the startup mute and sample equality once the fade ends.
+Audio sent through other paths before the host loads the VST3 is outside
+this test.
 
 ### GitHub Actions
 
