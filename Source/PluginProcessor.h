@@ -72,7 +72,9 @@ public:
     juce::AudioProcessorParameter* getBypassParameter() const override;
 
     juce::AudioProcessorValueTreeState& getValueTreeState() { return apvts; }
-    bool hasRetrainedModel() const { return retrainedModel != nullptr; }
+    enum class PreparationIssue { none, missingModel, unsupportedRate, engineFailure };
+    PreparationIssue getPreparationIssue() const noexcept { return preparationIssue.load (std::memory_order_relaxed); }
+    bool hasRetrainedModel() const noexcept { return getPreparationIssue() == PreparationIssue::none; }
     // One snapshot for the editor, so it never reads mutable resampler state.
     int getLatencyTenthsMs() const { return latencyTenthsMs.load (std::memory_order_relaxed); }
 
@@ -106,6 +108,7 @@ private:
     StartupEnvelope startup;
     bool firstAudioBlock = true;
     std::atomic<bool> resetPending { false };
+    std::atomic<PreparationIssue> preparationIssue { PreparationIssue::none };
     std::atomic<int> preparedChannels { 0 };
 
     RNNModel* retrainedModel = nullptr; // from embedded blob, may be nullptr

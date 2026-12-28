@@ -57,6 +57,7 @@ private:
     void setUpdateStatus (const juce::String& text);
     void updateGateControls (bool enabled);
     void refreshChannelControls();
+    void refreshPreparationNotice();
     void timerCallback() override;
 
     juce::LookAndFeel_V4 theme;

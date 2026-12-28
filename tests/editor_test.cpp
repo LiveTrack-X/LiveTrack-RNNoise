@@ -736,7 +736,37 @@ int main (int argc, char** argv)
     }
 
     lookahead->setValueNotifyingHost (0.0f);
+    auto* notice = dynamic_cast<juce::Label*> (findControl (*editor, "preparationNotice"));
+    const auto initialSize = editor->getLocalBounds();
+    const auto waitForNotice = [&] (juce::StringRef expected)
+    {
+        for (int i = 0; i < 150 && notice != nullptr; ++i)
+        {
+            if (notice->isVisible() && notice->getText().contains (expected))
+                return true;
+            juce::Thread::sleep (10);
+            juce::Timer::callPendingTimersSynchronously();
+        }
+        return false;
+    };
+    processor.prepareToPlay (0.0, 128);
+    check (! processor.hasRetrainedModel() && waitForNotice ("Output muted")
+               && ! combo->isItemEnabled (2) && combo->getSelectedId() == 2
+               && editor->getLocalBounds().contains (notice->getBounds()) && ! notice->getBounds().isEmpty(),
+           "an open editor reports failed preparation without changing the selected model");
+    processor.getBypassParameter()->setValueNotifyingHost (1.0f);
+    check (waitForNotice ("Bypass sends the dry input"), "preparation warning identifies explicit Bypass");
+    processor.getBypassParameter()->setValueNotifyingHost (0.0f);
     processor.prepareToPlay (44100.0, 256);
+    for (int i = 0; i < 150 && notice != nullptr && notice->isVisible(); ++i)
+    {
+        juce::Thread::sleep (10);
+        juce::Timer::callPendingTimersSynchronously();
+    }
+    check (processor.hasRetrainedModel() && notice != nullptr && ! notice->isVisible()
+               && combo->getSelectedId() == 2 && combo->isItemEnabled (2)
+               && initialSize == editor->getLocalBounds(),
+           "preparing again restores the LiveTrack choice without resizing the editor");
     check (processor.getLatencyTenthsMs() == 335 && processor.getLatencySamples() == 1478,
            "resampling delay shown at 44.1 kHz");
     processor.prepareToPlay (96000.0, 64);

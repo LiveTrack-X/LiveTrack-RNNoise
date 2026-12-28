@@ -333,13 +333,9 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     };
     channelAttachment->sendInitialUpdate();
 
-    const bool modelAvailable = processor.hasRetrainedModel();
-    if (! modelAvailable)
-    {
-        modelCombo.setItemEnabled (2, false);
-        styleLabel (noteLabel, "LiveTrack model unavailable. Audio uses Original.", 13.0f, warning);
-        addAndMakeVisible (noteLabel);
-    }
+    styleLabel (noteLabel, {}, 13.0f, warning);
+    noteLabel.setComponentID ("preparationNotice");
+    addChildComponent (noteLabel);
 
     gateAttachment = std::make_unique<juce::ParameterAttachment> (
         *state.getParameter ("vadGate"),
@@ -349,7 +345,7 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     };
     gateAttachment->sendInitialUpdate();
 
-    setSize (604, modelAvailable ? 450 : 476);
+    setSize (604, 450);
     timerCallback();
     startTimerHz (4);
     updateChecker.startThread();
@@ -373,8 +369,42 @@ void LiveTrackRNNoiseEditor::refreshChannelControls()
     channelLabel.setText (hint, juce::dontSendNotification);
 }
 
+void LiveTrackRNNoiseEditor::refreshPreparationNotice()
+{
+    using Issue = LiveTrackRNNoiseProcessor::PreparationIssue;
+    const auto issue = static_cast<LiveTrackRNNoiseProcessor&> (processor).getPreparationIssue();
+    const bool show = issue != Issue::none;
+    const bool available = ! show;
+    if (modelCombo.isItemEnabled (2) != available)
+        modelCombo.setItemEnabled (2, available);
+
+    // Reuse the footer so the host does not need to resize an open editor.
+    footerLabel.setVisible (! show);
+    updateStatusLabel.setVisible (! show);
+    noteLabel.setVisible (show);
+    if (! show)
+        return;
+
+    juce::String message;
+    if (issue == Issue::unsupportedRate)
+        message = "Unsupported sample rate. Use 8 to 192 kHz.";
+    else if (issue == Issue::engineFailure)
+        message = "Audio engine unavailable. Restart audio to retry.";
+    else
+        message = "LiveTrack unavailable.";
+
+    if (bypassButton.getToggleState())
+        message += " Bypass sends the dry input.";
+    else if (issue == Issue::missingModel)
+        message += modelCombo.getSelectedId() == 1 ? " Original is active." : " Muted. Select Original or restart audio.";
+    else
+        message += " Output muted.";
+    noteLabel.setText (message, juce::dontSendNotification);
+}
+
 void LiveTrackRNNoiseEditor::timerCallback()
 {
+    refreshPreparationNotice();
     refreshChannelControls();
     const int value = static_cast<LiveTrackRNNoiseProcessor&> (processor).getLatencyTenthsMs();
     if (value == displayedLatency)
@@ -450,10 +480,8 @@ void LiveTrackRNNoiseEditor::resized()
     layoutFields (gateFields.removeFromTop (fieldHeight), { &attack, &release, &retro });
 
     area.removeFromTop (10);
-    if (noteLabel.isVisible())
-        noteLabel.setBounds (area.removeFromTop (26));
-
     auto footer = area.removeFromTop (21);
+    noteLabel.setBounds (footer);
     updateStatusLabel.setBounds (footer.removeFromRight (200));
     footerLabel.setBounds (footer);
 }

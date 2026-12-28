@@ -104,6 +104,12 @@ public:
     void release();
 
     bool isPrepared() const { return prepared; }
+    // The constructor probe cannot guarantee success for every active channel.
+    bool isModelReady (int index) const noexcept
+    {
+        return prepared && (index == 0 || (index == 1 && channels[0].states[1] != nullptr
+                                          && (numChannels == 1 || channels[1].states[1] != nullptr)));
+    }
     double getHostRate() const { return hostRate; }
 
     /** Total latency in host samples for the given gate state.

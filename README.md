@@ -32,6 +32,11 @@ host buffers. Before the audio engine is ready it shows two dashes.
 첫 음절이 중요하면 **Soft + On signal**로 시작하세요.
 [입력 선택과 시작 설정](docs/USER_GUIDE.ko.md#한쪽-마이크만-들릴-때)
 
+**하단에 `LiveTrack unavailable. Muted.`가 뜨면** 선택한 모델이 필요한
+채널에서 준비되지 않은 상태입니다. 오디오를 다시 준비하거나
+`Model → Original`을 직접 고르세요. Bypass를 켜면 원음이 나갑니다.
+[경고 문구와 복구 방법](docs/USER_GUIDE.ko.md#하단에-경고가-나타나면)
+
 **타건 억제 기본값은 Attenuation Limit MAX, Mix 100%입니다.** 목소리가
 약해지거나 자음이 흐려지면 **MAX는 유지하고 Mix만 97%**로 낮추세요.
 원음 3%가 더해져 목소리와 함께 타건도 일부 돌아옵니다. 기존 프로젝트에는
@@ -296,6 +301,14 @@ Explicit Bypass and Mix 0% skip the fade. Before preparation, after
 release, at unsupported rates or with an inconsistent channel count,
 the processor outputs silence unless Bypass is explicitly on. The
 plug-in cannot mute a route that is already live before it loads.
+
+If any active channel fails to initialize the selected LiveTrack model,
+the output stays silent, including at Mix 0%. An amber notice in the footer
+identifies the problem. Restart audio to retry, or explicitly select
+**Original** if it is available. The processor checks all active channels
+after preparation and discards queued sound before processing resumes.
+Explicit Bypass still passes the input. If the engine itself fails to
+initialize, neither model can process audio.
 
 Older sessions retain their saved controls. Missing channel and startup
 settings load as Stereo, Average, Soft and On signal off. To match a

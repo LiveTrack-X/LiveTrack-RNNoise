@@ -153,4 +153,22 @@ apply_replacement("${SOURCE_DIR}/src/denoise.c"
     "  model->blob = NULL;\n  model->const_blob = ptr;\n  model->blob_len = len;\n  return model;"
     "  model->blob = NULL;\n  model->const_blob = ptr;\n  model->blob_len = len;\n  model->file = NULL; /* LiveTrack RNNoise: stock leaves this uninitialised; rnnoise_model_free would fclose garbage */\n  return model;")
 
+# Propagate model and stream initialization failures through RNNoise's
+# existing null-state contract. The processor decides what is audible.
+apply_replacement("${SOURCE_DIR}/src/denoise.c"
+    "  model = malloc(sizeof(*model));\n  model->blob = NULL;"
+    "  model = malloc(sizeof(*model));\n  if (model == NULL) return NULL;\n  model->blob = NULL;")
+
+apply_replacement("${SOURCE_DIR}/src/denoise.c"
+    "  st = malloc(rnnoise_get_size());\n  ret = rnnoise_init(st, model);"
+    "  st = malloc(rnnoise_get_size());\n  if (st == NULL) return NULL;\n  ret = rnnoise_init(st, model);")
+
+apply_replacement("${SOURCE_DIR}/src/parse_lpcnet_weights.c"
+    "  *list = calloc(capacity*sizeof(WeightArray), 1);"
+    "  *list = calloc(capacity*sizeof(WeightArray), 1);\n  if (*list == NULL) return -1;")
+
+apply_replacement("${SOURCE_DIR}/src/parse_lpcnet_weights.c"
+    "        *list = realloc(*list, capacity*sizeof(WeightArray));"
+    "        WeightArray *grown = realloc(*list, capacity*sizeof(WeightArray));\n        if (grown == NULL) {\n          free(*list);\n          *list = NULL;\n          return -1;\n        }\n        *list = grown;")
+
 message(STATUS "LiveTrack RNNoise: RNNoise gain-floor + retrained-model patches applied")

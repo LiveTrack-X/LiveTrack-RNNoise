@@ -159,6 +159,39 @@ void checkInitialLevels (int index, RNNModel* model)
 // return to identical samples after divergence, and switch models twice.
 // Restart at a non-frame boundary with different model, gate, Mix and
 // lookahead settings. No output from the previous take may survive.
+void checkUnavailableModel()
+{
+    constexpr int block = 257;
+    for (int channels : { 1, 2 })
+    {
+        DenoiseEngine engine;
+        engine.prepare (48000.0, block, channels, nullptr);
+        check (engine.isModelReady (0) && ! engine.isModelReady (1),
+               "an Original-only engine cannot report LiveTrack as ready");
+        EngineParams params;
+        params.vadGateEnabled = false;
+        bool silent = true;
+        for (int b = 0; b < 50; ++b)
+        {
+            float left[block], right[block];
+            for (int i = 0; i < block; ++i)
+            {
+                left[i] = 0.3f * std::sin (0.04f * (b * block + i));
+                right[i] = -left[i];
+            }
+            const float* read[] = { left, right };
+            float* write[] = { left, right };
+            params.modelIndex = 1;
+            params.mix = b < 25 ? 1.0f : 0.0f;
+            engine.process (read, write, block, params);
+            for (int ch = 0; ch < channels; ++ch)
+                for (int i = 0; i < block; ++i)
+                    silent &= write[ch][i] == 0.0f;
+        }
+        check (silent, "missing LiveTrack model mutes both wet and dry mixes", channels);
+    }
+}
+
 void checkStreamReset (double rate, RNNModel* model)
 {
     constexpr int block = 257;
@@ -189,13 +222,13 @@ void checkStreamReset (double rate, RNNModel* model)
                 }
                 const float* ins[] = { l, r };
                 float* outs[] = { l, r };
-                params.modelIndex = b < 31 ? 0 : 1;
+                params.modelIndex = model != nullptr && b >= 31 ? 1 : 0;
                 engine.process (ins, outs, block, params);
             }
 
             engine.reset();
             engine.reset();
-            params.modelIndex = round == 0 ? 0 : 1;
+            params.modelIndex = model != nullptr && round != 0 ? 1 : 0;
             params.vadGateEnabled = round != 2;
             params.vadThreshold = 0.7f;
             params.retroBlocks = round == 1 ? 4 : 0;
@@ -214,7 +247,7 @@ void checkStreamReset (double rate, RNNModel* model)
                 const float* ins[] = { l, r };
                 float* outs[] = { outL, outR };
                 float* refs[] = { refL, refR };
-                if (b == 95)
+                if (model != nullptr && b == 95)
                     params.modelIndex = 1 - params.modelIndex;
                 engine.process (ins, outs, block, params);
                 fresh.process (ins, refs, block, params);
@@ -365,6 +398,7 @@ void checkModelReturn (int initial, RNNModel* model)
 
 int main()
 {
+    checkUnavailableModel();
     checkInitialLevels (0, nullptr);
     checkStereoHistory (48000.0, nullptr);
     checkStreamReset (48000.0, nullptr);

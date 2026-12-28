@@ -6,8 +6,7 @@
 
 // Generated at build time by cmake/EmbedModel.cmake from
 // models/livetrack_rnnoise_model.bin. When no blob is present the header defines
-// LIVETRACK_RNNOISE_HAS_MODEL as 0 and the Singing choice falls back to
-// the Original model.
+// LIVETRACK_RNNOISE_HAS_MODEL as 0 and the default is Original.
 #include "LiveTrackRNNoiseModelData.h"
 
 namespace livetrack_rnnoise {
@@ -198,6 +197,9 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
     }
 #endif
 
+    if (retrainedModel == nullptr)
+        preparationIssue.store (PreparationIssue::missingModel, std::memory_order_relaxed);
+
     // Both affect reported latency: retroactive grace only counts while
     // the gate is on, so toggling the gate must re-report latency too.
     apvts.addParameterListener (kRetroId, this);
@@ -278,6 +280,7 @@ void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPer
     if (! rateSupported)
     {
         engine.release();
+        preparationIssue.store (PreparationIssue::unsupportedRate, std::memory_order_relaxed);
         latencyTenthsMs.store (-1, std::memory_order_relaxed);
         setLatencySamples (0);
         return;
@@ -285,6 +288,10 @@ void LiveTrackRNNoiseProcessor::prepareToPlay (double sampleRate, int samplesPer
 
     engine.prepare (sampleRate, provisionedBlockSize,
                     juce::jmax (1, getTotalNumInputChannels()), retrainedModel);
+    const auto issue = ! engine.isPrepared() ? PreparationIssue::engineFailure
+                     : ! engine.isModelReady (1) ? PreparationIssue::missingModel
+                                                 : PreparationIssue::none;
+    preparationIssue.store (issue, std::memory_order_relaxed);
     dryScratch.setSize (2, provisionedBlockSize);
     routing.prepare (sampleRate);
     firstAudioBlock = true;
@@ -302,6 +309,8 @@ void LiveTrackRNNoiseProcessor::reset()
 void LiveTrackRNNoiseProcessor::releaseResources()
 {
     engine.release();
+    preparationIssue.store (retrainedModel != nullptr ? PreparationIssue::none : PreparationIssue::missingModel,
+                            std::memory_order_relaxed);
     preparedChannels.store (0, std::memory_order_relaxed);
     rateSupported = false;
     latencyTenthsMs.store (-1, std::memory_order_relaxed);
@@ -318,10 +327,14 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         return;
 
     const bool bypassed = bypassParam->load (std::memory_order_relaxed) > 0.5f;
-    if (! rateSupported || ! engine.isPrepared() || numChannels > 2
+    const int model = static_cast<int> (modelParam->load (std::memory_order_relaxed));
+    if (! rateSupported || ! engine.isModelReady (model) || numChannels > 2
         || numChannels != preparedChannels.load (std::memory_order_relaxed))
     {
-        // Never leak a dry microphone during preparation or bus reconfiguration.
+        // Never substitute another model or expose the input during preparation.
+        // Discard any queued sound before processing resumes on a valid choice.
+        if (! firstAudioBlock)
+            resetPending.store (true, std::memory_order_release);
         if (! bypassed)
             buffer.clear();
         return;
@@ -345,7 +358,7 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     params.gateAttackMs = juce::jlimit (0.0f, 100.0f, gateAttackParam->load (std::memory_order_relaxed));
     params.gateReleaseMs = juce::jlimit (0.0f, 500.0f, gateReleaseParam->load (std::memory_order_relaxed));
     params.mix = juce::jlimit (0.0f, 1.0f, mixParam->load (std::memory_order_relaxed));
-    params.modelIndex = static_cast<int> (modelParam->load (std::memory_order_relaxed));
+    params.modelIndex = model;
     const float limitDb = attenuationLimitParam->load (std::memory_order_relaxed);
     params.gainFloor = limitDb >= kAttenuationLimitMaxDb
                            ? 0.0f // MAX: unlimited attenuation

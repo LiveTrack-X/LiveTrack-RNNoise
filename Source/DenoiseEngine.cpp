@@ -344,8 +344,8 @@ void DenoiseEngine::processFrame (const EngineParams& params)
 
     // Switch only at a complete input frame. Do not abandon a partial block
     // or play the old overlap-add samples of a previously selected model.
-    const int wanted = (params.modelIndex == 1 && channels[0].states[1] != nullptr
-                        && (numChannels == 1 || channels[1].states[1] != nullptr)) ? 1 : 0;
+    // process() has checked the requested model for the whole bus.
+    const int wanted = params.modelIndex;
     if (wanted != currentModel)
     {
         if (frameIndex != 0)
@@ -504,7 +504,7 @@ void DenoiseEngine::process (const float* const* in, float* const* out, int numS
 {
     if (numSamples <= 0)
         return;
-    if (! prepared)
+    if (! isModelReady (params.modelIndex))
     {
         for (int ch = 0; ch < numChannels && ch < 2; ++ch)
             std::fill_n (out[ch], numSamples, 0.0f);
