@@ -281,7 +281,9 @@ int livetrack_prepare_embedded(const DenoiseState *state)
             &m->gru1_input, &m->gru1_recurrent, &m->gru2_input, &m->gru2_recurrent,
             &m->gru3_input, &m->gru3_recurrent
         };
-        return livetrack_prepare_packed(layers);
+        const int packed = livetrack_prepare_packed(layers);
+        const int dense = livetrack_prepare_convolutions(&m->conv1, &m->conv2);
+        return packed && dense;
     }
 #else
     (void)state;

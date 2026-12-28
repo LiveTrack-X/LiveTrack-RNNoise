@@ -27,6 +27,11 @@ typedef struct LiveTrackPacked {
 int livetrack_prepare_packed(const LinearLayer *const layers[LT_MATRIX_COUNT]);
 const LiveTrackPacked *livetrack_find_packed(const LinearLayer *layer);
 
+/* The same ownership rule applies to these two optional convolution
+ * layouts. For each group of 32 outputs all input columns are contiguous. */
+int livetrack_prepare_convolutions(const LinearLayer *first, const LinearLayer *second);
+const float *livetrack_find_convolution(const LinearLayer *layer);
+
 #ifdef __cplusplus
 }
 #endif

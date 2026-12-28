@@ -85,14 +85,17 @@ static void sparse_rows(float *out, const float *w, const int *index, int rows, 
     }
 }
 
-static void dense_rows(float *out, const float *w, int rows, int cols, const float *in)
+static void dense_rows(float *out, const LinearLayer *layer, int rows, int cols, const float *in)
 {
+    const float *plan = rows > 32 ? livetrack_find_convolution(layer) : NULL;
+    const int stride = plan ? 32 : rows;
     for (int row = 0; row < rows; row += 32)
     {
         __m256 a = _mm256_setzero_ps(), b = a, c = a, d = a;
+        const float *start = plan ? plan + row * cols : layer->float_weights + row;
         for (int col = 0; col < cols; ++col)
         {
-            const float *p = w + col * rows + row;
+            const float *p = start + col * stride;
             const __m256 x = _mm256_broadcast_ss(in + col);
             a = _mm256_add_ps(a, _mm256_mul_ps(_mm256_loadu_ps(p), x));
             b = _mm256_add_ps(b, _mm256_mul_ps(_mm256_loadu_ps(p + 8), x));
@@ -116,7 +119,7 @@ void livetrack_float_rows_avx(const LinearLayer *layer, float *out, const float 
     else if (layer->weights_idx)
         sparse_rows(out, layer->float_weights, layer->weights_idx, rows, in);
     else
-        dense_rows(out, layer->float_weights, rows, cols, in);
+        dense_rows(out, layer, rows, cols, in);
 
     if (layer->bias)
         for (int row = 0; row < rows; row += 8)

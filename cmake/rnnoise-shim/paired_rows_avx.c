@@ -90,6 +90,8 @@ static void unpacked_pair(const LinearLayer *layer, float *out_l, float *out_r,
     const int cols = layer->nb_inputs;
     const int *index = layer->weights_idx;
     const float *w = layer->float_weights;
+    const float *plan = !index && rows > 32 ? livetrack_find_convolution(layer) : NULL;
+    const int stride = plan ? 32 : rows;
     for (int row = 0; row < rows; row += 32)
     {
         const RowPair empty = { _mm256_setzero_ps(), _mm256_setzero_ps() };
@@ -127,9 +129,10 @@ static void unpacked_pair(const LinearLayer *layer, float *out_l, float *out_r,
         }
         else
         {
+            const float *start = plan ? plan + row * cols : w + row;
             for (int col = 0; col < cols; ++col)
             {
-                const float *p = w + col * rows + row;
+                const float *p = start + col * stride;
                 const __m256 x = _mm256_broadcast_ss(left + col);
                 const __m256 y = _mm256_broadcast_ss(right + col);
                 add_column(&a, p, x, y);

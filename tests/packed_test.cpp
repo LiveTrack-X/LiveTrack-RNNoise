@@ -79,6 +79,7 @@ struct Fixture
 
 void compare (const LinearLayer& m, int k)
 {
+    CHECK (m.nb_inputs <= width && m.nb_outputs <= rows);
     Input left, right;
     Output a {}, b {}, x {}, y {};
     for (int i = 0; i < width; ++i)
@@ -96,10 +97,75 @@ void compare (const LinearLayer& m, int k)
     livetrack_linear (&m, x.data(), left.data(), 1);
     livetrack_linear (&m, y.data(), right.data(), 1);
     check();
-    x.fill (-3.5f);
-    y.fill (5.0f);
+    std::fill_n (x.begin(), m.nb_outputs, -3.5f);
+    std::fill_n (y.begin(), m.nb_outputs, 5.0f);
     livetrack_pair_rows_avx (&m, x.data(), y.data(), left.data(), right.data());
     check();
+}
+
+void checkConvolutions (const LinearLayer& a, const LinearLayer& b)
+{
+    CHECK (!livetrack_prepare_convolutions (nullptr, &b));
+    CHECK (!livetrack_prepare_convolutions (&b, &a));
+    auto changed = b;
+    --changed.nb_inputs;
+    CHECK (!livetrack_prepare_convolutions (&a, &changed));
+    changed = b;
+    changed.float_weights = nullptr;
+    CHECK (!livetrack_prepare_convolutions (&a, &changed));
+    for (auto* m : { &a, &b })
+    {
+        CHECK (!livetrack_find_convolution (m));
+        compare (*m, 1);
+    }
+
+    std::atomic<bool> go { false };
+    std::vector<std::thread> readers;
+    for (int i = 0; i < 8; ++i)
+        readers.emplace_back ([&, i]
+        {
+            while (!go.load())
+                std::this_thread::yield();
+            if ((i % 2) == 0)
+            {
+                CHECK (livetrack_prepare_convolutions (&a, &b));
+                CHECK (livetrack_find_convolution (&a) && livetrack_find_convolution (&b));
+            }
+            compare (a, i);
+            compare (b, i);
+        });
+    go.store (true);
+    for (auto& thread : readers)
+        thread.join();
+
+    for (auto* m : { &a, &b })
+    {
+        const auto* start = livetrack_find_convolution (m);
+        CHECK (start && reinterpret_cast<std::uintptr_t> (start) % 64 == 0);
+        for (int r = 0; r < m->nb_outputs; r += 32)
+            for (int c = 0; c < m->nb_inputs; ++c)
+                CHECK (std::memcmp (start + r * m->nb_inputs + c * 32,
+                                    m->float_weights + c * m->nb_outputs + r, 32 * sizeof (float)) == 0);
+        for (int i = 0; i < 64; ++i)
+            compare (*m, i);
+        auto foreign = *m;
+        --foreign.nb_outputs;
+        CHECK (!livetrack_find_convolution (&foreign));
+        foreign = *m;
+        foreign.weights_idx = &m->nb_inputs;
+        CHECK (!livetrack_find_convolution (&foreign));
+    }
+
+    // Reuse the same dimensions and values at another address. No
+    // optimization may bind a different model to the first model's data.
+    const std::vector<float> clone (b.float_weights, b.float_weights + b.nb_inputs * b.nb_outputs);
+    changed = b;
+    changed.float_weights = clone.data();
+    CHECK (!livetrack_prepare_convolutions (&a, &changed));
+    CHECK (!livetrack_find_convolution (&changed));
+    compare (changed, 7);
+    CHECK (livetrack_find_convolution (&b));
+    CHECK (!livetrack_find_convolution (nullptr));
 }
 
 void run (LayerSet layers)
@@ -178,6 +244,7 @@ int main (int argc, char** argv)
         RNNoise m {};
         CHECK (init_rnnoise (&m, data) == 0);
         std::free (data);
+        checkConvolutions (m.conv1, m.conv2);
         run ({ &m.gru1_input, &m.gru1_recurrent, &m.gru2_input, &m.gru2_recurrent,
                &m.gru3_input, &m.gru3_recurrent });
         // A second instance shares the same model bytes, not the layer objects.

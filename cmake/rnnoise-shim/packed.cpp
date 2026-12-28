@@ -9,6 +9,7 @@
 #include <new>
 #include <utility>
 #include "packed.h"
+#include "rnnoise_data.h"
 
 namespace {
 constexpr int inputs = 384, outputs = inputs * 3;
@@ -17,6 +18,12 @@ constexpr int blockSize = 4 * 8;
 constexpr int lanes = LT_TILE_LANES;
 static_assert (groups % lanes == 0 && lanes == 4);
 static_assert (sizeof (float) == 4);
+
+float* alignWeights (float* address) noexcept
+{
+    const auto gap = (64u - (reinterpret_cast<std::uintptr_t> (address) & 63u)) & 63u;
+    return address + gap / sizeof (float);
+}
 
 struct Group
 {
@@ -76,9 +83,7 @@ struct Matrix
         if (!index || !storage)
             return false;
         auto* codes = index.get();
-        auto* weights = storage.get();
-        const auto gap = (64u - (reinterpret_cast<std::uintptr_t> (weights) & 63u)) & 63u;
-        weights += gap / sizeof (float);
+        auto* weights = alignWeights (storage.get());
         view = { codes, weights };
         originalIndex = l.weights_idx;
         originalWeights = l.float_weights;
@@ -125,6 +130,56 @@ struct Bank
     }
 };
 
+// Each convolution originally steps over 128 or 384 weights between
+// columns. Group each set of 32 output rows into one sequential read.
+// The output projection already has 32 rows and needs no copy.
+struct Convolutions
+{
+    static constexpr int tile = 32;
+    static constexpr int cols1 = CONV1_IN_SIZE + CONV1_STATE_SIZE;
+    static constexpr int cols2 = CONV2_IN_SIZE + CONV2_STATE_SIZE;
+    static constexpr int count1 = cols1 * CONV1_OUT_SIZE;
+    static constexpr int count2 = cols2 * CONV2_OUT_SIZE;
+    static_assert (CONV1_OUT_SIZE % tile == 0 && CONV2_OUT_SIZE % tile == 0);
+
+    const float* original1;
+    const float* original2;
+    std::unique_ptr<float[]> storage;
+    float* first = nullptr;
+
+    static bool valid (const LinearLayer* layer, int inputsCount, int outputsCount) noexcept
+    {
+        return layer && layer->float_weights && !layer->weights_idx
+               && layer->nb_inputs == inputsCount && layer->nb_outputs == outputsCount;
+    }
+
+    static void copy (float* dst, const LinearLayer& layer) noexcept
+    {
+        const int rows = layer.nb_outputs;
+        for (int row = 0; row < rows; row += tile)
+            for (int col = 0; col < layer.nb_inputs; ++col)
+            {
+                std::memcpy (dst, layer.float_weights + col * rows + row, tile * sizeof (float));
+                dst += tile;
+            }
+    }
+
+    Convolutions (const LinearLayer& a, const LinearLayer& b) noexcept
+        : original1 (a.float_weights), original2 (b.float_weights),
+          storage (new (std::nothrow) float[count1 + count2 + 16])
+    {
+        if (storage)
+        {
+            first = alignWeights (storage.get());
+            copy (first, a);
+            copy (first + count1, b);
+        }
+    }
+};
+
+static_assert (std::atomic<const Convolutions*>::is_always_lock_free);
+std::atomic<const Convolutions*> convolutions { nullptr };
+
 static_assert (std::atomic<const Bank*>::is_always_lock_free);
 std::atomic<const Bank*> published { nullptr };
 } // namespace
@@ -156,6 +211,34 @@ extern "C" const LiveTrackPacked* livetrack_find_packed (const LinearLayer* laye
         for (const Matrix& m : bank->layers)
             if (m.matches (*layer))
                 return &m.view;
+    }
+    return nullptr;
+}
+
+extern "C" int livetrack_prepare_convolutions (const LinearLayer* a, const LinearLayer* b)
+{
+    if (!Convolutions::valid (a, Convolutions::cols1, CONV1_OUT_SIZE) ||
+        !Convolutions::valid (b, Convolutions::cols2, CONV2_OUT_SIZE))
+        return 0;
+
+    static const Convolutions plan (*a, *b);
+    if (!plan.first || plan.original1 != a->float_weights || plan.original2 != b->float_weights)
+        return 0;
+
+    convolutions.store (&plan, std::memory_order_release);
+    return 1;
+}
+
+extern "C" const float* livetrack_find_convolution (const LinearLayer* layer)
+{
+    if (const auto* plan = convolutions.load (std::memory_order_acquire))
+    {
+        if (Convolutions::valid (layer, Convolutions::cols1, CONV1_OUT_SIZE) &&
+            layer->float_weights == plan->original1)
+            return plan->first;
+        if (Convolutions::valid (layer, Convolutions::cols2, CONV2_OUT_SIZE) &&
+            layer->float_weights == plan->original2)
+            return plan->first + Convolutions::count1;
     }
     return nullptr;
 }

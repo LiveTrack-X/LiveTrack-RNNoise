@@ -433,6 +433,14 @@ Windows comparison, the output was bit-identical. Offline processing
 was faster, while some timed blocks under load took longer. See the
 [latency and CPU tests](docs/WERMAN_COMPARISON.ko.md#v1의-gru-가중치-읽기-최적화).
 
+V1 also groups the coefficients of the two input convolutions into
+blocks of 32 outputs at model load. This uses another 0.66 MiB per
+module on the same x64 systems. The plug-in keeps the existing kernel
+available if the allocation fails. The arithmetic order stays the same.
+In the [Windows VST3 measurements](docs/WERMAN_COMPARISON.ko.md#v1의-합성곱-가중치-읽기-최적화),
+all four timed workloads used fewer CPU cycles. The 128-sample mono
+case had more blocks that took longer than one buffer period.
+
 The same x64 build also evaluates 16 pitch lags at once using baseline
 SSE2. Each lag visits samples in order. The remaining lags use the
 upstream function. The 960-point analysis and synthesis FFT uses four
