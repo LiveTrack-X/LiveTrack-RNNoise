@@ -564,6 +564,47 @@ void checkRouting (Module& module, int rate, int latency)
 // A host may start processing silence before applying channel and startup
 // automation. Compare against the same preset present at sample zero.
 // In the one-sided cases the first active block also restores the routing.
+void checkAutoLevel (Module& module, int rate)
+{
+    const float floor[] { 0.0000316f, 0.0001259f, 0.0005623f };
+    Instance instance;
+    instance.open (module, rate, 2);
+    const int length = rate / 2 + 47;
+    auto mic = instance.signal (length, 3);
+    for (int i = 0; i < length; i += rate / 100)
+        mic[i] = 0.04f; // Both the initial and every subsequent hold include a clear microphone peak.
+
+    for (bool inPlace : { false, true })
+        for (int k = 1; k <= 3; ++k)
+        {
+            auto render = [&] (int level, bool right, bool automatic, bool delayed) {
+                std::vector<float> source (length * 2);
+                auto live = source.begin() + (right ? length : 0);
+                auto spare = source.begin() + (right ? 0 : length);
+                for (int i = 0; i < length; ++i)
+                {
+                    live[i] = (delayed && i < 2017) ? 0.0f : mic[i];
+                    spare[i] = (i % 9 < 5 ? 1.0f : -1.0f) * floor[k - 1];
+                }
+                instance.restart (0);
+                Changes controls;
+                controls.set (parameter ("channelMode"), 1.0);
+                controls.set (parameter ("monoSource"), automatic ? 1.0 / 3.0 : (right ? 1.0 : 2.0 / 3.0));
+                controls.set (parameter ("autoLevel"), level / 3.0);
+                const auto result = instance.run (source, inPlace, &controls);
+                require (std::equal (result.begin(), result.begin() + length, result.begin() + length),
+                         "Auto Level did not produce matching mono outputs");
+                return result;
+            };
+            const auto expected = render (0, false, false, false);
+            require (render (k, false, true, false) == expected && render (k, true, true, false) == expected,
+                     "unused input changed the signal above the configured sensitivity");
+            require (render (k - 1, true, true, false) != expected, "lower detector setting ignored the second input");
+            require (render (k - 1, true, true, true) == render (k - 1, false, true, true),
+                     "swapping the active input changed the Auto L/R transition");
+        }
+}
+
 void checkStartupLevel (Module& module, int rate, int latency)
 {
     // Peaks just inside each selectable limit but above the preceding
@@ -740,6 +781,9 @@ int main (int argc, char** argv)
         checkLatePreset (module, 44100, 1478);
         checkLatePreset (module, 96000, 3104);
         std::puts ("PASS: 48 late preset restores during digital pre-roll");
+        checkAutoLevel (module, 44100);
+        checkAutoLevel (module, 48000);
+        checkAutoLevel (module, 96000);
         checkStartupLevel (module, 48000, 1440);
         checkStartupLevel (module, 44100, 1478);
         checkStartupLevel (module, 96000, 3104);

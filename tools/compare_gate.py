@@ -31,7 +31,8 @@ def is_factory_default(settings):
     """Match the complete factory state for each supported V1 control set."""
     routed = dict(DEFAULTS, channel_mode="Stereo", mono_source="Average", startup="Soft (1 ms)")
     armed = dict(routed, startup_on_signal="Off")
-    return settings in (DEFAULTS, routed, armed, dict(armed, startup_level="Any"))
+    triggered = dict(armed, startup_level="Any")
+    return settings in (DEFAULTS, routed, armed, triggered, dict(triggered, auto_level="-100 dB"))
 
 
 def prepare(speech, noise, peak_dbfs=None):

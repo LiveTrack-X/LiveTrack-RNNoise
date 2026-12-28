@@ -57,6 +57,7 @@ private:
     void setUpdateStatus (const juce::String& text);
     void updateGateControls (bool enabled);
     void refreshChannelControls();
+    void layoutSourceControls();
     void layoutStartupControls();
     void refreshPreparationNotice();
     void timerCallback() override;
@@ -69,16 +70,17 @@ private:
     Panel denoisePanel { "Noise Suppression", "noiseSuppressionPanel" };
     Panel gatePanel { "VAD Gate", "vadGatePanel" };
     juce::Component modelField, gateControls, channelField, sourceField, startupField;
-    juce::Label modelLabel, channelLabel, modeLabel, sourceLabel, startupLabel;
+    juce::Label modelLabel, channelLabel, modeLabel, sourceLabel, autoLabel, startupLabel;
     juce::TextButton monoButton { "Mono" }, stereoButton { "Stereo" };
-    juce::ComboBox modelCombo, sourceCombo, startupCombo, levelCombo;
+    juce::ComboBox modelCombo, sourceCombo, autoCombo, startupCombo, levelCombo;
     juce::ToggleButton onSignalButton { "On signal" };
     juce::ToggleButton vadGateButton { "Enabled" };
 
     SliderField mix, attenuationLimit;
     SliderField threshold, grace, gateFloor, attack, release, retro;
 
-    std::unique_ptr<ParameterState::ComboBoxAttachment> modelAttachment, sourceAttachment, startupAttachment, levelAttachment;
+    std::unique_ptr<ParameterState::ComboBoxAttachment> modelAttachment, sourceAttachment, autoAttachment,
+                                                          startupAttachment, levelAttachment;
     std::unique_ptr<ParameterState::ButtonAttachment> bypassAttachment, onSignalAttachment;
     std::unique_ptr<juce::ParameterAttachment> gateAttachment, channelAttachment;
 

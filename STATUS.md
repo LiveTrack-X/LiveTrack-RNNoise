@@ -20,13 +20,16 @@ sending app before entering sensitive text.
 - Leave **Stereo** selected for separate left and right signals. For a
   single mic on a stereo bus, choose **Mono → Auto L/R**. One active
   channel enters the model at unity. Two active channels are averaged.
-  If the unused channel carries steady noise, choose the connected side.
+  **Auto Level** determines which inputs count as active. It defaults to
+  −100 dBFS, including with states saved before this control was added.
+  Try −84 dBFS if noise on the unused input causes persistent Auto L+R.
+  −72 and −60 dBFS are available for stronger noise. If the microphone
+  stays on one side, you can select that side directly.
 - The editor reads one lock-free snapshot of the last block. It shows
   Auto L/R activity, the opening envelope and changes waiting for an
   audio restart. Bypass and zero Mix take priority. The indicator adds
-  no host parameter, audio buffer or delay. An offline Windows VST3
-  comparison with the previous build found 56,219,880 identical samples
-  in 848 test cases. This covers the tested input and automation paths.
+  no host parameter, audio buffer or delay. Auto Level is a separate
+  parameter appended after Startup Level.
 - **Soft** starts with silence for the reported latency, then fades in
   over 1 ms. **Quiet** holds silence for another 100 ms and fades in over
   20 ms. At 48 kHz and default settings the fade ends after 31 ms or
@@ -55,7 +58,10 @@ binaries in an offline host. The [VST3 regression test](tests/vst3_restart/main.
 covers 72 restarts, six model switches and returns, 48 one-sided starts,
 24 bypass transitions, 48 changes to startup latency, a mid-frame
 delay reduction, 48 preset restores during digital silence and 72 starts
-with a low-level signal before the louder input.
+with a low-level signal before the louder input. The Auto Level check
+adds 18 combinations of rate, buffer layout and detection level. Each
+compares the two sides with a fixed input, includes a lower threshold
+as a control and repeats a late microphone onset with swapped inputs.
 In a separate 48 kHz Windows VST3 check, 48 development utterances ×
 four scenes × seven pre-rolls × ten renders gave 13,440 renders,
 including controls. With a −90 dBFS peak before a keypress or mouse click,
@@ -77,8 +83,24 @@ Separate Windows comparisons checked timing against the same preset
 loaded before processing. At `247912d`, restoring On signal after empty
 input affected 288 of 288 tests. Delayed channel changes affected 336
 of 720. With the revised controls, the outputs matched exactly in all
-1,008 cases at 44.1, 48 and 96 kHz. A broader pass through 848 existing
-scenarios matched all 56,219,880 samples from the previous binary.
+1,008 cases at 44.1, 48 and 96 kHz.
+
+In the Windows Auto Level comparison against `c8a36bf`, the 848 cases
+with automatic selection disabled matched all 56,219,880 samples.
+With automated source changes including Auto L/R, the switch to a
+symmetric gain ramp affected 106 of the 848 cases. The other cases
+matched. Two separate sets of 424 stereo tests with mirrored inputs
+matched sample for sample on this build, including during transitions.
+
+A separate 2,448-render Windows VST3 comparison used 48 Korean
+development utterances in three scenes and simulated electrical noise
+on the unused input. Swapping sides preserved every sample in 1,152
+pairs of renders. With a −90 dBFS peak on the unused channel, moving
+Auto Level to −84 dB brought the mean output level of 24 quiet speech
+clips within 0.002 dB of fixed-side selection. With a −65 dBFS noise
+peak and the highest threshold, three of the 24 clips had more onset
+frames with over 6 dB of speech attenuation. The Korean guide describes
+the [measurement and fixed-side alternative](docs/USER_GUIDE.ko.md#auto-level로-빈-채널의-잡음-구분하기).
 
 At preparation the engine checks whether an additional frame of zeros
 changes the model state or yields any audio or speech probability. Only

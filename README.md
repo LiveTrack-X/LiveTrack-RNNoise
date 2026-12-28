@@ -15,6 +15,7 @@ and tuning for speech, singing, and live monitoring.
 The example uses one right-hand microphone on a stereo track. The
 **Auto R** indicator confirms the right input is active. New instances
 start in Stereo with Soft, On signal off and Startup Level set to Any.
+For Mono with Auto L/R, Auto Level defaults to −100 dB.
 Hover over controls for help. The
 **Latency** readout includes sample-rate conversion and active lookahead.
 It shows the delay reported to the host, excluding the audio device and
@@ -22,8 +23,10 @@ host buffers. Before the audio engine is ready it shows two dashes.
 
 **한쪽 마이크만 들리면** `Channel Mode → Mono`를 선택하고
 `Mono Source → Auto L/R`로 바꾸세요. 한쪽이 완전히 비어 있으면
-신호가 있는 쪽의 입력 레벨을 유지해 양쪽으로 보냅니다. 빈 채널에도 잡음이
-있으면 `Left only` 또는 `Right only`를 직접 선택하세요.
+신호가 있는 쪽의 입력 레벨을 유지해 양쪽으로 보냅니다. 마이크가 하나인데
+`Auto L+R`이 계속 뜨고 목소리가 작아지면 `Auto Level → −84 dB`를
+시험하세요. 연결된 쪽을 안다면 `Left only` 또는 `Right only`로 고정하는
+방법도 있습니다. Auto Level은 작동 중에도 좌우 입력을 계속 확인합니다.
 기본 `Stereo`는 두 채널을 분리해 둡니다. Mono의 자동 선택 결과는
 `Auto L`(왼쪽), `Auto R`(오른쪽), `Auto L+R`(양쪽 평균)로 표시됩니다.
 
@@ -222,7 +225,7 @@ input → channel selection → [resample to 48 kHz]
 ```
 
 The **Noise Suppression** panel contains Model, Mix, Attenuation Limit,
-Channel Mode, Mono Source, Startup, On signal and Startup Level.
+Channel Mode, Mono Source, Auto Level, Startup, On signal and Startup Level.
 The **VAD Gate** panel controls
 how the output level changes between vocal passages. With **Enabled**
 off, all six gate controls are disabled, their settings are kept, and
@@ -252,6 +255,7 @@ in parentheses where they changed.
 | Model | Original / LiveTrack RNNoise | LiveTrack RNNoise | The retrained model is embedded in the build and selected by default. Switch to Original (stock RNNoise v0.2) for a direct A/B comparison. |
 | Channel Mode | Mono / Stereo | Stereo | Preserves two independent channels with a linked gate, or folds the selected source to both outputs. A one-channel host bus stays mono. |
 | Mono Source | Average / Auto L/R / Left only / Right only | Average | Chooses the input to denoise in Mono on a stereo bus. Auto L/R keeps a single active side at full input level. |
+| Auto Level | −100 / −84 / −72 / −60 dB | −100 dB | In Mono with Auto L/R, sets the peak above which each input counts as active. This does not change the one-time Startup Level. |
 | Startup | Off / Soft (1 ms) / Quiet (120 ms) | Soft (1 ms) | Controls how output opens when the host prepares audio. The model receives input from sample zero. |
 | On signal | On / Off | Off | With Soft or Quiet, starts the timer on the selected input instead of the first host block. |
 | Startup Level | Any / −84 / −72 / −66 dB | Any | With On signal enabled, waits for the first sample whose absolute value exceeds the selected peak in dBFS. Any accepts any nonzero sample. |
@@ -262,11 +266,11 @@ in parentheses where they changed.
 Choose **Mono → Auto L/R** when a stereo device carries one microphone
 and one silent channel. Average uses half of each channel, so a single
 mic loses 6.02 dB at the input to the model. Auto L/R uses the active
-side at unity and returns to Average when both are present. Activity
-means a sample above −100 dBFS in magnitude. Each side stays active
-for 250 ms after its last such sample. When neither side is active and
-the other input is exactly zero, even a first sample at or below
-−100 dBFS passes at unity. It does not start the 250 ms timer.
+side at unity and returns to Average when both are present. Each side
+stays active for 250 ms after the last sample whose magnitude exceeded
+**Auto Level**. With no active side and the other input exactly zero,
+even a first sample at or below that level passes at unity. Such a
+sample does not start the 250 ms timer.
 During initial digital silence on both channels, restoring a channel
 choice takes effect immediately. Once either input carries a signal,
 mode and source changes use a 10 ms transition.
@@ -275,15 +279,30 @@ In a Windows VST3 check, the Auto L/R output matched a true mono
 track sample for sample on both outputs in all 264 cases. We put
 48 Korean speech mixtures and 18 test signals on the left and then
 on the right, with **On signal** off and on. The unused side was
-digitally silent. The check covers routing, not microphone gain or
-perceived speech quality.
+digitally silent.
 
-If the other input has a persistent noise floor, choose **Left only**
-or **Right only**. This also avoids cancellation when the two inputs
-have opposite polarity. The selection affects both the signal sent to
-the model and the dry portion of Mix. Bypass preserves the original
-channels. The input label describes the host bus, independent of the
-mode selected in the editor.
+**If Auto L+R stays lit with just one microphone**, try changing
+**Auto Level** from −100 to −84 dB. A faint electrical signal may have
+kept the unused input active. Try −72 or −60 dB only if necessary. Check
+that the correct side still lights up during your quietest words. Allow
+about 250 ms plus the 10 ms transition for old activity to expire.
+This control sets a per-channel peak threshold in dBFS, without adding
+gain or muting quiet samples. It is visible only on a stereo input
+with **Mono → Auto L/R**.
+
+In a Windows VST3 check, the unused input carried synthetic electrical
+noise peaking at −90 dBFS. Relative to selecting the connected side,
+the mean output level over active speech was −6.010 dB with the default
+detector and −0.001 dB at −84 dB. The test used 24 quiet Korean
+development utterances without typing, 48 kHz, 512-sample blocks,
+MAX, 100% Mix and Soft. Larger thresholds need a separate check of
+soft onsets. See the [measurements and limitations](docs/USER_GUIDE.ko.md#auto-level로-빈-채널의-잡음-구분하기).
+
+Choose **Left only** or **Right only** if the connection is fixed, the
+other input is noisy, or the two inputs have opposite polarity. The
+selection affects the signal sent to the model and the dry portion of
+Mix. Bypass preserves the original channels. The input label describes
+the host bus, independent of the mode selected in the editor.
 
 ### Reading the input status
 
@@ -432,6 +451,15 @@ For a build that includes Startup Level, add `--check-levels` and
 choose a fresh `--out` path. This adds 60 renders to the 56 standard
 checks. The extra checks use synthetic front-end noise at peak levels of
 −90, −78 and −69 dBFS even if a WAV file is supplied.
+
+For a build with Auto Level, `--check-auto` adds 27 renders with secondary
+input peaks at −90, −78 and −65 dBFS. It checks the dry level, both
+processed channels against true mono, and a transition with the channels
+swapped. Combine both options for 143 renders in total.
+
+```powershell
+python tools/compare_startup.py --livetrack "C:\Audio\LiveTrack RNNoise.vst3" --check-levels --check-auto --out "build/startup-auto-01.json"
+```
 
 ### Typing while speaking
 
@@ -675,6 +703,9 @@ silence during the startup mute and sample equality once the fade ends.
 The host also tests 72 starts with low-level input before a louder
 signal. This covers three thresholds, three rates, either active side,
 both opening modes and in-place and separate output buffers.
+For Auto Level, 18 combinations of rate, buffer layout and threshold
+compare a fixed microphone with automatic selection in both directions,
+check the previous threshold, and reverse a delayed microphone onset.
 Audio sent through other paths before the host loads the VST3 is outside
 this test.
 

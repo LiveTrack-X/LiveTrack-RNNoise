@@ -27,6 +27,7 @@ PROFILES = {
 }
 ROUTES = ("mono", "left", "right", "stereo")
 LEVELS = ("Any", "-84 dB", "-72 dB", "-66 dB")
+AUTO_LEVELS = ("-100 dB", "-84 dB", "-72 dB", "-60 dB")
 
 
 def probe():
@@ -66,7 +67,7 @@ def layout(x, route):
     raise ValueError("Unknown input route.")
 
 
-def render(path, x, route, profile, block, level=None):
+def render(path, x, route, profile, block, level=None, auto_level=None):
     plugin = host.pedalboard.load_plugin(str(host.plugin_path(path).resolve()))
 
     def settings():
@@ -76,7 +77,8 @@ def render(path, x, route, profile, block, level=None):
     initial = fresh.get("startup_on_signal")
     factory = dict(DEFAULTS, channel_mode="Stereo", mono_source="Average",
                    startup="Soft (1 ms)", startup_on_signal=initial)
-    if initial not in ("On", "Off") or fresh not in (factory, dict(factory, startup_level="Any")):
+    triggered = dict(factory, startup_level="Any")
+    if initial not in ("On", "Off") or fresh not in (factory, triggered, dict(triggered, auto_level="-100 dB")):
         raise ValueError("Expected V1 with channel selection and On signal, at MAX and 100% Mix.")
 
     expected = fresh.copy()
@@ -95,6 +97,10 @@ def render(path, x, route, profile, block, level=None):
         if "startup_level" not in fresh:
             raise ValueError("This test needs a V1 build with Startup Level.")
         set_value("startup_level", level / (len(LEVELS) - 1), LEVELS[level])
+    if auto_level is not None:
+        if "auto_level" not in fresh:
+            raise ValueError("This test needs a V1 build with Auto Level.")
+        set_value("auto_level", auto_level / (len(AUTO_LEVELS) - 1), AUTO_LEVELS[auto_level])
     if profile == "bypass":
         set_value("bypass", 1., "On")
     elif profile == "delay":
@@ -188,7 +194,54 @@ def check_levels(path, report):
     return results
 
 
-def analyze(path, source=None, *, levels=False):
+def check_auto(path, report):
+    """Keep one microphone at full level when an unused input has a low noise floor."""
+    results = []
+    mic = np.pad(probe(), (0, LATENCY))
+    delayed = np.roll(mic, LATENCY)
+
+    def run(x, route, profile, choice):
+        y, initial = render(path, x, route, profile, 257, auto_level=choice)
+        if initial != report["factory_on_signal"]:
+            raise ValueError("Inconsistent factory trigger.")
+        report["renders"] += 1
+        if route == "mono":
+            return y
+        if not np.array_equal(y[0], y[1]):
+            raise ValueError("Expected identical outputs in Auto L/R.")
+        return y[0]
+
+    for choice, dbfs in enumerate((-90, -78, -65), start=1):
+        spare = np.full_like(mic, 10. ** (dbfs / 20.))
+        spare[(np.arange(mic.size) // 7) % 2 == 1] *= -1
+        spare[-LATENCY:] = 0.
+        average = np.roll(.5 * mic + .5 * spare, LATENCY)
+        reference = run(mic, "mono", "soft", choice)
+        if not np.any(reference):
+            raise ValueError("No microphone output.")
+        reflected = []
+        for route in ("left", "right"):
+            live = layout(mic, route)
+            live[1 if route == "left" else 0] = spare
+            if not np.array_equal(run(live, route, "delay", choice - 1), average):
+                raise ValueError("Expected an average when both inputs are above Auto Level.")
+            if not np.array_equal(run(live, route, "delay", choice), delayed):
+                raise ValueError("Auto Level did not retain the single input at full level.")
+            if not np.array_equal(run(live, route, "soft", choice), reference):
+                raise ValueError("The unused input changed the processed microphone signal.")
+            # Start with only the spare input active, then introduce the mic
+            # to begin the gain ramp. Reflect the complete channel history.
+            live[0 if route == "left" else 1, :2017] = 0.
+            reflected.append(run(live, route, "soft", choice - 1))
+        if not np.array_equal(*reflected):
+            raise ValueError("Swapping inputs changed the Auto L/R transition.")
+        results.append({"unused_peak_dbfs": dbfs, "level": AUTO_LEVELS[choice],
+                        "previous": AUTO_LEVELS[choice - 1], "direction_match": True,
+                        "matches_mono": True, "samples": len(reference)})
+    return results
+
+
+def analyze(path, source=None, *, levels=False, auto=False):
     clip, removed = input_clip(source)
     identity = host.file_identity(path)
     report = {
@@ -234,6 +287,8 @@ def analyze(path, source=None, *, levels=False):
         report["trials"].append(trial)
     if levels:
         report["level_checks"] = check_levels(path, report)
+    if auto:
+        report["auto_checks"] = check_auto(path, report)
     if host.file_identity(path) != identity:
         raise ValueError("The plug-in changed during the test.")
     return report
@@ -255,6 +310,9 @@ def table(report):
         after = item["mono"]["quiet_signal"]["peak_first_100_ms_dbfs"]
         rows.append(f'Lead-in {item["pre_roll_peak_dbfs"]} dBFS, Quiet first 100 ms (peak dBFS) '
                     f'{item["previous"]} {fmt(before)}, {item["level"]} {fmt(after)}')
+    for item in report.get("auto_checks", ()):
+        rows.append(f'Auto L/R at {item["level"]}, unused input {item["unused_peak_dbfs"]} dBFS. '
+                    'Matched mono on both sides, including a separate check of mirrored transitions.')
     rows.append(f'{report["renders"]} renders. Startup, one-sided routing, delay and Bypass checked.')
     rows.append("Offline only. Direct monitoring and other host paths are outside this check.")
     return "\n".join(rows)
@@ -267,11 +325,13 @@ def main():
     parser.add_argument("--out", required=True, type=Path, help="New JSON file for measurements.")
     parser.add_argument("--check-levels", action="store_true",
                         help="Run additional synthetic checks of the Startup Level choices.")
+    parser.add_argument("--check-auto", action="store_true",
+                        help="Check Auto L/R sensitivity with synthetic noise on the unused input.")
     args = parser.parse_args()
     if args.out.exists() or args.out.is_symlink():
         parser.error("Choose a new JSON file.")
     try:
-        report = analyze(args.livetrack, args.input, levels=args.check_levels)
+        report = analyze(args.livetrack, args.input, levels=args.check_levels, auto=args.check_auto)
         text = json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2)
         args.out.parent.mkdir(exist_ok=True, parents=True)
         with args.out.open("x", encoding="utf8") as f:

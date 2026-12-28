@@ -8,6 +8,7 @@
 
 - 새 인스턴스는 Attenuation Limit MAX, Mix 100%, Gate Attack 3 ms로 시작합니다. 목소리가 약해지면 MAX는 유지하고 Mix만 97%로 내려 보세요. 음성 감지 임계값은 60%, 유지 시간은 200 ms입니다.
 - 한쪽 입력에만 마이크를 연결했다면 **Mono → Auto L/R**을 선택하세요. 빈 채널에도 잡음이 있으면 마이크가 연결된 쪽을 **Left only** 또는 **Right only**로 고정하세요. 두 채널을 따로 유지하려면 **Stereo**를 사용합니다.
+- 마이크가 한 대인데 **Auto L+R**이 계속 뜨고 목소리가 작아지면 **Auto Level**을 기본 −100 dB에서 −84 dB로 바꿔 보세요. 필요하면 −72 또는 −60 dB도 시험하고 가장 작은 발성도 감지되는지 확인하세요. 좌우를 계속 확인하는 기준이며 시작 레벨은 따로 정합니다.
 - Noise Suppression 오른쪽에 Auto L, Auto R, Auto L+R과 시작 상태가 표시됩니다. **Restart audio for Startup**이 뜨면 새 시작 설정은 다음 오디오 초기화부터 적용됩니다.
 - 시작할 때 기본 **Soft**는 처리 지연 동안 무음을 내고 1 ms에 걸쳐 소리를 키웁니다. **Quiet**은 100 ms 더 기다린 뒤 20 ms에 걸쳐 소리를 키웁니다. 48 kHz 기본 설정에서는 각각 31 ms, 150 ms에 정상 레벨에 도달합니다. 바로 말하면 Quiet에서 첫 음절이 잘릴 수 있습니다.
 - 시작 무음 중 호스트가 Lookahead나 VAD Gate 값을 복원할 때, 초기 잡음이 먼저 들리거나 첫말이 불필요하게 잘리는 문제를 수정했습니다. 이미 페이드가 시작됐다면 다시 음소거하지 않습니다.
@@ -27,6 +28,7 @@ V1 starts with the retrained speech and singing model. Select Original to compar
 
 - New sessions start at 100% Mix, MAX attenuation limit, 3 ms gate attack, 60% voice threshold and 200 ms grace. For a weak voice, keep MAX and try 97% Mix. Saved settings take precedence.
 - Choose **Mono → Auto L/R** for one mic on a stereo bus. Select **Left only** or **Right only** if the unused input carries noise. **Stereo** keeps both channels separate.
+- If a low noise floor keeps both channels active, try **Auto Level** at −84 dB. The default is −100 dB. Use −72 or −60 dB only if your quietest speech still registers. Auto Level tracks the channels continuously. Startup Level controls the first opening.
 - The input indicator shows Auto L, Auto R, Auto L+R and startup progress. **Restart audio for Startup** means the next audio initialization will apply your new settings.
 - **Soft** mutes the output for the reported latency and fades in over 1 ms. **Quiet** adds 100 ms of silence and a 20 ms fade. At 48 kHz and default settings, full gain returns after 31 ms or 150 ms respectively. Quiet can cut the first syllable.
 - The startup mute follows delays restored by Lookahead or VAD Gate before the fade starts. This prevents early output or unnecessarily clipped speech when the delay changes during startup.

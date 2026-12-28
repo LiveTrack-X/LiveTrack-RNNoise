@@ -29,7 +29,7 @@ class Parameter:
 class Component:
     reported_latency_samples = 1440
 
-    def __init__(self, *, signal="Off", fault="", level=None):
+    def __init__(self, *, signal="Off", fault="", level=None, auto=None):
         self.fault = fault
         defaults = dict(start.DEFAULTS, channel_mode="Stereo", mono_source="Average",
                         startup="Soft (1 ms)", startup_on_signal=signal)
@@ -43,6 +43,8 @@ class Component:
         self.parameters = {k: Parameter(v, options.get(k)) for k, v in defaults.items()}
         if level is not None:
             self.parameters["startup_level"] = Parameter(level, ("Any", "-84 dB", "-72 dB", "-66 dB"))
+        if auto is not None:
+            self.parameters["auto_level"] = Parameter(auto, start.AUTO_LEVELS)
         if fault == "missing":
             self.parameters.pop("startup_on_signal")
 
@@ -63,7 +65,18 @@ class Component:
         if p["channel_mode"] == "Mono":
             if x.ndim != 2 or p["mono_source"] != "Auto L/R":
                 raise AssertionError("Missing Auto L/R state.")
-            x = np.stack([x.sum(axis=0)] * 2)
+            # Every auto test has continuous activity on at least one side.
+            # Two active inputs fold to average in these synthetic controls.
+            if "auto_level" in p and np.all(np.max(abs(x), axis=1) > 0):
+                db = -100 if self.fault == "stuck" else float(p["auto_level"].split()[0])
+                active = np.max(abs(x), axis=1) > 10. ** (db / 20.)
+                if self.fault == "average":
+                    active[:] = True
+                if self.fault == "swapped" and x[0, 0] and not x[1, 0]:
+                    x[0, 2000] = .5
+                x = np.stack([x[active].mean(axis=0)] * 2)
+            else:
+                x = np.stack([x.sum(axis=0)] * 2)
         if p["mix"] == "0":
             if p["vad_gate"] != "Off":
                 raise AssertionError("Gate must be disabled in the dry control.")
@@ -98,9 +111,9 @@ class Component:
 class StartupTests(unittest.TestCase):
     module = Path("private-source/never-recorded.vst3")
 
-    def analyze(self, check_levels=False, **kwargs):
+    def analyze(self, check_levels=False, check_auto=False, **kwargs):
         with mock.patch.object(start.host.pedalboard, "load_plugin", side_effect=lambda _: Component(**kwargs)) as load:
-            result = start.analyze(self.module, levels=check_levels)
+            result = start.analyze(self.module, levels=check_levels, auto=check_auto)
             self.assertEqual(load.call_count, result["renders"])
             return result
 
@@ -115,6 +128,25 @@ class StartupTests(unittest.TestCase):
             self.assertEqual(mono["soft_signal"]["nonzero_before_latency"], 0)
         self.assertIn("Lead-in -90 dBFS", start.table(report))
         self.assertNotIn("level_checks", self.analyze(level="Any"))
+
+    def test_unused_input_sensitivity(self):
+        report = self.analyze(check_levels=True, check_auto=True, level="Any", auto="-100 dB")
+        self.assertEqual(report["renders"], 143)
+        self.assertEqual([x["unused_peak_dbfs"] for x in report["auto_checks"]], [-90, -78, -65])
+        self.assertIn("Auto L/R at -84 dB", start.table(report))
+        self.assertNotIn("auto_checks", self.analyze(level="Any", auto="-100 dB"))
+
+    def test_incompatible_auto_configuration(self):
+        with self.assertRaisesRegex(ValueError, "Auto Level"):
+            self.analyze(check_auto=True, level="Any")
+        for options in (dict(auto="-100 dB"), dict(level="Any", auto="-84 dB")):
+            with self.assertRaisesRegex(ValueError, "Expected V1"):
+                self.analyze(**options)
+
+    def test_unused_input_and_reflection_errors(self):
+        for fault, message in (("stuck", "full level"), ("average", "full level"), ("swapped", "Swapping")):
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, message):
+                self.analyze(check_auto=True, level="Any", auto="-100 dB", fault=fault)
 
     def test_old_build_cannot_silently_skip_levels(self):
         with self.assertRaisesRegex(ValueError, "with Startup Level"):

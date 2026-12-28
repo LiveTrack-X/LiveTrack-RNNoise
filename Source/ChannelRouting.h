@@ -26,6 +26,19 @@ class ChannelRouting
 {
 public:
     enum Source { average, automatic, leftOnly, rightOnly };
+    enum AutoLevel { minus100, minus84, minus72, minus60 };
+
+    static constexpr float detectionPeak (int level) noexcept
+    {
+        switch (level)
+        {
+            case minus84: return 0.00006309573445f;
+            case minus72: return 0.00025118864315f;
+            case minus60: return 0.001f;
+            default:      return 0.00001f;
+        }
+    }
+
     enum class Activity : std::uint8_t { inactive, left, right, both };
     using Ramp = juce::SmoothedValue<float>;
 
@@ -42,17 +55,21 @@ public:
     // During digital pre-roll, changes from a late preset are still the
     // initial routing. Once either raw input has arrived, ramp all changes,
     // even when the current selection discards that input.
-    void setBlockMode (bool mono, int source, const juce::AudioBuffer<float>& buffer)
+    void setBlockMode (bool mono, int source, const juce::AudioBuffer<float>& buffer,
+                       int level = minus100)
     {
-        setMode (mono, ! busStarted, source);
+        setMode (mono, ! busStarted, source, level);
         if (! busStarted)
             busStarted = buffer.getNumChannels() == 1
                          || firstSignalOffset (buffer.getArrayOfReadPointers(), 2, buffer.getNumSamples())
                                 < buffer.getNumSamples();
     }
 
-    void setMode (bool mono, bool first, int source)
+    void setMode (bool mono, bool first, int source, int level = minus100)
     {
+        // Changing sensitivity leaves the two activity timers intact. A
+        // newly quiet input ages out using the usual hold and fade.
+        minimum = detectionPeak (level);
         if (first)
         {
             routingActive = false;
@@ -105,7 +122,8 @@ public:
         {
             const float weight = selection == automatic ? automaticWeight (left[i], right[i])
                                                         : balance.getNextValue();
-            const float mid = weight * left[i] + (1.0f - weight) * right[i];
+            const float mid = rightFirst ? weight * right[i] + (1.0f - weight) * left[i]
+                                         : weight * left[i] + (1.0f - weight) * right[i];
             fold (left[i], right[i], mid, amount.getNextValue());
         }
     }
@@ -142,13 +160,17 @@ private:
     void resetDetector() noexcept
     {
         leftHold = rightHold = 0;
+        if (rightFirst)
+        {
+            balance.setCurrentAndTargetValue (1.0f - balance.getCurrentValue());
+            rightFirst = false;
+        }
     }
 
     float automaticWeight (float left, float right) noexcept
     {
         // Avoid following zero crossings or momentary gaps. A new phrase
         // after a long pause takes the first active side at unity gain.
-        constexpr float minimum = 0.00001f; // -100 dBFS sample magnitude
         const bool fresh = leftHold == 0 && rightHold == 0;
         leftHold = std::abs (left) > minimum ? hold : juce::jmax (0, leftHold - 1);
         rightHold = std::abs (right) > minimum ? hold : juce::jmax (0, rightHold - 1);
@@ -159,13 +181,19 @@ private:
             // unity without latching activity or changing the ramp.
             const float current = balance.getNextValue();
             if (right == 0.0f)
-                return 1.0f;
+                return rightFirst ? 0.0f : 1.0f;
             if (left == 0.0f)
-                return 0.0f;
+                return rightFirst ? 1.0f : 0.0f;
             return current;
         }
 
-        const float target = rightHold == 0 ? 1.0f : (leftHold == 0 ? 0.0f : 0.5f);
+        // Track the first active side at full gain. This makes the same
+        // ramp run in both orientations instead of separately accumulating
+        // steps from 0 and 1. Only change sides at rest or at a fresh start.
+        if (fresh || (! balance.isSmoothing() && balance.getCurrentValue() == 0.5f))
+            rightFirst = leftHold == 0;
+        const float leftGain = rightHold == 0 ? 1.0f : (leftHold == 0 ? 0.0f : 0.5f);
+        const float target = rightFirst ? 1.0f - leftGain : leftGain;
         if (fresh)
             balance.setCurrentAndTargetValue (target);
         else
@@ -174,6 +202,8 @@ private:
     }
 
     Ramp amount, balance;
+    float minimum = detectionPeak (minus100);
+    bool rightFirst = false;
     int selection = average;
     int hold = 1, leftHold = 0, rightHold = 0;
     bool routingActive = false, busStarted = false;

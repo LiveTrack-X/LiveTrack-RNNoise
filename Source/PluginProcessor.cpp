@@ -29,6 +29,7 @@ constexpr auto kMonoSourceId = "monoSource";
 constexpr auto kStartupId = "startup";
 constexpr auto kStartupOnSignalId = "startupOnSignal";
 constexpr auto kStartupLevelId = "startupLevel";
+constexpr auto kAutoLevelId = "autoLevel";
 
 juce::AudioParameterFloatAttributes percentAttributes()
 {
@@ -147,6 +148,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveTrackRNNoiseProcessor::c
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { kStartupLevelId, 4 }, "Startup Level",
         juce::StringArray { "Any", "-84 dB", "-72 dB", "-66 dB" }, StartupEnvelope::any));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { kAutoLevelId, 5 }, "Auto Level",
+        juce::StringArray { "-100 dB", "-84 dB", "-72 dB", "-60 dB" }, ChannelRouting::minus100));
 
     return { params.begin(), params.end() };
 }
@@ -173,6 +177,7 @@ LiveTrackRNNoiseProcessor::LiveTrackRNNoiseProcessor()
     startupParam = apvts.getRawParameterValue (kStartupId);
     startupOnSignalParam = apvts.getRawParameterValue (kStartupOnSignalId);
     startupLevelParam = apvts.getRawParameterValue (kStartupLevelId);
+    autoLevelParam = apvts.getRawParameterValue (kAutoLevelId);
 
 #if LIVETRACK_RNNOISE_HAS_MODEL
     // The embedded buffer is static storage, so it stays valid for the
@@ -375,7 +380,8 @@ void LiveTrackRNNoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     // A host can send several empty blocks before restoring a preset.
     // Routing follows the raw input. Startup follows the selected input.
     const bool wantMono = numChannels == 2 && channelModeParam->load (std::memory_order_relaxed) > 0.5f;
-    routing.setBlockMode (wantMono, static_cast<int> (monoSourceParam->load (std::memory_order_relaxed)), buffer);
+    routing.setBlockMode (wantMono, static_cast<int> (monoSourceParam->load (std::memory_order_relaxed)),
+                          buffer, static_cast<int> (autoLevelParam->load (std::memory_order_relaxed)));
     if (firstAudioBlock || startup.beforeSignal())
     {
         const auto value = static_cast<int> (startupParam->load (std::memory_order_relaxed));
@@ -473,6 +479,7 @@ void LiveTrackRNNoiseProcessor::setStateInformation (const void* data, int sizeI
             supplyMissing (kStartupId, StartupEnvelope::soft);
             supplyMissing (kStartupOnSignalId, 0.0f);
             supplyMissing (kStartupLevelId, StartupEnvelope::any);
+            supplyMissing (kAutoLevelId, ChannelRouting::minus100);
             apvts.replaceState (restored);
         }
 }

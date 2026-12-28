@@ -124,6 +124,7 @@ private:
     std::atomic<float>* startupParam = nullptr;
     std::atomic<float>* startupOnSignalParam = nullptr;
     std::atomic<float>* startupLevelParam = nullptr;
+    std::atomic<float>* autoLevelParam = nullptr;
     ChannelRouting routing;
     StartupEnvelope startup;
     static_assert (std::atomic<InputStatus>::is_always_lock_free);

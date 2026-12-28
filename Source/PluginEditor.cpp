@@ -247,6 +247,7 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     styleLabel (channelLabel, {}, 13.0f, secondary);
     styleLabel (modeLabel, "Channel Mode", 13.0f, secondary);
     styleLabel (sourceLabel, "Mono Source", 13.0f, secondary);
+    styleLabel (autoLabel, "Auto Level", 13.0f, secondary);
     styleLabel (startupLabel, "Startup", 13.0f, secondary);
     channelLabel.setComponentID ("inputStatus");
     channelLabel.setInterceptsMouseClicks (true, false);
@@ -260,6 +261,8 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     channelField.addAndMakeVisible (modeLabel);
     sourceField.addAndMakeVisible (sourceLabel);
     sourceField.addAndMakeVisible (sourceCombo);
+    sourceField.addChildComponent (autoLabel);
+    sourceField.addChildComponent (autoCombo);
     startupField.addAndMakeVisible (startupLabel);
     startupField.addAndMakeVisible (startupCombo);
     startupField.addChildComponent (levelCombo);
@@ -271,6 +274,9 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     levelCombo.setComponentID ("startupLevel");
     levelCombo.setName ("Startup Level");
     describe (levelCombo, "Any starts on the first non-zero sample. Select a peak level in dBFS to ignore faint noise. The output stays muted until the selected input exceeds it. Try -84 dB first. This runs once per start.");
+    autoCombo.setComponentID ("autoLevel");
+    autoCombo.setName ("Auto Level");
+    describe (autoCombo, "Auto L/R detects each input above this peak level in dBFS. If noise on an unused input lights up both sides, try -84 dB. Inputs stay active for 250 ms. This does not mute quiet audio.");
     sourceCombo.setComponentID ("monoSource");
     sourceCombo.setName ("Mono Source");
     startupCombo.setComponentID ("startup");
@@ -316,6 +322,10 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     auto& source = static_cast<juce::AudioParameterChoice&> (*state.getParameter ("monoSource"));
     auto& startup = static_cast<juce::AudioParameterChoice&> (*state.getParameter ("startup"));
     sourceCombo.addItemList (source.choices, 1);
+    const auto& detection = static_cast<juce::AudioParameterChoice&> (*state.getParameter ("autoLevel"));
+    autoCombo.addItemList (detection.choices, 1);
+    sourceCombo.onChange = [this] { layoutSourceControls(); };
+    autoAttachment = std::make_unique<ParameterState::ComboBoxAttachment> (state, "autoLevel", autoCombo);
     startupCombo.addItemList (startup.choices, 1);
     const auto& level = static_cast<juce::AudioParameterChoice&> (*state.getParameter ("startupLevel"));
     levelCombo.addItemList (level.choices, 1);
@@ -376,6 +386,8 @@ void LiveTrackRNNoiseEditor::refreshChannelControls()
     const bool single = owner.hasMonoInput();
     const bool selectable = ! single && monoButton.getToggleState();
     sourceField.setEnabled (selectable);
+    if (autoCombo.isVisible() != (selectable && sourceCombo.getSelectedItemIndex() == ChannelRouting::automatic))
+        layoutSourceControls();
     const auto status = owner.getInputStatus();
     const int level = onSignalButton.getToggleState() ? levelCombo.getSelectedItemIndex() : -1;
     using Phase = StartupEnvelope::Phase;
@@ -488,6 +500,27 @@ void LiveTrackRNNoiseEditor::paint (juce::Graphics& g)
     g.fillAll (background);
 }
 
+void LiveTrackRNNoiseEditor::layoutSourceControls()
+{
+    const bool show = sourceField.isEnabled() && sourceCombo.getSelectedItemIndex() == ChannelRouting::automatic;
+    autoCombo.setVisible (show);
+    autoLabel.setVisible (show);
+
+    auto row = sourceField.getLocalBounds();
+    if (row.isEmpty())
+        return;
+
+    if (show)
+    {
+        auto right = row.removeFromRight (92);
+        autoLabel.setBounds (right.removeFromTop (16));
+        autoCombo.setBounds (right.reduced (0, 1));
+        row.removeFromRight (6);
+    }
+    sourceLabel.setBounds (row.removeFromTop (16));
+    sourceCombo.setBounds (row.reduced (0, 1));
+}
+
 void LiveTrackRNNoiseEditor::layoutStartupControls()
 {
     const bool available = startupCombo.getSelectedItemIndex() != StartupEnvelope::off;
@@ -532,15 +565,15 @@ void LiveTrackRNNoiseEditor::resized()
     denoiseFields.removeFromTop (8);
     layoutFields (denoiseFields.removeFromTop (fieldHeight), { &modelField, &mix, &attenuationLimit });
     denoiseFields.removeFromTop (7);
-    layoutFields (denoiseFields.removeFromTop (fieldHeight), { &channelField, &sourceField, &startupField });
+    auto inputs = denoiseFields.removeFromTop (fieldHeight);
+    channelField.setBounds (inputs.removeFromLeft (136));
+    startupField.setBounds (inputs.removeFromRight (166));
+    sourceField.setBounds (inputs.reduced (16, 0));
 
-    const auto layoutChoice = [] (juce::Component& field, juce::Label& label, juce::ComboBox& box) {
-        auto row = field.getLocalBounds();
-        label.setBounds (row.removeFromTop (16));
-        box.setBounds (row.reduced (0, 1));
-    };
-    layoutChoice (modelField, modelLabel, modelCombo);
-    layoutChoice (sourceField, sourceLabel, sourceCombo);
+    auto modelArea = modelField.getLocalBounds();
+    modelLabel.setBounds (modelArea.removeFromTop (16));
+    modelCombo.setBounds (modelArea.reduced (0, 1));
+    layoutSourceControls();
     auto startupArea = startupField.getLocalBounds();
     auto startupTitle = startupArea.removeFromTop (16);
     onSignalButton.setBounds (startupTitle.removeFromRight (86).withHeight (17));

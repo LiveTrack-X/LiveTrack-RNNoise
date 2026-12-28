@@ -159,8 +159,9 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
     auto* start = dynamic_cast<juce::ComboBox*> (findControl (editor, "startup"));
     auto* signal = dynamic_cast<juce::ToggleButton*> (findControl (editor, "startupOnSignal"));
     auto* level = dynamic_cast<juce::ComboBox*> (findControl (editor, "startupLevel"));
-    check (source && start && signal && level, "source and startup controls exist");
-    if (source == nullptr || start == nullptr || signal == nullptr || level == nullptr)
+    auto* detection = dynamic_cast<juce::ComboBox*> (findControl (editor, "autoLevel"));
+    check (source && start && signal && level && detection, "source and startup controls exist");
+    if (source == nullptr || start == nullptr || signal == nullptr || level == nullptr || detection == nullptr)
         return;
     check (! source->isEnabled() && source->getNumItems() == 4 && source->getText() == "Average"
                && start->getNumItems() == 3 && start->getText() == "Soft (1 ms)",
@@ -168,6 +169,11 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
 
     check (! level->isVisible() && level->getNumItems() == 4 && level->getText() == "Any"
                && level->getTooltip().isNotEmpty(), "the optional startup level defaults to Any");
+    auto* autoLevel = state.getParameter ("autoLevel");
+    check (autoLevel != nullptr && autoLevel->getParameterIndex() == 16 && autoLevel->getVersionHint() == 5
+               && ! detection->isVisible() && detection->getNumItems() == 4 && detection->getText() == "-100 dB"
+               && detection->getTooltip().isNotEmpty(), "Auto Level is appended with the legacy peak threshold");
+    const auto sourceBounds = source->getBounds();
     const auto startBounds = start->getBounds();
     check (signal->isEnabled() && ! signal->getToggleState() && signal->getTooltip().isNotEmpty()
                && signal->getParentComponent() == start->getParentComponent()
@@ -180,7 +186,7 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
     check (signal->isEnabled(), "Soft enables the signal trigger");
 
     auto previous = state.copyState();
-    for (auto id : { "monoSource", "startup", "startupOnSignal", "startupLevel" })
+    for (auto id : { "monoSource", "startup", "startupOnSignal", "startupLevel", "autoLevel" })
         previous.removeChild (previous.getChildWithProperty ("id", id), nullptr);
     auto child = previous.getChildWithProperty ("id", "channelMode");
     check (child.isValid(), "channel mode is included in state");
@@ -192,7 +198,17 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
     check (mode->getIndex() == 1 && mono->getToggleState() && ! stereo->getToggleState(),
            "Mono selects the host parameter and clears Stereo");
     check (source->isEnabled(), "Mono enables its source selector on a stereo bus");
+    check (! detection->isVisible(), "Average has no detector");
     source->setSelectedItemIndex (1, juce::sendNotificationSync);
+    check (detection->isVisible() && detection->isEnabled()
+               && ! detection->getBounds().intersects (source->getBounds())
+               && sourceBounds.contains (detection->getBounds()) && sourceBounds.contains (source->getBounds())
+               && detection->getWidth() >= 90 && source->getWidth() >= 90,
+           "Auto L/R shows a separate level control in the source field");
+    detection->setSelectedItemIndex (2, juce::sendNotificationSync);
+    check (state.getRawParameterValue ("autoLevel")->load() == ChannelRouting::minus72
+               && detection->getText() == "-72 dB" && level->getText() == "Any",
+           "the two peak level controls are independent");
     start->setSelectedItemIndex (2, juce::sendNotificationSync);
     signal->setToggleState (true, juce::sendNotificationSync);
     check (state.getRawParameterValue ("startupOnSignal")->load() == 1.0f,
@@ -215,15 +231,22 @@ void checkChannelSelector (LiveTrackRNNoiseProcessor& processor, juce::Component
                && state.getRawParameterValue ("monoSource")->load() == 0.0f
                && state.getRawParameterValue ("startup")->load() == 1.0f
                && ! signal->getToggleState() && ! level->isVisible() && level->getText() == "Any"
+               && ! detection->isVisible() && detection->getText() == "-100 dB" && source->getBounds() == sourceBounds
                && start->getText() == "Soft (1 ms)" && start->getBounds() == startBounds,
            "legacy preset restores Stereo, Average and Soft at host start");
     processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
     check (mode->getIndex() == 1 && mono->getToggleState() && ! stereo->getToggleState()
                && state.getRawParameterValue ("monoSource")->load() == 1.0f
                && state.getRawParameterValue ("startup")->load() == 2.0f
-               && signal->getToggleState() && level->isVisible() && level->getSelectedItemIndex() == 3,
+               && signal->getToggleState() && level->isVisible() && level->getSelectedItemIndex() == 3
+               && detection->isVisible() && detection->getSelectedItemIndex() == 2,
            "new preset restores Mono, Auto L/R, Quiet, On signal and its level");
     auto prior = state.copyState();
+    prior.removeChild (prior.getChildWithProperty ("id", "autoLevel"), nullptr);
+    juce::AudioProcessor::copyXmlToBinary (*prior.createXml(), old);
+    processor.setStateInformation (old.getData(), static_cast<int> (old.getSize()));
+    check (detection->isVisible() && detection->getText() == "-100 dB" && level->getText() == "-66 dB",
+           "a stored startup level cannot change Auto L/R sensitivity in an older project");
     prior.removeChild (prior.getChildWithProperty ("id", "startupLevel"), nullptr);
     juce::AudioProcessor::copyXmlToBinary (*prior.createXml(), old);
     processor.setStateInformation (old.getData(), static_cast<int> (old.getSize()));
@@ -393,6 +416,74 @@ void checkAutomaticSource()
     check (run (router, 0.4f, 0.2f, 480) == 0.2f, "manual right ignores the other input");
     router.setMode (true, false, ChannelRouting::average);
     check (run (router, 0.4f, -0.4f, 480) == 0.0f, "opposite equal inputs cancel in Average");
+}
+
+void checkAutoLevel()
+{
+    for (int rate : { 8000, 44100, 48000, 96000, 192000 })
+        for (int level = 0; level < 4; ++level)
+        {
+            const float minimum = ChannelRouting::detectionPeak (level);
+            const float above = std::nextafter (minimum, 1.0f);
+            ChannelRouting normal, swapped;
+            for (auto* route : { &normal, &swapped })
+            {
+                route->prepare (rate);
+                route->setMode (true, true, ChannelRouting::automatic, level);
+            }
+            bool symmetric = true;
+            auto next = [&] (float left, float right) {
+                float a = left, b = right, c = right, d = left;
+                normal.foldInput (&a, &b, 1);
+                swapped.foldInput (&c, &d, 1);
+                symmetric = symmetric && a == b && b == c && c == d
+                            && std::abs (a) <= juce::jmax (std::abs (left), std::abs (right)) + 1.0e-7f;
+                return a;
+            };
+            using Side = ChannelRouting::Activity;
+            check (next (minimum, 0.0f) == minimum && normal.autoActivity() == Side::inactive,
+                   "quiet samples on a single connected channel retain unity without arming activity");
+            check (next (above, -minimum) == above && normal.autoActivity() == Side::left
+                       && swapped.autoActivity() == Side::right, "only peaks above the detector threshold count");
+            for (int i = 0; i < rate / 50; ++i)
+                next (0.2f, -above);
+            check (normal.autoActivity() == Side::both && next (0.5f, -0.25f) == 0.125f,
+                   "dual active channels return to average");
+            for (int i = 0; i < rate / 4 - 1; ++i)
+                next (0.25f, -minimum);
+            check (normal.autoActivity() == Side::both, "activity lasts through short gaps");
+            next (0.25f, minimum);
+            check (normal.autoActivity() == Side::left, "inactive channel expires at 250 ms");
+            for (int i = 0; i < rate / 50; ++i)
+                next (0.25f, minimum);
+            check (next (0.25f, minimum) == 0.25f, "a quiet spare input no longer halves the microphone level");
+            for (int i = 0; i < rate / 2; ++i)
+                next (i < rate / 8 ? -0.07f : minimum, 0.17f);
+            check (next (minimum, -0.1f) == -0.1f && symmetric,
+                   "left and right swaps are sample-exact across every gain ramp");
+        }
+
+    ChannelRouting gain;
+    gain.prepare (48000.0);
+    gain.setMode (true, true, ChannelRouting::automatic);
+    auto one = [&] {
+        float left = 0.5f, right = 0.00003f;
+        gain.foldInput (&left, &right, 1);
+        return left;
+    };
+    const auto average = one();
+    gain.setMode (true, false, ChannelRouting::automatic, ChannelRouting::minus84);
+    check (average > 0.25f && average < 0.26f && one() == average,
+           "raising the level does not abruptly drop the other channel");
+    for (int i = 0; i < 12480; ++i)
+        one();
+    check (one() == 0.5f, "new sensitivity is effective while running");
+    gain.setMode (true, false, ChannelRouting::automatic);
+    const auto fading = one();
+    check (fading < 0.5f && fading > 0.49f, "lowering the threshold fades the second channel in");
+    for (int i = 0; i < 480; ++i)
+        one();
+    check (one() == average, "restoring the original threshold restores both inputs");
 }
 
 void checkLateStart()
@@ -924,6 +1015,7 @@ int main (int argc, char** argv)
     checkChannelSelector (processor, *editor);
     checkChannelAudio();
     checkAutomaticSource();
+    checkAutoLevel();
     checkStartup();
     checkStartupLatency();
     checkLateStart();
