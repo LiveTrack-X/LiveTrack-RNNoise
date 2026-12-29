@@ -145,6 +145,14 @@ Inspect both the peak response and the next 200 ms of speech. The
 [guide](docs/REPEATS.ko.md) explains why this test alone cannot establish
 whether someone can infer what was typed.
 
+If typing becomes more noticeable when you stop speaking, add
+`--after-speech` to that command. It compares one isolated hit with a
+five-hit sequence at 50, 150, 250, 450 and 650 ms after a speech cut.
+Use `--background-dbfs -60` to repeat the test with fixed synthetic
+background noise. The [pause results](docs/REPEATS.ko.md#말을-멈춘-뒤의-타건과-클릭)
+show why the largest residual and the number of completely silent outputs
+can favor different settings.
+
 For multiple takes, [compare a CSV of recording pairs](docs/WERMAN_COMPARISON.ko.md#여러-문장과-마이크를-함께-비교하려면).
 Group microphones by sentence to give each sentence equal weight.
 The offline report lets you swap settings, inspect frequency bands and

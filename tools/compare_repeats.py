@@ -2,6 +2,7 @@
 """Compare a final keystroke or click with and without earlier copies of the same hit.
 
 Use separate, mono 48 kHz voice and device recordings. They need not be aligned.
+Use --after-speech to compare repeated devices and isolated hits after a phrase.
 Save measurements and VST3 controls only. No playback or input filenames.
 """
 import argparse
@@ -19,6 +20,8 @@ host = gate.host
 PATTERNS = {"keys": (5, (10, 18)), "mouse": (2, (12, 24))}
 LEVELS = (-27, -39)
 CENTER, POST = 120, 32
+END = 90
+DELAYS = (5, 15, 25, 45, 65)
 REGIONS = {"impact": (-2, 5), "next_100ms": (5, 15), "later_100ms": (15, 25)}
 FAINT = 10. ** (-6. / 20.)
 
@@ -41,21 +44,15 @@ def _center(active):
     return int(j[np.argmax(np.where(good, scores, -1))])
 
 
-def prepare(voice, device):
-    """Choose one 1.52 s voice excerpt and a tapered 70 ms device excerpt."""
-    for x, size in ((voice, (CENTER + POST + 1) * HOP), (device, RATE)):
+def _inputs(voice, device, min_voice):
+    for x, size in ((voice, min_voice), (device, RATE)):
         if x.ndim != 1 or len(x) < size or not np.isfinite(x).all():
-            raise ValueError("Supply finite mono audio, voice >= 1.53 s and device >= 1 s.")
+            raise ValueError(f"Supply finite mono audio, voice >= {min_voice / RATE:g} s and device >= 1 s.")
         if np.max(np.abs(x)) >= 1. or np.max(np.abs(x)) < 1.e-7:
             raise ValueError("A stem is silent or has no peak headroom.")
     levels = level(frames(voice), axis=1)
     active = levels > max(-120., float(np.percentile(levels, 96)) - 19.)
-    i = _center(active)
-    sl = slice(i - CENTER, i + POST)
-    speech = frames(voice)[sl].astype(np.float64, copy=True)
     ramp = .5 - .5 * np.cos(np.linspace(0., np.pi, HOP))
-    speech[0] *= ramp
-    speech[-1] *= ramp[::-1]
     # Include a possible final partial frame when finding the strongest hit.
     d = frames(np.pad(device.astype(np.float64), (0, (-len(device)) % HOP)))
     j = int(np.argmax(level(d, axis=1)))
@@ -65,7 +62,18 @@ def prepare(voice, device):
     rms = np.sqrt(np.mean(hit[2] ** 2))
     if rms < 1.e-7:
         raise ValueError("The device excerpt has insufficient energy.")
-    return speech, active[sl], hit / rms
+    return active, hit / rms, ramp
+
+
+def prepare(voice, device):
+    """Choose one 1.52 s voice excerpt and a tapered 70 ms device excerpt."""
+    active, hit, ramp = _inputs(voice, device, (CENTER + POST + 1) * HOP)
+    i = _center(active)
+    sl = slice(i - CENTER, i + POST)
+    speech = frames(voice)[sl].astype(np.float64, copy=True)
+    speech[0] *= ramp
+    speech[-1] *= ramp[::-1]
+    return speech, active[sl], hit
 
 
 def sequences(speech, hit, kind):
@@ -145,9 +153,138 @@ def measure(speech, active, probe, clean, history, positive, negative):
     return report
 
 
-def analyze(files, voice, device, kind):
-    speech, active, hit = prepare(voice, device)
-    inputs = sequences(speech, hit, kind)
+def speech_cases(run, speech, active, clean, inputs, kind):
+    """Compare identical last strikes in single and repeated contexts."""
+    cases = []
+    for dbfs, (probe, histories) in inputs.items():
+        for gap, previous in histories.items():
+            before = speech + previous
+            h = run(before) if gap else clean
+            p = run(before + probe)
+            n = run(before - probe)
+            # Keep 100 ms before the burst clear of buffering effects.
+            stop = CENTER - 12
+            if not np.array_equal(h[:stop], p[:stop]) or not np.array_equal(h[:stop], n[:stop]):
+                raise ValueError("Repeated inputs diverged before the final hit.")
+            cases.append({
+                "peak_frame_dbfs": dbfs, "interval_ms": 10 * gap if gap else None,
+                "hits": PATTERNS[kind][0] if gap else 1,
+                **measure(speech, active, probe, clean, h, p, n),
+            })
+    return cases
+
+
+def prepare_pause(voice, device, background_dbfs=None, seed=784242):
+    """Use the same 900 ms speech prefix, fade and background in each render."""
+    if background_dbfs is not None and background_dbfs not in (-78, -60, -48):
+        raise ValueError("Choose a background level of -78, -60 or -48 dBFS.")
+    if type(seed) is not int or seed < 0 or seed >= 2**64:
+        raise ValueError("Use a nonnegative integer seed smaller than 2^64.")
+    active, hit, _ = _inputs(voice, device, RATE)
+    stops = np.flatnonzero(active) + 1
+    stops = stops[stops >= END]
+    if not len(stops):
+        raise ValueError("Need an active voice frame at or after 900 ms.")
+    counts = np.r_[0, active.cumsum()]
+
+    def rank(end):
+        a, b, c = (int(counts[end] - counts[end - length]) for length in (5, 20, 80))
+        return min(4, a), min(15, b), c, b, a, -int(end)
+
+    stop = max(stops, key=rank)
+    voice_cut = np.zeros((END + 84, HOP), dtype=np.float64)
+    voice_cut[:END] = frames(voice)[stop - END:stop]
+    ramp = (.5 - .5 * np.cos(np.linspace(0., np.pi, 2 * HOP))).reshape(2, HOP)
+    voice_cut[:2] *= ramp
+    voice_cut[END - 2:END] *= ramp[::-1, ::-1]
+    if background_dbfs is not None:
+        # Tilt towards lower frequencies. Reuse one realization for all controls.
+        rng = np.random.default_rng(seed)
+        hz = np.fft.rfftfreq(voice_cut.size, 1. / RATE)
+        spectrum = np.fft.rfft(rng.normal(0., 1., voice_cut.size))
+        spectrum /= np.sqrt(np.maximum(hz, 120.))
+        spectrum[(hz < 65.) | (hz >= 14500.)] = 0.
+        bed = np.fft.irfft(spectrum, voice_cut.size)
+        bed /= np.sqrt(np.mean(bed * bed))
+        voice_cut += bed.reshape(voice_cut.shape) * 10. ** (background_dbfs / 20.)
+    if np.max(np.abs(voice_cut)) >= 1.:
+        raise ValueError("Leave headroom for the background.")
+    return voice_cut, hit
+
+
+def pause_inputs(baseline, hit):
+    """Generate identical strikes at fixed delays, individually and together."""
+    groups = {}
+    for dbfs in LEVELS:
+        event = hit * 10. ** (dbfs / 20.)
+        singles = []
+        for t in DELAYS:
+            d = np.zeros_like(baseline)
+            d[END + t - 2:END + t + 5] = event
+            singles.append(d)
+        repeated = np.sum(singles, axis=0)
+        if np.max(np.abs(baseline + repeated)) >= 1.:
+            raise ValueError("Insufficient headroom for the device event.")
+        groups[dbfs] = (singles, repeated)
+    return groups
+
+
+def _absolute(power):
+    return float(10. * np.log10(max(1.e-14, float(power))))
+
+
+def pause_cases(run, baseline, control, inputs):
+    """Measure total output and its change against the no-device reference."""
+    def render(events, start):
+        output = run(baseline + events)
+        before = END + start - 12
+        if not np.array_equal(output[:before], control[:before]):
+            raise ValueError("Outputs diverged well before the first device sound.")
+        return output
+
+    def scores(signal, output, t):
+        w = slice(END + t - 2, END + t + 5)
+        ref, y = control[w], output[w]
+        delta = y - ref
+        return {
+            "input_peak_dbfs": _absolute(_peak(signal[w])),
+            "output_peak_dbfs": _absolute(_peak(y)),
+            "change_peak_dbfs": _absolute(_peak(delta)),
+            "output_rms_dbfs": _absolute(np.mean(y ** 2)),
+            "change_rms_dbfs": _absolute(np.mean(delta ** 2)),
+            "control_rms_dbfs": _absolute(np.mean(ref ** 2)),
+            "output_silent": not np.any(y),
+        }
+
+    rows = []
+    for dbfs, (singles, repeated) in inputs.items():
+        train = render(repeated, DELAYS[0])
+        for i, (t, one) in enumerate(zip(DELAYS, singles)):
+            single = render(one, t)
+            if i == 0 and not np.array_equal(single[:END + t + 5], train[:END + t + 5]):
+                raise ValueError("The first strike must match the isolated control.")
+            rows.append({
+                "peak_frame_dbfs": dbfs, "delay_ms": t * 10, "hits_so_far": i + 1,
+                "single": scores(one, single, t), "repeated": scores(repeated, train, t),
+            })
+    return rows
+
+
+def analyze(files, voice, device, kind, *, after_speech=False, background_dbfs=None, seed=None):
+    if kind not in PATTERNS:
+        raise ValueError("Choose keys or mouse.")
+    if seed is not None and background_dbfs is None:
+        raise ValueError("Use --seed with --background-dbfs.")
+    if after_speech:
+        if background_dbfs is not None and seed is None:
+            seed = 784242
+        speech, hit = prepare_pause(voice, device, background_dbfs, seed if seed is not None else 0)
+        inputs = pause_inputs(speech, hit)
+    else:
+        if background_dbfs is not None:
+            raise ValueError("Use --background-dbfs with --after-speech.")
+        speech, active, hit = prepare(voice, device)
+        inputs = sequences(speech, hit, kind)
     if "livetrack" not in files or set(files) - {"livetrack", "candidate", "werman"}:
         raise ValueError("Supply LiveTrack and optionally a candidate and werman.")
     hashes = {k: host.file_identity(p) for k, p in files.items()}
@@ -158,8 +295,13 @@ def analyze(files, voice, device, kind):
         "schema": 1, "kind": kind, "sample_rate": RATE, "block": host.BLOCK, "sha256": hashes,
         "versions": {"pedalboard": host.pedalboard.__version__, "numpy": np.__version__,
                      "scipy": host.scipy.__version__, "soundfile": host.sf.__version__},
-        "hit_ms": 70, "peak_ms": 2.5, "frame_ms": 10, "power_floor_db": -120, "trials": {},
+        "hit_ms": 70, "peak_ms": 2.5, "frame_ms": 10, "trials": {},
     }
+    if after_speech:
+        report.update(schema=2, scene="after_speech", floor_dbfs=-140, prefix_ms=10 * END,
+                      delays_ms=[10 * t for t in DELAYS], background_dbfs=background_dbfs, seed=seed)
+    else:
+        report["power_floor_db"] = -120
 
     def trial(name, product, match=None):
         path = files[product]
@@ -182,22 +324,10 @@ def analyze(files, voice, device, kind):
                 raise ValueError("Plug-in settings or latency changed.")
             return y.reshape(speech.shape)
 
-        cases = []
-        for dbfs, (probe, histories) in inputs.items():
-            for gap, previous in histories.items():
-                before = speech + previous
-                h = run(before) if gap else clean
-                p = run(before + probe)
-                n = run(before - probe)
-                # Keep 100 ms before the burst clear of buffering effects.
-                stop = CENTER - 12
-                if not np.array_equal(h[:stop], p[:stop]) or not np.array_equal(h[:stop], n[:stop]):
-                    raise ValueError("Repeated inputs diverged before the final hit.")
-                cases.append({
-                    "peak_frame_dbfs": dbfs, "interval_ms": 10 * gap if gap else None,
-                    "hits": PATTERNS[kind][0] if gap else 1,
-                    **measure(speech, active, probe, clean, h, p, n),
-                })
+        if after_speech:
+            cases = pause_cases(run, speech, clean, inputs)
+        else:
+            cases = speech_cases(run, speech, active, clean, inputs, kind)
         report["trials"][name] = {"product": product, **state, "cases": cases}
         return {k: state[k] for k in ("settings", "raw_values")}
 
@@ -218,6 +348,11 @@ def main():
     for key in ("voice", "noise", "livetrack", "out"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--kind", choices=tuple(PATTERNS), required=True)
+    parser.add_argument("--after-speech", action="store_true",
+                        help="Compare single hits and a five-hit sequence in a pause after speech.")
+    parser.add_argument("--background-dbfs", type=int, choices=(-78, -60, -48),
+                        help="Add fixed synthetic noise to the pause test, including its speech prefix.")
+    parser.add_argument("--seed", type=int, help="Background noise seed (default 784242).")
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--werman", type=Path)
     args = parser.parse_args()
@@ -225,7 +360,8 @@ def main():
         parser.error("Choose a new output folder. Existing results are kept.")
     files = {k: vars(args)[k] for k in ("livetrack", "candidate", "werman") if vars(args)[k]}
     try:
-        report = analyze(files, host.read_mono(args.voice), host.read_mono(args.noise), args.kind)
+        report = analyze(files, host.read_mono(args.voice), host.read_mono(args.noise), args.kind,
+                         after_speech=args.after_speech, background_dbfs=args.background_dbfs, seed=args.seed)
         text = json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False)
         args.out.mkdir(parents=True, exist_ok=False)
         with (args.out / "report.json").open("x", encoding="utf8") as f:
