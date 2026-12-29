@@ -21,6 +21,15 @@ Hover over controls for help. The
 It shows the delay reported to the host, excluding the audio device and
 host buffers. Before the audio engine is ready it shows two dashes.
 
+Use **Skin** at the bottom to match your workspace. Choose **DirectPipe**
+(default, violet), [**DPWIM**](docs/images/v1-dpwim.png) (blue) or
+[**LiveTrack**](docs/images/v1-livetrack.png) (mint). Each instance
+remembers its colours in the project. The selector changes only the editor.
+Audio settings and automation stay the same. A preparation warning takes
+priority over the footer until the engine is available again.
+
+**색상은 하단의 Skin에서 변경합니다.** [세 가지 스킨과 저장 방식](docs/USER_GUIDE.ko.md#화면-색상-바꾸기)을 확인하세요.
+
 **한쪽 마이크만 들리면** `Channel Mode → Mono`를 선택하고
 `Mono Source → Auto L/R`로 바꾸세요. 한쪽이 완전히 비어 있으면
 신호가 있는 쪽의 입력 레벨을 유지해 양쪽으로 보냅니다. 마이크가 하나인데

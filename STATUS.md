@@ -15,6 +15,14 @@ Saved values take precedence. The default favors less keyboard and mouse
 bleed during speech. A closed gate still passes some signal. Mute the
 sending app before entering sensitive text.
 
+### Editor colours
+
+The footer offers DirectPipe, DPWIM and the original LiveTrack palette.
+DirectPipe is the default for new instances and states without a known skin.
+The per-instance colour choice is part of the saved plug-in state. There
+is no new automation parameter. Changing it preserves the running engine.
+The footer yields to preparation errors.
+
 ### Input channels and the first sound
 
 - Leave **Stereo** selected for separate left and right signals. For a

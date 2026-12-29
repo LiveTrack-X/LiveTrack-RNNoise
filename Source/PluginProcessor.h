@@ -73,6 +73,13 @@ public:
     juce::AudioProcessorParameter* getBypassParameter() const override;
 
     juce::AudioProcessorValueTreeState& getValueTreeState() { return apvts; }
+
+    // A project can restore the editor appearance on a non-UI thread.
+    // This setting is never read in the audio callback or exposed for automation.
+    enum class Skin { directPipe = 1, dpwim, liveTrack };
+    Skin getEditorSkin() const noexcept { return editorSkin.load (std::memory_order_relaxed); }
+    void setEditorSkin (Skin skin);
+
     enum class PreparationIssue { none, missingModel, unsupportedRate, engineFailure };
     PreparationIssue getPreparationIssue() const noexcept { return preparationIssue.load (std::memory_order_relaxed); }
     bool hasRetrainedModel() const noexcept { return getPreparationIssue() == PreparationIssue::none; }
@@ -138,6 +145,7 @@ private:
     std::atomic<bool> resetPending { false };
     static_assert (std::atomic<bool>::is_always_lock_free);
     std::atomic<bool> startupQueued { false };
+    std::atomic<Skin> editorSkin { Skin::directPipe };
     std::atomic<PreparationIssue> preparationIssue { PreparationIssue::none };
     std::atomic<int> preparedChannels { 0 };
 

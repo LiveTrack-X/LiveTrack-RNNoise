@@ -30,17 +30,6 @@ void check (bool ok, const char* name, const juce::String& detail = {})
         ++failures;
 }
 
-juce::ComboBox* findComboBox (juce::Component& component)
-{
-    if (auto* combo = dynamic_cast<juce::ComboBox*> (&component))
-        return combo;
-
-    for (auto* child : component.getChildren())
-        if (auto* combo = findComboBox (*child))
-            return combo;
-
-    return nullptr;
-}
 juce::Component* findControl (juce::Component& component, juce::StringRef id)
 {
     if (component.getComponentID() == id)
@@ -998,6 +987,95 @@ void writePreview (juce::Component& editor, const juce::File& target)
            "write editor preview");
 }
 
+void checkSkins (LiveTrackRNNoiseProcessor& p, juce::Component& editor, const juce::File& previews)
+{
+    using Skin = LiveTrackRNNoiseProcessor::Skin;
+    auto* picker = dynamic_cast<juce::ComboBox*> (findControl (editor, "editorSkin"));
+    auto* mix = dynamic_cast<juce::Slider*> (findControl (editor, "mix"));
+    auto* gate = dynamic_cast<juce::ToggleButton*> (findControl (editor, "vadGate"));
+    check (picker && picker->getNumItems() == 3 && picker->getTooltip().isNotEmpty()
+               && picker->isVisible() && editor.getLocalBounds().contains (picker->getBounds()),
+           "three named skins are accessible in the footer");
+    if (! picker || ! mix || ! gate)
+        return;
+
+    auto& state = p.getValueTreeState();
+    const auto params = state.copyState();
+    const auto size = editor.getLocalBounds();
+    const auto delay = p.getLatencySamples();
+    const auto global = juce::LookAndFeel::getDefaultLookAndFeel().findColour (juce::Slider::trackColourId);
+    check (state.getParameter ("editorSkin") == nullptr && p.getEditorSkin() == Skin::directPipe,
+           "DirectPipe is the default without an automation parameter");
+    juce::MemoryBlock initial, saved, finalState;
+    p.getStateInformation (initial);
+    struct Listener final : juce::AudioProcessorListener
+    {
+        int changes = 0, parameters = 0;
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override { ++parameters; }
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& d) override
+        {
+            if (d.nonParameterStateChanged)
+                ++changes;
+        }
+    } listener;
+    p.addListener (&listener);
+    const auto verify = [&] (Skin id, const char* label, juce::uint32 bg, juce::uint32 bar, juce::uint32 tick) {
+        const auto snapshot = editor.createComponentSnapshot (size);
+        check (p.getEditorSkin() == id && picker->getText() == label
+                   && snapshot.getPixelAt (2, 2).getARGB() == bg
+                   && mix->findColour (juce::Slider::trackColourId).getARGB() == bar
+                   && gate->findColour (juce::ToggleButton::tickColourId).getARGB() == tick,
+               "skin updates the canvas, slider and tick in the open editor", label);
+        check (p.getLatencySamples() == delay && editor.getLocalBounds() == size
+                   && state.copyState().isEquivalentTo (params)
+                   && juce::LookAndFeel::getDefaultLookAndFeel().findColour (juce::Slider::trackColourId) == global,
+               "skin preserves size, host theme, latency and every audio parameter", label);
+    };
+    verify (Skin::directPipe, "DirectPipe", 0xff1e1e2e, 0xff6c63ff, 0xff63cf74);
+    if (previews.isDirectory())
+        writePreview (editor, previews.getChildFile ("v1-editor.png"));
+    picker->setSelectedId (static_cast<int> (Skin::dpwim), juce::sendNotificationSync);
+    verify (Skin::dpwim, "DPWIM", 0xff11171b, 0xff41c7f2, 0xff41c7f2);
+    if (previews.isDirectory())
+        writePreview (editor, previews.getChildFile ("v1-dpwim.png"));
+    p.getStateInformation (saved);
+    picker->setSelectedId (static_cast<int> (Skin::liveTrack), juce::sendNotificationSync);
+    verify (Skin::liveTrack, "LiveTrack", 0xff101819, 0xff70dfc3, 0xff70dfc3);
+    if (previews.isDirectory())
+        writePreview (editor, previews.getChildFile ("v1-livetrack.png"));
+    p.removeListener (&listener);
+    check (listener.changes == 2 && listener.parameters == 0,
+           "a skin change only reports non-parameter state to the host");
+
+    LiveTrackRNNoiseProcessor second;
+    juce::MemoryBlock classic;
+    p.getStateInformation (classic);
+    second.setStateInformation (classic.getData(), static_cast<int> (classic.getSize()));
+    check (second.getEditorSkin() == Skin::liveTrack, "LiveTrack skin survives project restore before editor creation");
+    const auto restore = [&] (const juce::MemoryBlock& bytes, Skin expected) {
+        p.setStateInformation (bytes.getData(), static_cast<int> (bytes.getSize()));
+        for (int i = 0; i < 150 && picker->getSelectedId() != static_cast<int> (expected); ++i)
+        {
+            juce::Thread::sleep (10);
+            juce::Timer::callPendingTimersSynchronously();
+        }
+    };
+    restore (saved, Skin::dpwim);
+    verify (Skin::dpwim, "DPWIM", 0xff11171b, 0xff41c7f2, 0xff41c7f2);
+    check (second.getEditorSkin() == Skin::liveTrack, "two plug-in instances keep independent colours");
+    auto xml = params.createXml();
+    xml->setAttribute ("editorSkin", "unknown");
+    juce::MemoryBlock unknown;
+    juce::AudioProcessor::copyXmlToBinary (*xml, unknown);
+    restore (unknown, Skin::directPipe);
+    verify (Skin::directPipe, "DirectPipe", 0xff1e1e2e, 0xff6c63ff, 0xff63cf74);
+    picker->setSelectedId (static_cast<int> (Skin::dpwim), juce::sendNotificationSync);
+    restore (initial, Skin::directPipe);
+    p.getStateInformation (finalState);
+    check (initial == finalState && picker->getText() == "DirectPipe",
+           "legacy state resets the skin and round-trips without extra fields");
+}
+
 void checkInputStatus (LiveTrackRNNoiseProcessor& p, juce::Component& editor, const juce::File& previews)
 {
     using Activity = ChannelRouting::Activity;
@@ -1170,6 +1248,10 @@ int main (int argc, char** argv)
     if (editor == nullptr)
         return 1;
 
+    const bool showStatuses = argc == 3 && juce::String::fromUTF8 (argv[1]) == "--status";
+    const auto previews = showStatuses ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File{};
+    check (! showStatuses || previews.isDirectory(), "status preview directory exists when requested");
+    checkSkins (processor, *editor, previews);
     checkDefaultsAndRestore (processor, *editor);
     checkChannelSelector (processor, *editor);
     checkChannelAudio();
@@ -1181,9 +1263,6 @@ int main (int argc, char** argv)
     checkFirstSignal();
     checkStartupLevel();
     checkManualStartup();
-    const bool showStatuses = argc == 3 && juce::String::fromUTF8 (argv[1]) == "--status";
-    const auto previews = showStatuses ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File{};
-    check (! showStatuses || previews.isDirectory(), "status preview directory exists when requested");
     checkInputStatus (processor, *editor, previews);
 
     auto* latency = dynamic_cast<juce::Label*> (findControl (*editor, "reportedLatency"));
@@ -1195,7 +1274,7 @@ int main (int argc, char** argv)
                && latency != nullptr && ! latency->getBounds().intersects (bypass->getBounds()),
            "bypass help and independent latency readout");
 
-    auto* combo = findComboBox (*editor);
+    auto* combo = dynamic_cast<juce::ComboBox*> (findControl (*editor, "model"));
     check (combo != nullptr, "model combo box present");
     if (combo == nullptr)
         return 1;
@@ -1312,8 +1391,10 @@ int main (int argc, char** argv)
         }
         return false;
     };
+    auto* skinPicker = findControl (*editor, "editorSkin");
     processor.prepareToPlay (0.0, 128);
     check (! processor.hasRetrainedModel() && waitForNotice ("Output muted")
+               && skinPicker != nullptr && ! skinPicker->isVisible()
                && ! combo->isItemEnabled (2) && combo->getSelectedId() == 2
                && editor->getLocalBounds().contains (notice->getBounds()) && ! notice->getBounds().isEmpty(),
            "an open editor reports failed preparation without changing the selected model");
@@ -1327,6 +1408,7 @@ int main (int argc, char** argv)
         juce::Timer::callPendingTimersSynchronously();
     }
     check (processor.hasRetrainedModel() && notice != nullptr && ! notice->isVisible()
+               && skinPicker != nullptr && skinPicker->isVisible()
                && combo->getSelectedId() == 2 && combo->isItemEnabled (2)
                && initialSize == editor->getLocalBounds(),
            "preparing again restores the LiveTrack choice without resizing the editor");

@@ -30,6 +30,7 @@ constexpr auto kStartupId = "startup";
 constexpr auto kStartupOnSignalId = "startupOnSignal";
 constexpr auto kStartupLevelId = "startupLevel";
 constexpr auto kAutoLevelId = "autoLevel";
+constexpr auto kSkinAttribute = "editorSkin";
 
 juce::AudioParameterFloatAttributes percentAttributes()
 {
@@ -467,10 +468,22 @@ juce::AudioProcessorEditor* LiveTrackRNNoiseProcessor::createEditor()
     return new LiveTrackRNNoiseEditor (*this);
 }
 
+void LiveTrackRNNoiseProcessor::setEditorSkin (Skin skin)
+{
+    if (editorSkin.exchange (skin, std::memory_order_relaxed) != skin)
+        updateHostDisplay (ChangeDetails{}.withNonParameterStateChanged (true));
+}
+
 void LiveTrackRNNoiseProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = apvts.copyState().createXml())
+    {
+        // Omit the default to keep unmodified V1 presets byte-compatible.
+        const auto skin = getEditorSkin();
+        if (skin != Skin::directPipe)
+            xml->setAttribute (kSkinAttribute, skin == Skin::dpwim ? "dpwim" : "livetrack");
         copyXmlToBinary (*xml, destData);
+    }
 }
 
 void LiveTrackRNNoiseProcessor::setStateInformation (const void* data, int sizeInBytes)
@@ -478,6 +491,10 @@ void LiveTrackRNNoiseProcessor::setStateInformation (const void* data, int sizeI
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
         {
+            const auto name = xml->getStringAttribute (kSkinAttribute);
+            const auto skin = name == "dpwim" ? Skin::dpwim
+                            : name == "livetrack" ? Skin::liveTrack : Skin::directPipe;
+            xml->removeAttribute (kSkinAttribute);
             auto restored = juce::ValueTree::fromXml (*xml);
             // Older sessions always preserved stereo. Restore explicitly
             // even when the same instance was previously running in Mono.
@@ -497,6 +514,7 @@ void LiveTrackRNNoiseProcessor::setStateInformation (const void* data, int sizeI
             supplyMissing (kStartupLevelId, StartupEnvelope::any);
             supplyMissing (kAutoLevelId, ChannelRouting::minus100);
             apvts.replaceState (restored);
+            editorSkin.store (skin, std::memory_order_relaxed);
         }
 }
 

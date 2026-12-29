@@ -24,11 +24,13 @@ private:
     {
     public:
         Panel (const char* title, const char* id);
+        void setColours (juce::Colour panel, juce::Colour line, juce::Colour text);
         void paint (juce::Graphics& g) override;
         void resized() override;
 
     private:
         juce::Label heading;
+        juce::Colour surface, border;
     };
 
     class SliderField : public juce::Component
@@ -55,6 +57,7 @@ private:
     };
 
     void setUpdateStatus (const juce::String& text);
+    void applySkin (LiveTrackRNNoiseProcessor::Skin);
     void updateGateControls (bool enabled);
     void refreshChannelControls();
     void layoutSourceControls();
@@ -65,6 +68,9 @@ private:
     juce::LookAndFeel_V4 theme;
     juce::TooltipWindow tooltips { this };
     juce::Label titleLabel, latencyLabel, noteLabel, footerLabel, updateStatusLabel;
+    LiveTrackRNNoiseProcessor::Skin displayedSkin = LiveTrackRNNoiseProcessor::Skin::directPipe;
+    juce::Label skinLabel;
+    juce::ComboBox skinCombo;
     int displayedLatency = -2;
     juce::ToggleButton bypassButton { "Bypass" };
     Panel denoisePanel { "Noise Suppression", "noiseSuppressionPanel" };

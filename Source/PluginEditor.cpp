@@ -7,14 +7,41 @@
 namespace livetrack_rnnoise {
 
 namespace {
-const juce::Colour background { 0xff101819 };
-const juce::Colour surface { 0xff192425 };
-const juce::Colour well { 0xff121d1e };
-const juce::Colour border { 0xff344647 };
-const juce::Colour ink { 0xfff0f7f6 };
-const juce::Colour secondary { 0xffacbfbd };
-const juce::Colour accent { 0xff70dfc3 };
-const juce::Colour warning { 0xffffc581 };
+// Colors are per editor. No global look-and-feel changes can reach the host.
+using Skin = LiveTrackRNNoiseProcessor::Skin;
+
+struct Palette
+{
+    juce::Colour background, surface, well, border;
+    juce::Colour ink, secondary, accent, warning;
+    juce::Colour track, thumb, tick;
+};
+
+const Palette& paletteFor (Skin skin)
+{
+    // Keep text brighter than the DirectPipe slider blue on small displays.
+    static const Palette directPipe {
+        juce::Colour (0xff1e1e2e), juce::Colour (0xff2a2a40), juce::Colour (0xff151528), juce::Colour (0xff484866),
+        juce::Colour (0xffefeff6), juce::Colour (0xffbbbbd1), juce::Colour (0xffb6b2ff), juce::Colour (0xffffc05c),
+        juce::Colour (0xff6c63ff), juce::Colour (0xff938dff), juce::Colour (0xff63cf74)
+    };
+    static const Palette dpwim {
+        juce::Colour (0xff11171b), juce::Colour (0xff182126), juce::Colour (0xff1d272d), juce::Colour (0xff4a555c),
+        juce::Colour (0xffeef3f5), juce::Colour (0xffb7c0c5), juce::Colour (0xff41c7f2), juce::Colour (0xffffa726),
+        juce::Colour (0xff41c7f2), juce::Colour (0xff41c7f2), juce::Colour (0xff41c7f2)
+    };
+    static const Palette liveTrack {
+        juce::Colour (0xff101819), juce::Colour (0xff192425), juce::Colour (0xff121d1e), juce::Colour (0xff344647),
+        juce::Colour (0xfff0f7f6), juce::Colour (0xffacbfbd), juce::Colour (0xff70dfc3), juce::Colour (0xffffc581),
+        juce::Colour (0xff70dfc3), juce::Colour (0xff70dfc3), juce::Colour (0xff70dfc3)
+    };
+    switch (skin)
+    {
+        case Skin::dpwim:     return dpwim;
+        case Skin::liveTrack: return liveTrack;
+        default:              return directPipe;
+    }
+}
 
 constexpr int inset = 16;
 constexpr int fieldHeight = 43;
@@ -26,12 +53,10 @@ void describe (Control& control, const char* help)
     control.setDescription (help);
 }
 
-void styleLabel (juce::Label& label, const juce::String& text, float size,
-                 juce::Colour colour, int style = juce::Font::plain)
+void styleLabel (juce::Label& label, const juce::String& text, float size, int style = juce::Font::plain)
 {
     label.setText (text, juce::dontSendNotification);
     label.setFont (juce::Font (size, style));
-    label.setColour (juce::Label::textColourId, colour);
     label.setBorderSize ({});
     label.setInterceptsMouseClicks (false, false);
 }
@@ -120,8 +145,15 @@ void LiveTrackRNNoiseEditor::UpdateChecker::run()
 LiveTrackRNNoiseEditor::Panel::Panel (const char* title, const char* id)
 {
     setComponentID (id);
-    styleLabel (heading, title, 16.0f, ink, juce::Font::bold);
+    styleLabel (heading, title, 16.0f, juce::Font::bold);
     addAndMakeVisible (heading);
+}
+
+void LiveTrackRNNoiseEditor::Panel::setColours (juce::Colour panel, juce::Colour line, juce::Colour text)
+{
+    surface = panel;
+    border = line;
+    heading.setColour (juce::Label::textColourId, text);
 }
 
 void LiveTrackRNNoiseEditor::Panel::paint (juce::Graphics& g)
@@ -142,7 +174,7 @@ void LiveTrackRNNoiseEditor::Panel::resized()
 LiveTrackRNNoiseEditor::SliderField::SliderField (ParameterState& state, const char* id,
                                                 const char* title, const char* help)
 {
-    styleLabel (caption, title, 13.0f, secondary);
+    styleLabel (caption, title, 13.0f);
     slider.setName (title);
     slider.setComponentID (id);
     slider.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -196,59 +228,51 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
       retro (processor.getValueTreeState(), "vadRetroactiveGracePeriod", "Lookahead",
              "Opens the gate before detected voice. Adds the same amount of latency while the gate is enabled.")
 {
-    theme.setColour (juce::Slider::backgroundColourId, border);
-    theme.setColour (juce::Slider::trackColourId, accent);
-    theme.setColour (juce::Slider::thumbColourId, accent);
-    theme.setColour (juce::Slider::textBoxTextColourId, ink);
-    theme.setColour (juce::Slider::textBoxBackgroundColourId, well);
-    theme.setColour (juce::Slider::textBoxOutlineColourId, border);
-    theme.setColour (juce::ComboBox::backgroundColourId, well);
-    theme.setColour (juce::ComboBox::textColourId, ink);
-    theme.setColour (juce::ComboBox::arrowColourId, accent);
-    theme.setColour (juce::ComboBox::outlineColourId, border);
-    theme.setColour (juce::ComboBox::focusedOutlineColourId, accent);
-    theme.setColour (juce::PopupMenu::backgroundColourId, surface);
-    theme.setColour (juce::PopupMenu::textColourId, ink);
-    theme.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent);
-    theme.setColour (juce::PopupMenu::highlightedTextColourId, well);
-    theme.setColour (juce::TextButton::buttonColourId, well);
-    theme.setColour (juce::TextButton::buttonOnColourId, accent);
-    theme.setColour (juce::TextButton::textColourOffId, ink);
-    theme.setColour (juce::TextButton::textColourOnId, background);
-    theme.setColour (juce::ToggleButton::textColourId, ink);
-    theme.setColour (juce::ToggleButton::tickColourId, accent);
-    theme.setColour (juce::ToggleButton::tickDisabledColourId, secondary);
-    theme.setColour (juce::TooltipWindow::backgroundColourId, surface);
-    theme.setColour (juce::TooltipWindow::textColourId, ink);
-    theme.setColour (juce::TooltipWindow::outlineColourId, border);
     setLookAndFeel (&theme);
 
-    styleLabel (titleLabel, "LiveTrack RNNoise", 26.0f, ink, juce::Font::bold);
-    styleLabel (latencyLabel, {}, 13.0f, accent);
+    styleLabel (titleLabel, "LiveTrack RNNoise", 26.0f, juce::Font::bold);
+    styleLabel (latencyLabel, {}, 13.0f);
     latencyLabel.setComponentID ("reportedLatency");
     latencyLabel.setJustificationType (juce::Justification::centredRight);
     latencyLabel.setInterceptsMouseClicks (true, false);
     describe (latencyLabel, "Delay reported to the host, including active lookahead. Hardware and host buffers add their own delay.");
     bypassButton.setComponentID ("bypass");
     describe (bypassButton, "Listen to the unprocessed input. The denoiser keeps running in the background.");
-    styleLabel (modelLabel, "Model", 13.0f, secondary);
-    styleLabel (footerLabel, juce::String ("Created by LiveTrack   |   v") + JucePlugin_VersionString,
-                12.0f, secondary);
-    styleLabel (updateStatusLabel, "Checking for updates...", 12.0f, secondary);
+    styleLabel (modelLabel, "Model", 13.0f);
+    styleLabel (footerLabel, juce::String ("Created by LiveTrack   |   v") + JucePlugin_VersionString, 12.0f);
+    styleLabel (skinLabel, "Skin", 13.0f);
+    skinCombo.setName ("Skin");
+    skinCombo.setComponentID ("editorSkin");
+    skinCombo.addItem ("DirectPipe", static_cast<int> (Skin::directPipe));
+    skinCombo.addItem ("DPWIM", static_cast<int> (Skin::dpwim));
+    skinCombo.addItem ("LiveTrack", static_cast<int> (Skin::liveTrack));
+    describe (skinCombo, "Editor colours for this instance. Saved with the project. Does not change the sound.");
+    skinCombo.onChange = [this] {
+        if (skinCombo.getSelectedItemIndex() < 0)
+        {
+            skinCombo.setSelectedId (static_cast<int> (displayedSkin), juce::dontSendNotification);
+            return;
+        }
+        const auto skin = static_cast<Skin> (skinCombo.getSelectedId());
+        applySkin (skin);
+        static_cast<LiveTrackRNNoiseProcessor&> (this->processor).setEditorSkin (skin);
+    };
+    styleLabel (updateStatusLabel, "Checking for updates...", 12.0f);
     updateStatusLabel.setJustificationType (juce::Justification::centredRight);
 
     for (auto* component : std::initializer_list<juce::Component*> {
-             &titleLabel, &latencyLabel, &bypassButton, &denoisePanel, &gatePanel, &footerLabel, &updateStatusLabel })
+             &titleLabel, &latencyLabel, &bypassButton, &denoisePanel, &gatePanel,
+             &footerLabel, &skinLabel, &skinCombo, &updateStatusLabel })
         addAndMakeVisible (*component);
 
     for (auto* component : std::initializer_list<juce::Component*> { &modelField, &mix, &attenuationLimit })
         denoisePanel.addAndMakeVisible (*component);
 
-    styleLabel (channelLabel, {}, 13.0f, secondary);
-    styleLabel (modeLabel, "Channel Mode", 13.0f, secondary);
-    styleLabel (sourceLabel, "Mono Source", 13.0f, secondary);
-    styleLabel (autoLabel, "Auto Level", 13.0f, secondary);
-    styleLabel (startupLabel, "Startup", 13.0f, secondary);
+    styleLabel (channelLabel, {}, 13.0f);
+    styleLabel (modeLabel, "Channel Mode", 13.0f);
+    styleLabel (sourceLabel, "Mono Source", 13.0f);
+    styleLabel (autoLabel, "Auto Level", 13.0f);
+    styleLabel (startupLabel, "Startup", 13.0f);
     channelLabel.setComponentID ("inputStatus");
     channelLabel.setInterceptsMouseClicks (true, false);
     describe (channelLabel, "Host input and recent Auto L/R activity. Both sides use their average. Apply a pending Startup change here or restart host audio.");
@@ -309,6 +333,7 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     describe (stereoButton, "Keep left and right separate with a linked voice gate. Mono tracks stay mono.");
 
     modelCombo.setName ("Model");
+    modelCombo.setComponentID ("model");
     describe (modelCombo, "LiveTrack uses retrained speech and singing weights. Original selects the stock RNNoise model.");
     modelField.addAndMakeVisible (modelLabel);
     modelField.addAndMakeVisible (modelCombo);
@@ -363,7 +388,7 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     };
     channelAttachment->sendInitialUpdate();
 
-    styleLabel (noteLabel, {}, 13.0f, warning);
+    styleLabel (noteLabel, {}, 13.0f);
     noteLabel.setComponentID ("preparationNotice");
     addChildComponent (noteLabel);
 
@@ -375,6 +400,7 @@ LiveTrackRNNoiseEditor::LiveTrackRNNoiseEditor (LiveTrackRNNoiseProcessor& proce
     };
     gateAttachment->sendInitialUpdate();
 
+    applySkin (processor.getEditorSkin());
     setSize (604, 450);
     timerCallback();
     startTimerHz (10);
@@ -389,8 +415,56 @@ LiveTrackRNNoiseEditor::~LiveTrackRNNoiseEditor()
     setLookAndFeel (nullptr);
 }
 
+void LiveTrackRNNoiseEditor::applySkin (LiveTrackRNNoiseProcessor::Skin skin)
+{
+    displayedSkin = skin;
+    skinCombo.setSelectedId (static_cast<int> (skin), juce::dontSendNotification);
+    const auto& p = paletteFor (skin);
+    theme.setColour (juce::Label::textColourId, p.secondary);
+    theme.setColour (juce::Slider::backgroundColourId, skin == Skin::directPipe ? p.well : p.border);
+    theme.setColour (juce::Slider::trackColourId, p.track);
+    theme.setColour (juce::Slider::thumbColourId, p.thumb);
+    theme.setColour (juce::Slider::textBoxTextColourId, p.ink);
+    theme.setColour (juce::Slider::textBoxBackgroundColourId, p.well);
+    theme.setColour (juce::Slider::textBoxOutlineColourId, p.border);
+    theme.setColour (juce::ComboBox::backgroundColourId, p.well);
+    theme.setColour (juce::ComboBox::textColourId, p.ink);
+    theme.setColour (juce::ComboBox::arrowColourId, p.accent);
+    theme.setColour (juce::ComboBox::outlineColourId, p.border);
+    theme.setColour (juce::ComboBox::focusedOutlineColourId, p.accent);
+    theme.setColour (juce::PopupMenu::backgroundColourId, p.surface);
+    theme.setColour (juce::PopupMenu::textColourId, p.ink);
+    theme.setColour (juce::PopupMenu::highlightedBackgroundColourId, p.accent);
+    theme.setColour (juce::PopupMenu::highlightedTextColourId, p.well);
+    theme.setColour (juce::TextButton::buttonColourId, p.well);
+    theme.setColour (juce::TextButton::buttonOnColourId, p.thumb);
+    theme.setColour (juce::TextButton::textColourOffId, p.ink);
+    theme.setColour (juce::TextButton::textColourOnId, p.background);
+    theme.setColour (juce::ToggleButton::textColourId, p.ink);
+    theme.setColour (juce::ToggleButton::tickColourId, p.tick);
+    theme.setColour (juce::ToggleButton::tickDisabledColourId, p.secondary);
+    theme.setColour (juce::TooltipWindow::backgroundColourId, p.surface);
+    theme.setColour (juce::TooltipWindow::textColourId, p.ink);
+    theme.setColour (juce::TooltipWindow::outlineColourId, p.border);
+    theme.setColour (juce::TextEditor::highlightColourId, p.thumb);
+    theme.setColour (juce::TextEditor::highlightedTextColourId, p.background);
+    theme.setColour (juce::TextEditor::focusedOutlineColourId, p.accent);
+    bypassButton.setColour (juce::ToggleButton::tickColourId, p.warning);
+    titleLabel.setColour (juce::Label::textColourId, p.ink);
+    latencyLabel.setColour (juce::Label::textColourId, p.accent);
+    noteLabel.setColour (juce::Label::textColourId, p.warning);
+    for (auto* panel : { &denoisePanel, &gatePanel })
+        panel->setColours (p.surface, p.border, p.ink);
+
+    // JUCE sliders and combo boxes cache their child labels' colours.
+    sendLookAndFeelChange();
+    refreshChannelControls();
+    repaint();
+}
+
 void LiveTrackRNNoiseEditor::refreshChannelControls()
 {
+    const auto& p = paletteFor (displayedSkin);
     const auto& owner = static_cast<LiveTrackRNNoiseProcessor&> (processor);
     const bool single = owner.hasMonoInput();
     const bool selectable = ! single && monoButton.getToggleState();
@@ -408,14 +482,14 @@ void LiveTrackRNNoiseEditor::refreshChannelControls()
     rearmButton.setEnabled (ready && ! queued
                             && (pending || (status.phase == Phase::complete && status.startupMode != StartupEnvelope::off)));
     rearmButton.setButtonText (queued ? "Queued" : (pending ? "Apply" : "Re-arm"));
-    rearmButton.setColour (juce::TextButton::buttonColourId, pending ? warning : well);
-    rearmButton.setColour (juce::TextButton::textColourOffId, pending ? background : ink);
+    rearmButton.setColour (juce::TextButton::buttonColourId, pending ? p.warning : p.well);
+    rearmButton.setColour (juce::TextButton::textColourOffId, pending ? p.background : p.ink);
     juce::String hint = single ? "Mono input" : (owner.getLatencyTenthsMs() >= 0 ? "Stereo input" : "");
-    auto colour = secondary;
+    auto colour = p.secondary;
     if (hint.isNotEmpty() && bypassButton.getToggleState())
     {
         hint += "   |   Bypass (dry)";
-        colour = warning;
+        colour = p.warning;
     }
     else if (status.phase != Phase::stopped)
     {
@@ -429,18 +503,18 @@ void LiveTrackRNNoiseEditor::refreshChannelControls()
                 case Activity::inactive: break;
             }
             if (status.activity != Activity::inactive)
-                colour = accent;
+                colour = p.accent;
         }
 
         if (! owner.hasWetMix())
         {
             hint += "   |   Mix 0%";
-            colour = warning;
+            colour = p.warning;
         }
         else if (pending)
         {
             hint += "   |   Startup pending";
-            colour = warning;
+            colour = p.warning;
         }
         else if (status.phase == Phase::waiting)
             hint += level > 0 ? "   |   Waiting > " + levelCombo.getText() : juce::String ("   |   Waiting for signal");
@@ -466,6 +540,8 @@ void LiveTrackRNNoiseEditor::refreshPreparationNotice()
 
     // Reuse the footer so the host does not need to resize an open editor.
     footerLabel.setVisible (! show);
+    skinLabel.setVisible (! show);
+    skinCombo.setVisible (! show);
     updateStatusLabel.setVisible (! show);
     noteLabel.setVisible (show);
     if (! show)
@@ -490,6 +566,9 @@ void LiveTrackRNNoiseEditor::refreshPreparationNotice()
 
 void LiveTrackRNNoiseEditor::timerCallback()
 {
+    const auto skin = static_cast<LiveTrackRNNoiseProcessor&> (processor).getEditorSkin();
+    if (skin != displayedSkin)
+        applySkin (skin);
     refreshPreparationNotice();
     refreshChannelControls();
     const int value = static_cast<LiveTrackRNNoiseProcessor&> (processor).getLatencyTenthsMs();
@@ -514,7 +593,7 @@ void LiveTrackRNNoiseEditor::updateGateControls (bool enabled)
 
 void LiveTrackRNNoiseEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (background);
+    g.fillAll (paletteFor (displayedSkin).background);
 }
 
 void LiveTrackRNNoiseEditor::layoutSourceControls()
@@ -621,7 +700,10 @@ void LiveTrackRNNoiseEditor::resized()
     auto footer = area.removeFromTop (21);
     noteLabel.setBounds (footer);
     updateStatusLabel.setBounds (footer.removeFromRight (200));
-    footerLabel.setBounds (footer);
+    footerLabel.setBounds (footer.removeFromLeft (191));
+    auto selector = footer.withSizeKeepingCentre (154, 24);
+    skinLabel.setBounds (selector.removeFromLeft (33));
+    skinCombo.setBounds (selector);
 }
 
 } // namespace livetrack_rnnoise
