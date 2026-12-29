@@ -70,6 +70,7 @@ priority over the footer until the engine is available again.
 · [내 목소리로 100%와 97% 비교](docs/WERMAN_COMPARISON.ko.md#목소리를-먼저-비교하려면)
 · [음량과 음색 변화, 타건이 더 큰 구간 확인](docs/TIMBRE.ko.md)
 · [크게 남는 타건과 클릭 비교](docs/WERMAN_COMPARISON.ko.md#소리가-큰-타건과-클릭을-따로-보면)
+· [연속 타건·더블클릭과 직후 말소리 확인](docs/REPEATS.ko.md)
 
 [시작 무음이 있는 V1과 werman 기본값을 비교했습니다](docs/WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교).
 작은 한국어 말과 무선 키보드가 겹친 24문장(1,050자)에서 글자 오류는
@@ -136,6 +137,13 @@ To separate level changes from changes in spectral shape, use
 Its optional `--polarity` check reverses only the noise stem and repeats the
 render. See the [measurement guide](docs/TIMBRE.ko.md) for the input levels,
 band limits and interpretation. The tool writes a JSON report only.
+
+To check rapid typing or double clicks, use
+[`compare_repeats.py`](tools/compare_repeats.py). It places the same final
+hit at the same point in speech, then adds earlier hits at two spacings.
+Inspect both the peak response and the next 200 ms of speech. The
+[guide](docs/REPEATS.ko.md) explains why this test alone cannot establish
+whether someone can infer what was typed.
 
 For multiple takes, [compare a CSV of recording pairs](docs/WERMAN_COMPARISON.ko.md#여러-문장과-마이크를-함께-비교하려면).
 Group microphones by sentence to give each sentence equal weight.
