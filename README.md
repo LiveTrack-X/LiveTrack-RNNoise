@@ -68,6 +68,7 @@ priority over the footer until the engine is available again.
 저장한 값이 적용됩니다. 게이트가 닫힐 때만 첫소리가 약해지면 Threshold도 확인하세요.
 [설정별 비교와 한계](docs/DEFAULTS.ko.md) · [werman 기본값과 비교](docs/WERMAN_COMPARISON.ko.md)
 · [내 목소리로 100%와 97% 비교](docs/WERMAN_COMPARISON.ko.md#목소리를-먼저-비교하려면)
+· [음량과 음색 변화, 타건이 더 큰 구간 확인](docs/TIMBRE.ko.md)
 · [크게 남는 타건과 클릭 비교](docs/WERMAN_COMPARISON.ko.md#소리가-큰-타건과-클릭을-따로-보면)
 
 [시작 무음이 있는 V1과 werman 기본값을 비교했습니다](docs/WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교).
@@ -129,6 +130,12 @@ Use the recording rate before resampling. The input files must still be at
 help check for loss of high frequencies even when the overall
 signal-to-noise ratio improves. A 16 kHz source cannot test the upper
 two bands.
+
+To separate level changes from changes in spectral shape, use
+[`compare_timbre.py`](tools/compare_timbre.py) with the original voice sample rate.
+Its optional `--polarity` check reverses only the noise stem and repeats the
+render. See the [measurement guide](docs/TIMBRE.ko.md) for the input levels,
+band limits and interpretation. The tool writes a JSON report only.
 
 For multiple takes, [compare a CSV of recording pairs](docs/WERMAN_COMPARISON.ko.md#여러-문장과-마이크를-함께-비교하려면).
 Group microphones by sentence to give each sentence equal weight.

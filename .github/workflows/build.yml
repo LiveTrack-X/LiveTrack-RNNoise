@@ -31,6 +31,7 @@ jobs:
           python -B tests/compare_vst3_test.py
           python -B tests/analyze_overlap_test.py
           python -B tests/compare_voice_test.py
+          python -B tests/compare_timbre_test.py
           python -B tests/compare_batch_test.py
           python -B tests/compare_gate_test.py
           python -B tests/compare_phrases_test.py
