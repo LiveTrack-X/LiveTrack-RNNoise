@@ -1,12 +1,20 @@
 # Project status
 
-Last updated: 2026-12-29
+Last updated: 2027-01-01
 
 ## V1 · v0.0.1 development status
 
 Earlier releases and tags were withdrawn. V1 uses version **v0.0.1**.
 The same number appeared on a withdrawn build at `46b2879`. Identify
 local builds by their revision and hash. No new release is published.
+
+The [final V1 comparison](docs/V1_FINAL_QA.ko.md) retained the existing
+weights after five 2,048-step runs. The selected student fell short of
+all five improvement targets. Revision `6287d36` names the default program
+for hosts. The original scan failed on the empty program name. The
+corrected Windows x64 VST3 passed the standalone Steinberg validator and
+matched the earlier offline audio results. Live routing, on-air monitoring
+and human listening preferences still need separate evaluation.
 
 New instances start at **Attenuation Limit MAX, Mix 100% and
 Gate Attack 3 ms**. If your voice sounds weak, leave MAX in place

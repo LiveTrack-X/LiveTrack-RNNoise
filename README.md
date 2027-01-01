@@ -63,14 +63,19 @@ priority over the footer until the engine is available again.
 [경고 문구와 복구 방법](docs/USER_GUIDE.ko.md#하단에-경고가-나타나면)
 
 **타건 억제 기본값은 Attenuation Limit MAX, Mix 100%입니다.** 목소리가
-약해지거나 자음이 흐려지면 **MAX는 유지하고 Mix만 97%**로 낮추세요.
-원음 3%가 더해져 목소리와 함께 타건도 일부 돌아옵니다. 기존 프로젝트에는
+약해지거나 자음이 흐려지면 **MAX를 유지하고 Mix 97%와 비교**하세요.
+원음 3%가 더해져 타건과 클릭도 일부 돌아옵니다. 기존 프로젝트에는
 저장한 값이 적용됩니다. 게이트가 닫힐 때만 첫소리가 약해지면 Threshold도 확인하세요.
 [설정별 비교와 한계](docs/DEFAULTS.ko.md) · [werman 기본값과 비교](docs/WERMAN_COMPARISON.ko.md)
 · [내 목소리로 100%와 97% 비교](docs/WERMAN_COMPARISON.ko.md#목소리를-먼저-비교하려면)
 · [음량과 음색 변화, 타건이 더 큰 구간 확인](docs/TIMBRE.ko.md)
 · [크게 남는 타건과 클릭 비교](docs/WERMAN_COMPARISON.ko.md#소리가-큰-타건과-클릭을-따로-보면)
 · [연속 타건·더블클릭과 직후 말소리 확인](docs/REPEATS.ko.md)
+
+**[V1 최종 미세학습과 배포 판단](docs/V1_FINAL_QA.ko.md)** · 기존 V1을 유지합니다.
+새 한국어 48문장에서 작은 말과 기계식 타건이 겹칠 때 V1은 werman 기본값보다
+글자 오류율이 3.36%p 낮았고 타건은 1.19 dB 더 남았습니다. 마우스 클릭은
+7.37 dB 더 줄였습니다. 단일·다중 교사 결과와 고음 보존, 처리 시간도 함께 확인하세요.
 
 [시작 무음이 있는 V1과 werman 기본값을 비교했습니다](docs/WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교).
 작은 한국어 말과 무선 키보드가 겹친 24문장(1,050자)에서 글자 오류는
@@ -89,11 +94,18 @@ Bypass를 켜면 처리 전 원음이 나갑니다.
 
 **Quick start.** Select LiveTrack RNNoise on the microphone track. New
 instances use **Attenuation Limit MAX, Mix 100%, Attack 3 ms**. If your
-voice sounds weak, keep MAX and change **Mix to 97%**. Saved projects
+voice sounds weak, keep MAX and compare **Mix 97%** with 100%. Saved projects
 keep their own values. Read the [measurements and compatibility
 checks](docs/DEFAULTS.ko.md) in Korean.
 
-**How does this compare with werman?** With Soft startup enabled, V1
+**[Final V1 evaluation](docs/V1_FINAL_QA.ko.md) (Korean).** The current
+weights remain in place. On 48 new quiet Korean utterances mixed with
+mechanical typing, V1 had a 3.36 percentage point lower character error
+rate and 1.19 dB more residual typing than werman v1.22 at its defaults.
+With mouse clicks instead, V1 left 7.37 dB less of the click component.
+The results include a single recognizer and a limited set of devices.
+
+**Earlier wireless keyboard comparison.** With Soft startup enabled, V1
 left 1.66 dB more of the wireless keyboard component than werman v1.22
 during quiet speech. In the mouse-only noise condition, overlap SNR was
 1.27 dB higher for V1. See [the matched results](docs/WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교)
