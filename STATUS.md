@@ -80,13 +80,13 @@ Including scheduling delays, 65 calls finished late. Check the complete
 broadcast path with a private recording. The Windows files are unsigned
 and the Apple silicon build is not notarized.
 
-### Model decision
+### Model comparison
 
 The [final V1 comparison](docs/V1_FINAL_QA.ko.md) covered five runs of
 2,048 updates each, including matched single-teacher and multi-teacher
-training with asymmetric penalties. The selected single-teacher model at
-step 32 missed all five improvement targets. **The release keeps the V1
-epoch 28 weights**. Only LiveTrack RNNoise and Original are selectable.
+training with asymmetric penalties. The single-teacher model at
+step 32 fell below all five improvement thresholds. The two models in
+the plug-in are LiveTrack RNNoise (V1 epoch 28) and Original.
 
 In 48 quiet Korean utterances mixed with mechanical typing, V1 made
 466 character errors versus 539 for werman v1.22 defaults (2,172 reference
@@ -157,7 +157,7 @@ For the new layout, see [v1.0.0](#v100).
 
 ### Startup and channel routing
 
-The [Windows checks](README.md#starting-from-silence) use real plug-in
+The [Windows checks](docs/STARTUP_QA.ko.md#실제-vst3에서-확인한-시작-구간) use real plug-in
 binaries in an offline host. The [VST3 regression test](tests/vst3_restart/main.cpp)
 covers 72 restarts, six model switches and returns, 48 one-sided starts,
 24 bypass transitions, 48 changes to startup latency, a mid-frame
@@ -171,7 +171,7 @@ four scenes × seven pre-rolls × ten renders gave 13,440 renders,
 including controls. With a −90 dBFS peak before a keypress or mouse click,
 Quiet with On signal at −84 dB kept the first 100 ms of the delayed
 event silent for all 48 inputs per device. Quiet also suppressed speech
-that began immediately. [Test conditions and trade-offs](docs/USER_GUIDE.ko.md#시작-순간-잡음이-들릴-때)
+that began immediately. [Test conditions and trade-offs](docs/STARTUP_QA.ko.md#처리-시작과-마이크가-열리는-순간)
 are documented in the Korean guide.
 
 With the previous Windows VST3 at `2b62bfe`, changing
@@ -204,7 +204,7 @@ Auto Level to −84 dB brought the mean output level of 24 quiet speech
 clips within 0.002 dB of fixed-side selection. With a −65 dBFS noise
 peak and the highest threshold, three of the 24 clips had more onset
 frames with over 6 dB of speech attenuation. The Korean guide describes
-the [measurement and fixed-side alternative](docs/USER_GUIDE.ko.md#auto-level로-빈-채널의-잡음-구분하기).
+the [single-channel measurements](docs/STARTUP_QA.ko.md#한쪽-입력과-auto-level).
 
 At preparation the engine checks whether an additional frame of zeros
 changes the model state or yields any audio or speech probability. Only
@@ -477,20 +477,7 @@ for the measurements and the checks against the archived v0.0.3 binary.
   `models/livetrack_rnnoise_model.bin` at build time
   (see [models/README.md](models/README.md)).
 
-## Earlier builds and next checks
-
-- The single-teacher and multi-teacher comparisons are complete. The
-  asymmetric penalties were part of those training runs. Harmonic and
-  temporal penalties, a band-adaptive floor and specialized model menu
-  entries are outside V1. The plug-in continues to use one attenuation
-  limit across the 32 bands.
-- For a live rehearsal, check soft Korean consonants, a sustained note,
-  repeated typing after speech and the following word. Include any
-  compressor or limiter used on the output. The
-  [listening checklist](docs/V1_FINAL_QA.ko.md#처리-시간-측정) explains
-  the conditions behind the 48 kHz, 256-sample starting suggestion.
-
-### Development history
+## Development history
 
 - Commit `581f207` fixed loading the embedded LiveTrack model. The
   engine and editor tests cover model creation, and the engine test

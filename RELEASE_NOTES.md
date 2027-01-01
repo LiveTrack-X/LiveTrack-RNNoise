@@ -14,11 +14,11 @@
 
 기존 프로젝트는 같은 형식으로 교체하고 설정을 백업하세요. 처음에는 **MAX · Mix 100% · Attack 3 ms**로 사용합니다. 48 kHz에서 플러그인 지연은 **30 ms**입니다. 소리가 약해지면 MAX를 유지하고 Mix 97%를 비교하세요. 타건과 클릭이 일부 돌아올 수 있습니다. 민감한 내용을 입력할 때는 송출 앱에서 마이크를 음소거하세요.
 
-[한국어 설명서와 설치 경로](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v1.0.0/docs/USER_GUIDE.ko.md#설치와-첫-실행) · [이전 설정 호환성](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/main/docs/BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사)
+[한국어 설명서와 설치 경로](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/main/docs/USER_GUIDE.ko.md#설치와-첫-실행) · [이전 설정 호환성](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/main/docs/BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사)
 
 ### Installation
 
-Download one ZIP above and check [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt). Close the host, back up the previous plug-in and settings, and copy the **entire** `LiveTrack RNNoise.vst3` bundle from `VST3/` to the [scan folder](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v1.0.0/README.md#installation). Keep the same format for existing projects. For a host-free test, open `EXE/` on Windows or `Standalone/` on macOS and Linux. The Windows files are unsigned and the Apple silicon build is not notarized.
+Download one ZIP above and check [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt). Close the host, back up the previous plug-in and settings, and copy the **entire** `LiveTrack RNNoise.vst3` bundle from `VST3/` to the [scan folder](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/main/README.md#installation). Keep the same format for existing projects. For a host-free test, open `EXE/` on Windows or `Standalone/` on macOS and Linux. The Windows files are unsigned and the Apple silicon build is not notarized.
 
 The V1 model, Original model and **Default** program are built in. No extra presets or model downloads are needed. Older VST3 presets can still be imported. Start at MAX and Mix 100%. Mute the microphone in the sending app before typing sensitive information.
 

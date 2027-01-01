@@ -111,7 +111,7 @@ Steinberg 검사에서 `moduleinfo.json`과 모듈이 모두 호환성 정보를
 2027년 1월 2일(한국 시간) [릴리스](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0)에서 세 ZIP과 체크섬을 다시 받았습니다. 각 ZIP은 [태그 빌드](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/53185831567)에서 꺼낸 파일과 바이트 단위로 같았습니다. 세 ZIP의 SHA-256은 GitHub가 표시한 값과 [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt)에도 모두 일치했습니다. [파일별 해시와 검사 범위](../STATUS.md#public-download-verification)를 참고하세요.
 
 - **설치 파일** · 실행 파일 10개에 V1 가중치가 들어 있습니다. 세 운영체제에서 VST3 재시작 검사를 통과했습니다. macOS와 Linux는 자동 빌드와 재시작, 패키지 대조까지 확인했습니다.
-- **Windows 공개본** · 위 호환성 검사를 공개 ZIP에서 꺼낸 파일로 반복했습니다. 추가로 [시작 구간 검사](USER_GUIDE.ko.md#시작-구간을-직접-검사하려면)를 143회 렌더링해 시작 무음, 한쪽 입력, 지연과 Bypass를 확인했습니다. 감쇠 한도는 0~39.5 dB의 0.5 dB 간격 80개와 MAX까지 총 81개 위치입니다.
+- **Windows 공개본** · 위 호환성 검사를 공개 ZIP에서 꺼낸 파일로 반복했습니다. 추가로 [시작 구간 검사](STARTUP_QA.ko.md#시작-구간을-직접-검사하려면)를 143회 렌더링해 시작 무음, 한쪽 입력, 지연과 Bypass를 확인했습니다. 감쇠 한도는 0~39.5 dB의 0.5 dB 간격 80개와 MAX까지 총 81개 위치입니다.
 - **소스** · GitHub의 ZIP과 tar.gz에 포함된 89개 파일이 모두 태그의 소스와 일치했습니다. 같은 커밋의 소스 ZIP에서 의존성을 새로 받아 Windows 기본 빌드, 네이티브 검사 13개, VST3 재시작 검사와 ZIP 생성을 마쳤습니다.
 - **이전 버전** · [v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)의 태그와 배포 파일, 체크섬은 그대로 유지했습니다.
 
