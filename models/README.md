@@ -1,6 +1,6 @@
 # Models in LiveTrack RNNoise V1
 
-[Version 0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
+[Version 1.0.0](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0)
 includes both models below. The plug-in needs no model download. A new
 instance selects **LiveTrack RNNoise**. A saved project restores its own selection.
 
@@ -13,7 +13,7 @@ The shipped V1 file is `models/livetrack_rnnoise_model.bin` in the source tree.
 Its size is 5,682,880 bytes and its SHA-256 is
 `9d47341704189318a191c23890e5dbc9dc955cc45c09894ebcc08203f2e9b51a`.
 The plug-in and standalone binaries embed these weights. The downloaded ZIP
-has its own [checksum](../docs/V1_FINAL_QA.ko.md#공개-파일-재검증).
+has its own [checksum](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt). The weights are unchanged from v0.0.1. See the [compatibility results](../docs/BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사).
 
 The [training record](../STATUS.md#training) describes the December 2026 run.
 Validation loss reached 0.0881 at epoch 28 and training stopped at epoch 36.
@@ -44,7 +44,7 @@ multi-teacher models. V1 remains the default. Those candidates and the earlier
    `LiveTrackRNNoiseModelData.h`. The processor probes the loaded weights
    by constructing a denoiser state.
 3. Run the engine and editor tests and the [VST3 restart and model-switch
-   test](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v0.0.1/tests/vst3_restart/main.cpp). Confirm that selecting Original
+   test](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v1.0.0/tests/vst3_restart/main.cpp). Confirm that selecting Original
    changes the output and that switching back restores the expected result.
    Recheck the model hash and audio quality before distributing a replacement.
 

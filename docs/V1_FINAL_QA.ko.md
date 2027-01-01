@@ -1,8 +1,8 @@
 # V1 미세학습과 배포 판단
 
-**[LiveTrack RNNoise V1 · v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)** · 2027-01-01 정식 배포 · [사용 설명서](USER_GUIDE.ko.md) · [공개 파일 재검증](#공개-파일-재검증)
+**[LiveTrack RNNoise v1.0.0](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0)** · [사용 설명서](USER_GUIDE.ko.md) · [v1.0.0 패키지와 호환성 검사](BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사) · [v0.0.1 공개 파일 재검증](#공개-파일-재검증)
 
-기존 V1 28회차 가중치와 기본값을 유지했습니다. 단일·다중 교사 후보는 비교에만 사용했습니다. [모델 비교](#작은-말과-장치음이-겹칠-때)와 [처리 시간](#처리-시간-측정)은 배포 전 Windows x64 VST3로 측정했습니다. 배포 후에는 GitHub에서 다시 받은 파일을 검사했습니다.
+v1.0.0은 v0.0.1과 같은 V1 28회차 가중치와 기본값을 사용합니다. 단일·다중 교사 후보는 비교에만 사용했습니다. 아래 [모델 비교](#작은-말과-장치음이-겹칠-때)와 [처리 시간](#처리-시간-측정)은 2027년 1월 1일 v0.0.1을 배포하기 전 Windows x64 VST3로 측정했습니다. 새 버전에서는 기존 출력과 설정이 재현되는지 확인했습니다.
 
 ## 방송을 시작할 때
 
@@ -94,6 +94,8 @@
 
 ## 공개 파일 재검증
 
+**아래 세 해시는 v0.0.1 전용입니다.** v1.0.0을 설치한다면 [v1.0.0 체크섬](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt)과 [배포 기록](../STATUS.md)을 사용하세요.
+
 2027-01-01 21:42 KST에 공개한 [태그 소스 `e6b703f`](https://github.com/LiveTrack-X/LiveTrack-RNNoise/commit/e6b703f8916a936ec6cf65c76cf5a336f5fce3d7)와 [GitHub Actions 빌드](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/53139525532)를 기준으로 확인했습니다. 아래 해시는 **공개한 ZIP 전체**의 값입니다. 같은 버전 번호를 사용했던 철회 빌드와 구분할 때 [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt)를 함께 확인하세요.
 
 | 공개 파일 | SHA-256 |
@@ -102,7 +104,7 @@
 | [macOS Apple silicon](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/LiveTrackRNNoise-v0.0.1-macos.zip) | `08ac9c3eec65a680043d5f6a25a4c734e3ccb2e4c836af447af439095230f184` |
 | [Linux x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/LiveTrackRNNoise-v0.0.1-linux.zip) | `cf24ef18fea62965794b44ae0e3d93c58db38d6d21ce33a3398c2d6e485a68d8` |
 
-- **세 운영체제**에서 빌드와 VST3 정지·재시작 검사를 통과했습니다. Linux에서 엔진·편집기 및 오프라인 비교 도구도 검사했습니다. 공개 링크에서 내려받은 세 ZIP은 각각 태그 빌드의 ZIP과 일치했습니다. [패키지 검사 도구](../tools/verify_release.py)로 실행 파일 10개에 같은 V1 가중치가 들어 있고 각 ZIP의 프리셋 32개가 소스와 일치하는지 확인했습니다.
+- **세 운영체제**에서 빌드와 VST3 정지·재시작 검사를 통과했습니다. Linux에서 엔진·편집기 및 오프라인 비교 도구도 검사했습니다. 공개 링크에서 내려받은 세 ZIP은 각각 태그 빌드의 ZIP과 일치했습니다. [당시 패키지 검사 도구](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v0.0.1/tools/verify_release.py)로 실행 파일 10개에 같은 V1 가중치가 들어 있고 각 ZIP의 프리셋 32개가 소스와 일치하는지 확인했습니다.
 - **Windows x64 공개본**에서 VST2와 VST3가 pluginval 레벨 5·10을 통과했습니다. GUI 검사는 제외했습니다. VST3는 Steinberg 기본 47개, 확장 537개, 인스턴스 분리 47개에서 각각 실패 0개였으며 위의 호환성 정보 중복 경고는 남았습니다.
 - **출력 재현**을 위해 Windows VST3에 27개 입력과 7개 버퍼 구성을 조합했습니다. 189개 조합에서 시작 무음, 지연과 출력이 기준 V1과 일치했습니다. 프리셋 32개도 세 표본 주파수에서 같은 출력을 냈습니다.
 - **음질 지표 재현**에서는 새 한국어 발성 96조건, 이전 48조건, 보컬 180조건의 평가 결과가 기존 V1과 모두 일치했습니다. 합계 324건에는 같은 원본을 쓴 조건이 포함됩니다. [보컬 품질 비교](#보컬과-한국어-초성)에서는 개발 자료와 겹친 30개를 제외했습니다.

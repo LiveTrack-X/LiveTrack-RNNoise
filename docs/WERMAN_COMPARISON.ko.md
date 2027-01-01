@@ -2,6 +2,10 @@
 
 2026-12-29 · Windows x64 VST3 · V1 v0.0.1 배포 전 측정
 
+[현재 v1.0.0의 설치와 검증](BUILD_AND_RELEASE.ko.md) · [방송용 설정](USER_GUIDE.ko.md#처음이라면)
+
+v1.0.0에서도 같은 V1 가중치와 기본 설정을 사용합니다. 이 문서의 수치는 각 표에 적힌 빌드와 당시 조건에서 측정했습니다.
+
 이 문서 첫 표는 무선 키보드를 사용한 개발용 24문장 비교입니다. [최종 평가](V1_FINAL_QA.ko.md#작은-말과-장치음이-겹칠-때)는 다른 한국어 48문장과 기계식 키보드를 사용했습니다. 장치와 문장이 달라 두 표의 차이를 버전별 개선 폭으로 해석할 수 없습니다. 배포된 VST3에서 [최종 결과를 다시 확인했습니다](V1_FINAL_QA.ko.md#공개-파일-재검증).
 
 현재 V1의 새 인스턴스는 **MAX · Mix 100% · Attack 3 ms**입니다. 목소리가 약해지면 **MAX를 유지하고 Mix만 97%**로 바꿔 보세요. [타건 억제와 음성 보존의 관계](DEFAULTS.ko.md)
@@ -749,4 +753,4 @@ Windows VST3 번들과 단일 파일은 44.1·48·96 kHz 각각에서 모노 64�
 | V1 GRU 가중치 정렬 VST3 | `8bc9203593f591aaceadb14955d3a1cc7ac454f818b3899f6f6973a176a6e7b8` |
 | V1 960점 FFT 최적화 VST3 | `aa13852d9951aececdab08a9aa3b180b3601599d02e3803857d0ed99ef264268` |
 
-이전에도 v0.0.1 번호를 사용한 빌드가 있었습니다. 배포 파일은 [릴리스 페이지](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)의 `SHA256SUMS.txt`로 확인합니다. 직접 빌드하면 도구와 환경에 따라 바이너리 해시가 달라질 수 있습니다.
+이전에도 v0.0.1 번호를 사용한 빌드가 있었습니다. 당시 배포 파일은 [v0.0.1 릴리스 페이지](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)의 `SHA256SUMS.txt`로 확인합니다. 직접 빌드하면 도구와 환경에 따라 바이너리 해시가 달라질 수 있습니다.

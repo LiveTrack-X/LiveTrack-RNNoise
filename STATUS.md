@@ -1,16 +1,45 @@
 # Project status
 
-Updated 2027-01-02 KST · [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · [배포 파일 검증](docs/V1_FINAL_QA.ko.md#공개-파일-재검증)
+Updated 2027-01-02 KST · [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · [기술 문서](docs/BUILD_AND_RELEASE.ko.md)
+
+## v1.0.0
+
+[Download the platform ZIP](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0) · [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt) · [Source and manuals](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip) · [Installation](README.md#installation)
+
+This release separates the host-ready products from the source tree.
+Windows has three folders, `VST2`, `VST3` and `EXE`. Linux uses `Standalone`
+for the application. The Apple silicon package also has `AU`.
+VST2 and VST3 share one factory program, **Default**. An optional
+[Default.vstpreset](https://raw.githubusercontent.com/LiveTrack-X/LiveTrack-RNNoise/v1.0.0/Presets/Default.vstpreset) restores the factory state in compatible VST3 hosts.
+The source archive also contains this file. Existing projects keep their own settings.
+
+### Compatibility with v0.0.1
+
+The V1 epoch 28 model, Original weights, processor code and plug-in IDs
+are unchanged. [Windows x64 checks](docs/BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사)
+compared the v1.0.0 Release build with the downloaded v0.0.1 build.
+
+| Check | Result |
+|---|---|
+| VST3 signal and delay | 189 input and block-size combinations matched sample for sample, including startup. Default latency remains 1,440 samples at 48 kHz. |
+| VST2 and VST3 | The single program, 17 default values, output and delay matched at 44.1, 48 and 96 kHz. Both formats restored a state saved with the earlier build of the same format. |
+| Presets | The 32 older VST3 presets matched across three sample rates. The new Default file restored the initial settings. |
+| Host checks | Both formats passed pluginval levels 5 and 10 without GUI tests. The Steinberg validator reported no failed tests and one duplicate compatibility metadata warning. |
+
+The speech, singing and keyboard comparisons below concern the V1 model
+selection process. This packaging update makes no new audio-quality claim.
+Windows files are unsigned and the macOS build is not notarized.
+Check your own routing and latency before broadcasting.
 
 ## V1 · v0.0.1
 
-**[V1 v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
-was published on January 1, 2027.** The [release build](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/53139525532)
+**[v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)** was published on January 1, 2027.
+The [release build](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/53139525532)
 used [commit `e6b703f`](https://github.com/LiveTrack-X/LiveTrack-RNNoise/commit/e6b703f8916a936ec6cf65c76cf5a336f5fce3d7).
-A withdrawn build at `46b2879` also displayed 0.0.1. Identify the current
-ZIP with [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt).
-The update indicator compares versions only. The manuals on `main` include
-follow-up checks that took place after the ZIPs were built.
+A withdrawn build at `46b2879` also displayed 0.0.1. Use the
+[original checksums](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt)
+to identify that earlier release. The table below records the checks
+on v0.0.1 at publication.
 
 | What was checked | Result for the published files |
 |---|---|
@@ -56,8 +85,9 @@ sending app before entering sensitive text.
 Windows. DirectPipe's default Auto chain excludes DPWIM. Add it manually
 after LiveTrack RNNoise only if you want to include app or desktop audio.
 See the [setup guide](docs/USER_GUIDE.ko.md#directpipe와-dpwim-함께-쓰기) for bundled
-and separate plug-ins. The ZIPs on this project's release page contain
-LiveTrack RNNoise and its presets. The other projects are optional.
+and separate plug-ins. The other projects are optional. DirectPipe can bundle
+a different version of LiveTrack RNNoise from the one installed in a system
+VST3 folder. Check the version in the editor before comparing them.
 
 ### Editor colours
 
@@ -107,8 +137,8 @@ The footer yields to preparation errors.
 
 ## Development checks before release
 
-The following results document earlier builds. The [public ZIP checks](docs/V1_FINAL_QA.ko.md#공개-파일-재검증)
-apply to the files distributed on GitHub.
+The following development results predate the [v0.0.1 public ZIP checks](docs/V1_FINAL_QA.ko.md#공개-파일-재검증).
+For the new layout, see [v1.0.0](#v100).
 
 ### Startup and channel routing
 
@@ -258,7 +288,7 @@ comparisons and 624 timed pairs. Paired median processing time for
 128-sample blocks took longer, and concurrent use of the same file
 can change the timing results. See the [controls and measurements](docs/WERMAN_COMPARISON.ko.md#v1의-gru-가중치-읽기-최적화).
 The Windows AVX build passed 13 native tests. The reference build passed
-two. The plug-in remains at v0.0.1.
+two. These tests used the v0.0.1 development build.
 
 On one Windows Ryzen 7 5800X, median offline processing time fell
 21–28% for mono and 26–32% for different left and right signals. Two

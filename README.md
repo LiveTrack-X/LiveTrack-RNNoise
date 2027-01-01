@@ -1,28 +1,24 @@
 # LiveTrack RNNoise
 
-**[LiveTrack RNNoise V1 · v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)**
+방송 마이크와 보컬 트랙의 배경 소음을 줄이는 플러그인입니다. **[v1.0.0](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0)**은 v0.0.1의 V1 모델과 기본 소리를 유지하고 설치 파일을 형식별로 나눴습니다.
 
-[Windows x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/LiveTrackRNNoise-v0.0.1-windows.zip)
-· [macOS Apple silicon](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/LiveTrackRNNoise-v0.0.1-macos.zip)
-· [Linux x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/LiveTrackRNNoise-v0.0.1-linux.zip)
-· [SHA-256](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt)
+Real-time noise suppression for speech and singing. Version 1.0.0 keeps the V1 model and audio settings from v0.0.1. Each download contains the ready-to-use formats for one platform.
 
-방송 말소리와 노래의 배경 소음을 줄이는 플러그인입니다. 2027년 1월 1일 공개한
-**V1 v0.0.1**에는 기존 LiveTrack 모델과 비교용 Original이 들어 있습니다.
-기본값은 **MAX · Mix 100% · Attack 3 ms**이며 48 kHz에서 플러그인 지연은 **30 ms**입니다.
+| 다운로드 / Download | 압축을 풀면 / Folders |
+|---|---|
+| **[Windows x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-windows.zip)** | `VST2` · `VST3` · `EXE` |
+| [macOS Apple silicon](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-macos.zip) | `VST2` · `VST3` · `AU` · `Standalone` |
+| [Linux x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-linux.zip) | `VST2` · `VST3` · `Standalone` |
 
-[한국어 사용 설명서](docs/USER_GUIDE.ko.md) · [설치 방법](docs/USER_GUIDE.ko.md#설치와-첫-실행) · [노래 비교 영상](#singing-demo) · [음질 비교](docs/V1_FINAL_QA.ko.md) · [공개 파일 검증](docs/V1_FINAL_QA.ko.md#공개-파일-재검증)
+**Windows에서 어떤 폴더를 열까요?** 호스트가 VST3를 지원하면 `VST3` 안의 **LiveTrack RNNoise.vst3 폴더 전체**를 `C:\Program Files\Common Files\VST3\`에 복사하고 플러그인을 다시 검색하세요. VST2 전용 호스트는 `VST2`의 DLL을 사용합니다. 프로그램만 열어 보려면 `EXE`를 선택하세요.
 
-Noise suppression for speech and singing. Each ZIP includes VST3, VST2,
-a standalone app and 32 VST3 presets. The Apple silicon ZIP also includes AU.
-New instances use **LiveTrack RNNoise · MAX · Mix 100% · Attack 3 ms**.
-Default plug-in latency is **30 ms at 48 kHz**.
+**처음에는 그대로 써 보세요.** VST2와 VST3 모두 기본 프로그램은 **Default** 하나입니다. 모델과 프리셋을 따로 받을 필요가 없습니다. 기본값은 **LiveTrack RNNoise · MAX · Mix 100% · Attack 3 ms**입니다. 48 kHz 기준 플러그인 지연은 **30 ms**입니다.
+
+[한국어 사용 설명서](docs/USER_GUIDE.ko.md) · [설치와 업데이트](docs/USER_GUIDE.ko.md#설치와-첫-실행) · [릴리스 검증](docs/BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사) · [음질 비교](docs/V1_FINAL_QA.ko.md) · [SHA-256](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt)
+
+**For a VST3 host**, copy the entire `LiveTrack RNNoise.vst3` bundle from `VST3/`, then rescan. Use `VST2/` for a VST2-only host. Run `EXE/` on Windows or `Standalone/` on macOS and Linux to try the app without a host. VST2 and VST3 both start with a single **Default** program. No extra downloads are required.
 
 [Installation](#installation) · [Singing demo](#singing-demo) · [DirectPipe and DPWIM](#directpipe-and-dpwim) · [Controls](#parameters) · [Latency](#latency) · [Updates](#updates) · [Release checks](STATUS.md) · [Build from source](#building)
-
-**같은 버전 번호를 쓴 철회 빌드가 있습니다.** 기존 파일을 교체하기 전에
-[ZIP의 SHA-256](docs/USER_GUIDE.ko.md#설치와-첫-실행)을 확인하세요.
-A withdrawn build used the same number. Verify the ZIP before replacing an older copy.
 
 ## Singing demo
 
@@ -58,16 +54,18 @@ Both projects are optional. Changing **Skin** only changes the editor colours.
 
 ## Quick start
 
-VST3를 직접 설치할 때는 압축을 풀어 **LiveTrack RNNoise.vst3 폴더 전체**를 [설치 경로](#installation)에
+VST3를 직접 설치할 때는 압축을 풀어 `VST3` 안의 **LiveTrack RNNoise.vst3 폴더 전체**를 [설치 경로](#installation)에
 복사하고 호스트에서 다시 검색하세요. 아래는 마이크가 오른쪽에만 연결된 설정 예시입니다.
 [처음 열었을 때의 화면](docs/images/v1-editor.png)과 비교할 수 있습니다.
 
 ![V1 with a right-hand mic, Auto R, Quiet and On signal at -84 dB](docs/images/v1-auto-right.png)
 
-On DirectPipe builds that list **LiveTrack RNNoise** under **+ Add Plugin → Built-in**,
-choose it there and click **Edit**. For the [4.5.6 release](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/QUICKSTART.md),
-install the VST3 and scan for it. Check the existing Auto chain for a
-denoiser before adding one. Listen with one denoiser enabled at a time.
+In DirectPipe, check the active chain before adding an effect. If a bundled
+LiveTrack RNNoise is running, use **Edit** to check its version. Installing
+an external VST3 does not replace the bundled copy. [DirectPipe v4.5.6](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/QUICKSTART.md)
+uses a separate plug-in scan. [Newer Auto code](https://github.com/LiveTrack-X/DirectPipe/blob/f3a6b8122dd21574bc3a91787f61a63770febce6/host/Source/Audio/VSTChain.cpp#L689-L710)
+can select a bundled LiveTrack RNNoise when available. Compare with one
+denoiser enabled at a time.
 
 The example uses one right-hand microphone on a stereo track. The
 **Auto R** indicator confirms the right input is active. New instances
@@ -232,35 +230,47 @@ same gate. Use a separate werman plug-in to compare products.
 
 ## Installation
 
-Download the [V1 release](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
-or [build from source](#building). A withdrawn build also used 0.0.1.
-Compare the ZIP's SHA-256 with
-[SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt).
-The [update indicator](#updates) cannot distinguish two builds with the
-same version number. The [published package checks](STATUS.md) identify
-the tagged build and the checks performed after download.
+1. Choose **one** [v1.0.0 platform ZIP](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0).
+   Compare its SHA-256 with [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt). GitHub's
+   [Source code ZIP](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip) contains the build inputs and documentation.
+2. Close the host, save your settings and move the old copy outside all scan folders.
+   Extract the ZIP. Copy only the item for your host from the table below.
+3. Rescan and load **LiveTrack RNNoise** on the microphone or vocal track.
+   Open the editor and check for **v1.0.0** in the footer. Keep one copy of
+   each format in the scan path to avoid loading an older build.
+4. Make a short private recording with quiet speech, typing and a sustained note.
+   Listen to the first word and the end of the note. For weak speech, keep
+   MAX and compare Mix 100% with 97%. The extra dry signal also brings back some noise.
 
-1. Close the host and back up the old bundle and your project settings.
-2. Extract the ZIP and copy the entire **LiveTrack RNNoise.vst3** bundle
-   to the folder below. Keep only one copy with the same plug-in ID.
-3. Rescan in the host and load the effect on the microphone or vocal track.
-   VST3 hosts with preset import can load an optional `.vstpreset` from
-   `Presets/`. Save your settings first. These presets restore the LiveTrack
-   model, default gate and DirectPipe skin along with the named options.
-4. Check quiet speech and typing in a private recording before going live.
-   The Windows binaries are unsigned. The macOS build is for Apple silicon
-   and has not been notarized.
+| Format | Copy or open | Destination |
+|---|---|---|
+| Windows VST3 | `VST3/LiveTrack RNNoise.vst3` as a complete folder | `C:\Program Files\Common Files\VST3\` |
+| macOS VST3 | `VST3/LiveTrack RNNoise.vst3` bundle | `~/Library/Audio/Plug-Ins/VST3/` |
+| Linux VST3 | `VST3/LiveTrack RNNoise.vst3` directory | `~/.vst3/` |
+| macOS Audio Unit | `AU/LiveTrack RNNoise.component` | `~/Library/Audio/Plug-Ins/Components/` |
+| VST2 | From `VST2/`, use the Windows `.dll`, macOS `.vst` or Linux `.so` | Your host's VST2 scan path |
+| Standalone | Windows `EXE/LiveTrack RNNoise.exe`, macOS `Standalone/LiveTrack RNNoise.app` or Linux `Standalone/LiveTrack RNNoise` | Run directly after extraction |
 
-| OS | VST3 location |
-|---|---|
-| Windows | `C:\Program Files\Common Files\VST3\` |
-| macOS | `~/Library/Audio/Plug-Ins/VST3/` (AU: `~/Library/Audio/Plug-Ins/Components/`) |
-| Linux | `~/.vst3/` |
+The Windows binaries are unsigned. The macOS build targets Apple silicon
+and is not notarized. In the standalone app, use headphones and start at
+low volume. Select the input and output under **Options → Audio/MIDI Settings**
+before enabling input monitoring.
 
-For a VST2 host, use the Windows `.dll`, macOS `.vst` bundle or Linux
-`.so` in the host's VST2 search path. To test without a host, open the
-standalone app. Start with headphones and a low output level. Check
-**Options → Audio/MIDI Settings** before enabling the microphone.
+### Default and saved settings
+
+A new instance starts with LiveTrack RNNoise, MAX, Mix 100%, Attack 3 ms,
+Stereo and Soft startup. An existing project restores its saved state.
+The host's program selector can display **Default** even after you adjust a control.
+To restore one slider, double-click it. To start fresh, save your settings
+and open a new instance with the host's own preset overrides disabled.
+
+If your VST3 host supports preset import, you can also load
+[Default.vstpreset](https://raw.githubusercontent.com/LiveTrack-X/LiveTrack-RNNoise/v1.0.0/Presets/Default.vstpreset) to restore the factory state.
+It sets the model, gate, channels, startup and skin together.
+The file is optional and lives in the source archive under `Presets/`.
+The 32 presets distributed with [v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
+remain available there for existing sessions. To revert, close the host,
+restore the backed-up plug-in and project, and rescan.
 
 ## Parameters
 
@@ -658,9 +668,7 @@ needs libcurl for update checks.
 
 ## Comparing local recordings
 
-Run the commands from a source checkout. The release ZIP includes the
-manuals and presets. The Python tools live in the
-[matching source tree](https://github.com/LiveTrack-X/LiveTrack-RNNoise/tree/v0.0.1/tools).
+Run the commands from the [source ZIP](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip) or a checkout. The [comparison tools](tools/) require a local plug-in and reference audio. Use the path to your own extracted VST3 bundle in the commands below.
 
 For a direct test of the two MAX settings, use the [voice comparison
 tool](tools/compare_voice.py) with time-aligned mono 48 kHz inputs and a
@@ -733,6 +741,7 @@ plug-ins a second time.
 
 ## Building
 
+Start from the [v1.0.0 source archive](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip) or check out the matching tag.
 Use CMake 3.22 or newer, Git, and compilers for C99 and C++17. A first
 configure needs network access to fetch JUCE 7.0.12 and RNNoise v0.2.
 `CMakeLists.txt` supplies the plug-in version, editor version and ZIP
@@ -891,19 +900,29 @@ this test.
 
 ### GitHub Actions
 
-The [build workflow](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v0.0.1/.github/workflows/build.yml)
-runs on pushes to `main`, version tags matching `v*`, pull requests and
-manual dispatch. It runs the offline comparison tests, builds VST2, VST3
-and Standalone for Windows, Linux and macOS, and includes AU on macOS.
-Linux runs the native tests under Xvfb. All three platforms run the
-VST3 restart test and upload versioned ZIP artifacts.
+The [build workflow](.github/workflows/build.yml) runs on main, pull requests,
+manual runs and version tags. It checks the offline tools and ZIP layout,
+builds the platform formats, runs native tests on Linux and tests VST3
+stop and restart on all three systems. The last job checks all three
+packages together and computes `SHA256SUMS.txt`. Publishing requires a
+version tag matching `CMakeLists.txt`.
 
-Only a version tag matching the CMake version can publish the packages.
-After the test and build jobs pass, the release job runs
-[`tools/verify_release.py`](tools/verify_release.py), creates
-`SHA256SUMS.txt` and publishes the three ZIPs with the release notes.
-Branch builds can use the same ZIP names. For installation, use the
-[release downloads](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1).
+### Packaging a local Release build
+
+A full build produces JUCE targets and intermediate files in `build/`.
+With Python 3.9 or newer, run `python -B tools/package_release.py` from the
+repository root to create one native ZIP under `dist/`. Include VST2,
+Standalone and the V1 weights when building a distribution package.
+The [packer](tools/package_release.py) reads the named products from
+`build/LiveTrackRNNoise_artefacts/Release/` or the single-configuration
+equivalent. It checks the candidate before replacing a local ZIP.
+
+With one ZIP from each platform in `dist/`, run
+`python -B tools/verify_release.py dist` to check the layout, module version,
+embedded weights, preset class ID and license text against the same
+source revision. The [technical guide](docs/BUILD_AND_RELEASE.ko.md) lists
+the exact paths and compatibility tests. Use the [release downloads](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0)
+for installation. Local and CI builds can have the same filenames with different hashes.
 
 ## VST2
 
@@ -999,14 +1018,14 @@ are excluded from shipped models.
 
 ## Roadmap
 
-### Released in V1 v0.0.1
+### Released in v1.0.0
 
 - LiveTrack RNNoise and Original in one plug-in, per-band attenuation
   limits, a separate VAD gate and reported latency at 8–192 kHz.
 - Mono and stereo routing, automatic single-input selection, Soft and
   Quiet startup, On signal, manual re-arming and three editor skins.
-- Windows, macOS and Linux packages with 32 VST3 presets and checksums.
-  See [project status](STATUS.md) for the checks on the published files.
+- Separate install files, source and documentation. One factory program
+  shared by VST2 and VST3. See [project status](STATUS.md) for verification.
 
 ### Experiment notes
 

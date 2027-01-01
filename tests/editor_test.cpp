@@ -1242,8 +1242,8 @@ int main (int argc, char** argv)
 
     LiveTrackRNNoiseProcessor processor;
     check (processor.getNumPrograms() == 1 && processor.getCurrentProgram() == 0
-               && processor.getProgramName (0).isNotEmpty(),
-           "the factory program has a host-visible name");
+               && processor.getProgramName (0) == "Default" && processor.getProgramName (1).isEmpty(),
+           "the host sees one factory program named Default");
     check (processor.getLatencyTenthsMs() < 0, "no measured rate before preparation");
     processor.prepareToPlay (48000.0, 512);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());

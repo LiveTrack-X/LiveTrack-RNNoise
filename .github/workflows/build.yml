@@ -28,6 +28,7 @@ jobs:
           OPENBLAS_NUM_THREADS: "1"
         run: |
           python -m pip install --only-binary=:all: pedalboard==0.9.26 numpy==2.5.5 scipy==1.18.1 soundfile==0.14.0
+          python -B tests/package_release_test.py
           python -B tests/compare_vst3_test.py
           python -B tests/analyze_overlap_test.py
           python -B tests/compare_voice_test.py
@@ -109,84 +110,23 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then args=(xvfb-run -a "${args[@]}"); fi
           "${args[@]}"
 
-      - name: Package
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir staging
-          # JUCE artefact layout: build/LiveTrackRNNoise_artefacts/[Release/]<Format>/
-          # Copy the host-facing bundles only. Windows also produces linker files.
-          stage_product() {
-            local fmt="$1" product="$2" dir
-            for dir in "build/LiveTrackRNNoise_artefacts/Release/$fmt" "build/LiveTrackRNNoise_artefacts/$fmt"; do
-              if [ -e "$dir/$product" ]; then
-                cp -R "$dir/$product" staging/
-                return
-              fi
-            done
-            echo "Missing product: $fmt/$product" >&2
-            return 1
-          }
-          stage_product VST3 "LiveTrack RNNoise.vst3"
-          case "$RUNNER_OS" in
-            Windows)
-              stage_product VST "LiveTrack RNNoise.dll"
-              stage_product Standalone "LiveTrack RNNoise.exe" ;;
-            Linux)
-              stage_product VST "libLiveTrack RNNoise.so"
-              stage_product Standalone "LiveTrack RNNoise" ;;
-            macOS)
-              stage_product VST "LiveTrack RNNoise.vst"
-              stage_product AU "LiveTrack RNNoise.component"
-              stage_product Standalone "LiveTrack RNNoise.app" ;;
-            *) exit 1 ;;
-          esac
-          mkdir -p staging/{docs,models,thirdparty/FST}
-          cp LICENSE THIRD_PARTY_NOTICES.md RELEASE_NOTES.md staging/
-          cp thirdparty/FST/LICENSE staging/thirdparty/FST/
-          cp models/README.md staging/models/
-          cp -R Presets staging/
-          cp -R docs/images staging/docs/
-          # Keep the manual and screenshots offline. Link to the matching source
-          # revision for tests and analysis scripts that are outside the ZIP.
-          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$(git rev-parse HEAD)"
-          for doc in README.md STATUS.md docs/*.md; do
-            sed -E "s@\\]\\((\\.\\./)?(tools|tests)/@]($source_url/\\2/@g" "$doc" > "staging/$doc"
-          done
-          echo "Packaged files:"
-          find staging -maxdepth 2
-          # Archive names carry the plug-in version and a plain platform
-          # name (LiveTrackRNNoise-v0.0.1-windows.zip), never the CI
-          # runner label (windows-latest etc.), so a downloaded file
-          # says which version it is. Version source of truth is the
-          # CMake project version, same as the editor footer.
-          version=$(sed -n 's/^project(LiveTrackRNNoise VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt)
-          if [[ -z "$version" || ( "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$version" ) ]]; then
-            echo "The CMake version must be present and match any release tag."
-            exit 1
-          fi
-          case "${{ matrix.os }}" in
-            windows-*) platform=windows ;;
-            ubuntu-*)  platform=linux ;;
-            macos-*)   platform=macos ;;
-            *)         platform="${{ matrix.os }}" ;;
-          esac
-          archive="LiveTrackRNNoise-v${version}-${platform}.zip"
-          echo "ARCHIVE_NAME=${archive}" >> "$GITHUB_ENV"
-          echo "ARTEFACT_NAME=LiveTrackRNNoise-v${version}-${platform}" >> "$GITHUB_ENV"
-          (cd staging && cmake -E tar cf "../${archive}" --format=zip .)
-          ls -l "${archive}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Package and verify installation files
+        id: package
+        run: python -B tools/package_release.py
 
       - name: Upload artefact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.ARTEFACT_NAME }}
-          path: ${{ env.ARCHIVE_NAME }}
+          name: ${{ steps.package.outputs.name }}
+          path: dist/${{ steps.package.outputs.file }}
           if-no-files-found: error
+          compression-level: 0
 
   release:
-    name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Verify packages and publish version tags
     needs: [build, comparison]
     runs-on: ubuntu-latest
     steps:
@@ -204,12 +144,14 @@ jobs:
           set -euo pipefail
           python3 tools/verify_release.py artefacts
           cd artefacts
-          sha256sum LiveTrackRNNoise-"${GITHUB_REF_NAME}"-{windows,macos,linux}.zip > SHA256SUMS.txt
+          sha256sum LiveTrackRNNoise-v*-{windows,macos,linux}.zip > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
 
       - name: Attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: LiveTrack RNNoise V1 · ${{ github.ref_name }}
+          name: LiveTrack RNNoise ${{ github.ref_name }}
           files: |
             artefacts/LiveTrackRNNoise-${{ github.ref_name }}-windows.zip
             artefacts/LiveTrackRNNoise-${{ github.ref_name }}-macos.zip
@@ -217,4 +159,5 @@ jobs:
             artefacts/SHA256SUMS.txt
           body_path: RELEASE_NOTES.md
           fail_on_unmatched_files: true
+          make_latest: true
           generate_release_notes: false

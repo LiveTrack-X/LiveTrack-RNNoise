@@ -1,8 +1,10 @@
 # LiveTrack RNNoise 사용 설명서
 
-**[LiveTrack RNNoise V1 · v0.0.1 다운로드](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)** · [설치와 첫 실행](#설치와-첫-실행) · [공개 파일 검증](V1_FINAL_QA.ko.md#공개-파일-재검증) · [음질 비교](V1_FINAL_QA.ko.md)
+**[LiveTrack RNNoise v1.0.0 다운로드](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0)** · [설치와 첫 실행](#설치와-첫-실행) · [기본 설정 복원](#기본-설정-복원과-이전-프리셋) · [기술 문서와 검증](BUILD_AND_RELEASE.ko.md) · [V1 음질 비교](V1_FINAL_QA.ko.md)
 
-2027년 1월 1일 공개한 Windows x64, macOS Apple silicon, Linux x64용 파일을 기준으로 설명합니다. 이전에 철회한 빌드(`46b2879`)도 같은 버전 번호를 썼습니다. 처음 설치하거나 이전 파일을 교체할 때는 압축을 풀기 전에 [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt)와 ZIP의 해시를 비교하세요.
+처음 설치할 때는 운영체제 ZIP 하나만 받으세요. Windows에서 VST3 호스트를 사용한다면 `VST3` 폴더, VST2 호스트라면 `VST2` 폴더를 엽니다. 호스트 없이 실행하려면 `EXE` 폴더를 엽니다. 처음에는 별도 모델이나 프리셋을 받을 필요가 없습니다.
+
+이 설명서의 화면은 v1.0.0입니다. 기존 v0.0.1과 V1 가중치, 신호 처리, 기본값이 같습니다. 아래의 한국어 발성과 타건·노래 실험은 V1 개발 중에 측정한 결과입니다.
 
 [DirectPipe와 DPWIM](#directpipe와-dpwim-함께-쓰기) · [한쪽 마이크](#한쪽-마이크만-들릴-때) · [시작 잡음](#시작-순간-잡음이-들릴-때) · [모델 선택](#일반용과-시험판에서-사용하는-모델) · [소음 억제](#noise-suppression) · [게이트](#vad-gate) · [업데이트 표시](#업데이트-표시-읽기)
 
@@ -24,7 +26,7 @@ LiveTrack RNNoise는 마이크나 보컬 트랙의 배경 소음을 줄이는 �
 |---|---|
 | 이전에 받은 v0.0.3을 쓰고 있습니다 | 보관 빌드 `581f207`은 같은 학습 모델에 Mix 100%, 감쇠 15 dB, Attack 5 ms를 적용했습니다. 새 기본값과 비교할 때는 MAX와 Attack 3 ms를 확인하세요. 과거 시작 동작까지 맞추려면 현재 버전에서 Startup을 Off로 두고 비교합니다. |
 | 예전에 쓰던 프로젝트를 열었습니다 | 호스트가 저장한 설정이 우선합니다. 원하는 슬라이더만 바꾸세요. 새 빌드에서 슬라이더를 더블클릭하면 그 항목만 새 기본값으로 돌아갑니다. |
-| 프리셋으로 시작하고 싶습니다 | 호스트의 VST3 프리셋 불러오기에서 ZIP 안의 `Presets` 폴더를 열고 `MAX 100` 또는 `MAX 97`을 선택합니다. 파일명에 `Mono Auto`가 있으면 한쪽 자동 선택, `Quiet`이 있으면 긴 무음 시작, `On Signal`이 있으면 입력을 기다립니다. `Detect -84 dB`는 좌우 감지 기준, `On Signal -84 dB`는 시작 레벨을 −84 dBFS로 설정합니다. 해당 문구가 없으면 좌우 감지는 −100 dB, 시작 레벨은 `Any`입니다. 프리셋은 모델과 게이트까지 전체 설정을 바꾸므로 개인 설정은 먼저 저장하세요. |
+| v0.0.1에서 옮겼습니다 | 프로젝트에 사용한 형식을 유지하세요. VST2와 VST3 모두 내장 프로그램은 **Default** 하나입니다. [이전 프리셋과 복원 방법](#기본-설정-복원과-이전-프리셋)을 참고하세요. |
 
 마이크가 한쪽 귀에서만 들리면 **Mono → Auto L/R**로 시작하세요. 한 대만 연결했는데 **Auto L+R**이 계속 뜨면 **Auto Level**에서 −84 dB를 시험하세요. 처음에만 잡음이 들리면 **Soft + On signal**을 켜세요. **Startup pending**이 보이면 말하기 전에 **Apply**를 누르세요. 마이크가 열리기 전에도 미세한 소리가 있으면 **On signal 아래 메뉴**에서 −84 dB를 시험하세요. 첫 음절까지 가릴 수 있는 **Quiet**은 말하기 전 잠깐 기다릴 수 있을 때 권합니다.
 
@@ -81,11 +83,15 @@ Windows VST3에서 한국어 혼합 음원 48개와 시험 신호 18개를 왼�
 
 설정을 바꿀 때마다 약 0.3초 기다린 뒤 **Auto L** 또는 **Auto R**을 확인하세요. 연결한 쪽이 확실하면 해당 채널로 고정해도 됩니다. 기준은 순간 피크에 적용됩니다. 음성을 따로 증폭하지 않으며, 기준 이하의 소리를 음소거하지도 않습니다. 소리가 계속 크거나 다른 마이크가 연결돼 있다면 자동으로 구별하기 어렵습니다.
 
-- **좌우 감지만 바꾸려면** `Mono Auto Detect -84 dB MAX 100`을 씁니다. 기본 Soft로 시작하고 호스트가 처음 보낸 무음도 시작 시간에 포함합니다.
-- **좌우 감지와 시작 시점을 모두 바꾸려면** `Mono Auto Detect -84 dB On Signal -84 dB MAX 100`을 씁니다. 첫 숫자는 계속 좌우를 판단하는 Auto Level입니다. 두 번째 숫자는 채널 선택 후 처음 한 번만 쓰는 시작 레벨입니다. 각각 따로 바꿀 수 있습니다.
-- **시작 시점만 바꾸려면** `Mono Auto On Signal -84 dB MAX 100`을 씁니다. 좌우 판단은 기본 −100 dB로 유지합니다.
+**Mono → Auto L/R**을 선택한 뒤 아래처럼 조절하세요. Auto Level은 양쪽 채널의 활동을 계속 감지합니다. On signal 아래의 시작 레벨은 채널 선택 후 처음 한 번만 적용됩니다.
 
-배포 ZIP의 VST3 프리셋 32개는 전체 설정을 불러옵니다. 모델은 LiveTrack RNNoise, 게이트는 기본값, 스킨은 DirectPipe로 돌아갑니다. 원래 설정을 먼저 저장하세요. 시작 방식이 달라져 **Startup pending**이 보이면 말하기 전에 **Apply**를 누르세요. 같은 입력을 처음부터 비교할 때는 모델 상태도 같아지도록 호스트에서 오디오를 다시 준비하세요.
+| 목적 | Auto Level | On signal | 시작 레벨 |
+|---|---|---|---|
+| 비어 있는 쪽의 작은 잡음만 제외 | −84 dB | 끄기 | 사용하지 않음 |
+| 좌우 감지와 첫 신호 대기 모두 조절 | −84 dB | 켜기 | −84 dB |
+| 좌우 판정은 유지하고 시작 시점만 변경 | −100 dB | 켜기 | −84 dB |
+
+처음에는 **Soft**를 사용하고, 설정 변경 뒤 **Startup pending**이 보이면 말하기 전에 **Apply**를 누르세요. 같은 시작 구간을 비교할 때는 호스트에서 오디오를 다시 준비해 모델 상태도 초기화하세요.
 
 **빈 입력에 잡음이 있을 때**도 확인했습니다. 한국어 개발용 음성 48개에 대해 말만 있는 경우, 타건이 겹치는 경우, 타건과 클릭이 모두 겹치는 경우를 만들어 Windows VST3에서 처리했습니다. 48 kHz, 블록 512, MAX 100%, Soft, On signal 꺼짐 조건입니다. 반대쪽에 독립적으로 만든 전기 잡음을 넣고, 연결한 쪽을 직접 고정한 결과와 비교했습니다. 아래는 입력 목표가 −36 dBFS인 작은 목소리 24개에 타건이나 클릭을 섞지 않은 결과입니다.
 
@@ -179,8 +185,8 @@ Windows VST3에서 한국어 혼합 음원 48개와 시험 신호 18개를 왼�
 
 1. **Soft**로 시작해 플러그인을 열자마자 들리는 잡음과 첫 단어를 각각 확인하세요. 녹음 첫머리의 자음이 약해지면 Off와도 비교하세요.
 2. 첫 순간의 잡음이 오래 남으면 **Quiet**을 선택하고 말하기 전 **Apply**를 누르세요. 값을 바꾸는 것만으로는 진행 중인 말이 갑자기 끊기지 않습니다. 처음 열 때도 같은 방식으로 쓰려면 프로젝트 설정을 저장하세요.
-3. 호스트가 무음을 먼저 보내면 **On signal**을 켭니다. 마이크가 한쪽에만 연결돼 있으면 `Mono Auto On Signal MAX 100`을 먼저 써 보세요. 잡음이 더 길고 말하기 전 여유가 있다면 `Mono Auto Quiet On Signal MAX 100`을 씁니다. 스테레오는 이름에 `Mono Auto`가 없는 프리셋을 고르세요.
-4. 마이크가 열리기 전의 아주 작은 잡음 때문에 너무 일찍 시작되면 `Mono Auto On Signal -84 dB MAX 100`으로 비교하세요. 첫말까지 기다릴 수 있으면 `Mono Auto Quiet On Signal -84 dB MAX 100`도 시험하세요.
+3. 호스트가 무음을 먼저 보내면 **On signal**을 켜고 시작 레벨을 **Any**로 둡니다. 마이크가 한쪽에만 연결돼 있으면 **Mono → Auto L/R**, 양쪽에 다른 소리가 들어오면 **Stereo**를 선택합니다.
+4. 마이크가 열리기 전 작은 잡음 때문에 너무 일찍 시작되면 **On signal** 아래 시작 레벨을 **−84 dB**로 바꿔 보세요. 말하기 전에 여유가 있다면 **Quiet**도 비교하세요.
 5. **Quiet에서도 플러그인이 뜨기 전에 소리가 나면** 호스트의 원음 모니터, 오디오 인터페이스의 직접 모니터, 병렬 트랙과 자동 Bypass를 확인하세요. 플러그인이 처리하기 전의 경로는 자체적으로 막을 수 없습니다. 송출 중이라면 입력을 먼저 음소거하고 플러그인이 준비된 뒤 해제하세요.
 
 **정지 후 다시 재생할 때** 호스트가 VST3에 처리 중단을 알리면 다음 입력 전에 지연 큐와 모델 처리 이력, 게이트 및 한쪽 입력 감지 상태를 초기화합니다. Startup을 Off로 두어도 이전 구간의 소리가 다시 재생되지 않도록 처리 이력을 비웁니다. 호스트가 플러그인을 계속 실행한 채 재생 위치만 멈추면 필요할 때 Re-arm을 누르세요.
@@ -339,17 +345,51 @@ AVX를 지원하는 Windows·Linux x64에서는 플러그인을 불러올 때 �
 
 ## 설치와 첫 실행
 
-1. [릴리스 페이지](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)에서 운영체제 이름으로 끝나는 ZIP과 `SHA256SUMS.txt`를 받습니다. 아래 표의 명령을 다운로드 폴더에서 실행하고 해당 파일의 64자리 해시가 일치하는지 확인합니다. 영문 대소문자는 구별하지 않습니다. 다르면 설치를 멈추고 파일명과 다운로드 출처를 확인하세요.
-2. 호스트를 닫고 기존 설정과 번들을 백업합니다. 같은 플러그인 ID를 쓰는 이전 파일은 검색 경로 밖으로 옮깁니다. 압축을 풀어 **LiveTrack RNNoise.vst3 폴더 전체**를 [설치 경로](../README.md#installation)에 복사하고 호스트에서 다시 검색합니다. 마이크나 보컬 트랙의 이펙트로 추가하세요.
-3. DAW 없이 확인하려면 **Standalone**을 엽니다. **Options → Audio/MIDI Settings**에서 입출력을 고릅니다. 처음에는 피드백 방지를 위해 마이크 입력이 음소거될 수 있습니다. 헤드폰을 연결하고 출력 볼륨을 낮춘 뒤, 모니터링이 필요할 때 **Mute audio input**을 해제합니다.
+### 운영체제에 맞는 파일 고르기
 
-| 운영체제 | ZIP 해시 확인 명령 | VST3 외에 포함된 형식 |
+[릴리스 페이지](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0)에서 사용하는 운영체제의 ZIP **하나**와 [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt)를 받습니다. `Source code`는 직접 빌드하는 사람을 위한 파일입니다. 압축을 풀기 전에 다운로드 폴더에서 아래 명령을 실행해 해당 파일의 해시 64자리와 비교하세요. 영문 대소문자는 구별하지 않습니다. 값이 다르면 설치를 중단하고 버전과 출처를 확인하세요.
+
+| 설치 파일 | ZIP 해시 확인 명령 |
+|---|---|
+| [Windows x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-windows.zip) · PowerShell | `(Get-FileHash -Algorithm SHA256 .\LiveTrackRNNoise-v1.0.0-windows.zip).Hash` |
+| [macOS Apple silicon](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-macos.zip) · 터미널 | `shasum -a 256 LiveTrackRNNoise-v1.0.0-macos.zip` |
+| [Linux x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-linux.zip) · 터미널 | `sha256sum LiveTrackRNNoise-v1.0.0-linux.zip` |
+
+### Windows에서 세 폴더 중 하나 고르기
+
+| 목적 | 사용할 파일 | 할 일 |
 |---|---|---|
-| Windows x64 · PowerShell | `(Get-FileHash -Algorithm SHA256 .\LiveTrackRNNoise-v0.0.1-windows.zip).Hash` | VST2 `.dll`, 독립 실행 `.exe` |
-| macOS Apple silicon · 터미널 | `shasum -a 256 LiveTrackRNNoise-v0.0.1-macos.zip` | AU `.component`, VST2 `.vst`, 독립 실행 `.app` |
-| Linux x64 · 터미널 | `sha256sum LiveTrackRNNoise-v0.0.1-linux.zip` | VST2 `.so`, 독립 실행 파일 |
+| VST3를 지원하는 방송 앱이나 DAW | `VST3\LiveTrack RNNoise.vst3` | **폴더 전체**를 `C:\Program Files\Common Files\VST3\`에 복사합니다. 안의 `Contents` 폴더를 그대로 둡니다. |
+| VST2를 지원하는 호스트 | `VST2\LiveTrack RNNoise.dll` | DLL을 해당 앱의 VST2 검색 폴더에 복사합니다. 호스트 설정에서 검색 경로를 확인하세요. |
+| 호스트 없이 소리 시험 | `EXE\LiveTrack RNNoise.exe` | 압축을 푼 폴더에서 직접 실행합니다. 호스트에 플러그인을 설치하는 과정은 없습니다. |
 
-Windows 배포 파일에는 코드 서명이 없고 macOS용 파일은 공증을 받지 않았습니다. 실제 방송 전에는 방송 앱의 최종 출력을 비공개로 녹음해 첫 음절, 작은 말과 타건, 고음과 끝음을 확인하세요. 이전 버전으로 돌아가려면 호스트를 닫고 새 번들을 검색 경로 밖으로 옮긴 후 백업한 번들과 프로젝트 설정을 복원하고 다시 스캔합니다.
+두 형식을 모두 지원하면 VST3부터 사용하세요. 이전 프로젝트가 VST2로 저장돼 있으면 VST2를 유지하세요. 호스트에 따라 두 형식을 다른 플러그인으로 저장합니다.
+
+### macOS와 Linux에서 고르기
+
+| 환경 | 형식과 설치 위치 |
+|---|---|
+| macOS Apple silicon | `VST3/LiveTrack RNNoise.vst3` → `~/Library/Audio/Plug-Ins/VST3/`. AU는 `AU/LiveTrack RNNoise.component` → `~/Library/Audio/Plug-Ins/Components/`. VST2는 `VST2/LiveTrack RNNoise.vst` → `~/Library/Audio/Plug-Ins/VST/`. 각 번들을 통째로 복사합니다. |
+| Linux x64 | `VST3/LiveTrack RNNoise.vst3` 폴더 전체를 `~/.vst3/`에 복사합니다. VST2는 `VST2/libLiveTrack RNNoise.so`를 호스트의 VST2 검색 경로에 복사합니다. |
+| 단독 실행 | macOS는 `Standalone/LiveTrack RNNoise.app`, Linux는 `Standalone/LiveTrack RNNoise`를 엽니다. |
+
+### 교체와 첫 녹음
+
+1. 방송을 마치고 호스트를 닫습니다. 프로젝트와 기존 플러그인을 백업하고, 이전 파일은 검색 경로 밖으로 옮기세요. 같은 플러그인이 여러 경로에 있으면 예전 버전이 열릴 수 있습니다.
+2. 위 표에서 고른 파일이나 번들을 복사하고 호스트에서 플러그인을 다시 검색합니다. 마이크나 보컬 트랙에 **LiveTrack RNNoise**를 추가한 뒤 하단에 **v1.0.0**이 표시되는지 확인하세요.
+3. 단독 실행 시 헤드폰을 쓰고 볼륨을 낮춘 상태에서 **Options → Audio/MIDI Settings**로 입출력을 고릅니다. 피드백 방지를 위해 입력이 음소거돼 있으면 모니터링이 필요할 때 **Mute audio input**을 해제하세요. 송출 앱에서 받을 입력 경로도 별도로 확인합니다.
+4. 방송 앱의 최종 출력을 비공개로 녹음합니다. 첫 음절과 작은 말, 말과 타건이 겹치는 구간, 노래의 고음과 끝음을 확인하세요. 되돌릴 때는 호스트를 닫고 새 파일을 검색 경로 밖으로 옮긴 뒤 백업한 번들과 프로젝트를 복원하고 다시 검색합니다.
+
+Windows 실행 파일은 코드 서명이 없으며 macOS용 파일은 공증을 받지 않았습니다. 설치 경로와 동작을 먼저 확인하고 송출 중에는 교체하지 마세요.
+
+### 기본 설정 복원과 이전 프리셋
+
+VST2와 VST3의 내장 프로그램은 **Default** 하나입니다. **Model** 메뉴는 소음 억제 가중치를 선택합니다. 두 모델 모두 설치 파일에 들어 있습니다.
+
+- **슬라이더 한 개만 복원**하려면 해당 슬라이더를 더블클릭합니다.
+- **전체 초기값**을 확인하려면 현재 상태를 저장하고 호스트의 자동 프리셋 적용을 끈 다음 새 인스턴스를 여세요. 프로그램 이름이 Default로 보여도 호스트가 저장한 값은 다를 수 있습니다.
+- **VST3에서 전체 상태를 복원**할 때는 [Default.vstpreset](https://raw.githubusercontent.com/LiveTrack-X/LiveTrack-RNNoise/v1.0.0/Presets/Default.vstpreset) 하나를 내려받아 호스트의 프리셋 불러오기로 엽니다. 모델, 게이트, 채널, 시작 방식과 스킨이 함께 돌아갑니다. VST2와 EXE에서는 이 파일이 필요 없습니다.
+- [v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)의 기존 프리셋은 계속 사용할 수 있습니다. **Startup pending**이 뜨면 말하기 전에 **Apply**를 누르세요. [이전 설정을 불러온 검사 결과](BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사)를 참고하세요.
 
 ## DirectPipe와 DPWIM 함께 쓰기
 
@@ -364,9 +404,11 @@ LiveTrack RNNoise의 **Auto L/R**은 한쪽 마이크를 감지하는 기능입�
 
 ### DirectPipe에 추가하기
 
-1. DirectPipe의 **+ Add Plugin → Built-in** 목록을 확인합니다. **LiveTrack RNNoise**가 있으면 해당 항목을 추가하고 **Edit**을 누릅니다. 이 경우 같은 효과를 따로 설치하거나 다시 검색할 필요가 없습니다.
-2. 목록에 없다면 [설치와 첫 실행](#설치와-첫-실행)에 따라 VST3를 설치하고 플러그인 목록에서 검색한 뒤 **+ Add Plugin**에서 LiveTrack RNNoise를 골라 추가합니다. **Edit**으로 창을 엽니다. [DirectPipe v4.5.6 빠른 시작](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/QUICKSTART.md)의 6단계가 이 방식입니다.
-3. **Auto**로 만든 체인에는 별도의 **Noise Removal (RNNoise)**이 들어갈 수 있습니다. LiveTrack V1의 효과를 확인할 때는 소음 억제기를 하나만 켜고 첫 자음과 말끝을 비교하세요.
+1. 현재 체인에 **LiveTrack RNNoise**가 있는지 먼저 확인합니다. 이미 있다면 **Edit**으로 열어 버전을 확인하세요. **Noise Removal (RNNoise)**이 함께 있다면 한 번에 소음 억제기 하나만 켜고 비교합니다.
+2. [DirectPipe v4.5.6](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/QUICKSTART.md)에서 별도 VST3를 사용할 때는 [설치와 첫 실행](#설치와-첫-실행)에 따라 복사하고 검색한 뒤 **+ Add Plugin**으로 추가합니다. 이 버전에서 Auto를 만들면 내장 **Noise Removal**이 들어갈 수 있습니다.
+3. **+ Add Plugin → Built-in**에 LiveTrack RNNoise가 표시되는 버전은 동봉된 항목도 쓸 수 있습니다. [DirectPipe 개발판의 Auto 구성](https://github.com/LiveTrack-X/DirectPipe/blob/f3a6b8122dd21574bc3a91787f61a63770febce6/host/Source/Audio/VSTChain.cpp#L689-L710)은 처음 만들거나 초기화할 때 동봉된 LiveTrack을 사용할 수 있으면 선택합니다. 지원하지 않는 환경에서는 Noise Removal을 씁니다. 저장된 Auto 슬롯을 열면 저장했던 체인이 복원됩니다.
+
+동봉 버전과 따로 설치한 버전은 다를 수 있습니다. [해당 개발판의 Windows·macOS 빌드](https://github.com/LiveTrack-X/DirectPipe/blob/f3a6b8122dd21574bc3a91787f61a63770febce6/tools/cmake/BundledVst3.cmake#L74-L85)는 v0.0.1을 지정합니다. LiveTrack RNNoise v1.0.0을 설치해도 DirectPipe 동봉 파일은 바뀌지 않습니다. 외부 VST3로 교체했다면 편집기 하단의 버전과 활성화된 효과 수를 확인하세요.
 
 ### Windows에서 앱 소리를 추가할 때만
 
@@ -393,7 +435,7 @@ LiveTrack RNNoise와 Original은 모두 RNNoise로 신호를 분석하고 다시
 
 | 불러온 파일 또는 창 하단 표시 | LiveTrack RNNoise를 선택하면 쓰는 모델 |
 |---|---|
-| LiveTrack RNNoise V1 v0.0.1 | 말과 노래를 함께 학습한 v1 |
+| LiveTrack RNNoise v1.0.0 및 v0.0.1 | 말과 노래를 함께 학습한 V1 28회차 |
 | `Keys 150` | v1에서 목소리와 타건·클릭이 겹치는 구간에 가중치를 주어 미세학습한 시험 모델 |
 | `Balance 09` | v2에서 음성 보존을 강화한 미세학습 9회차 시험 모델 |
 

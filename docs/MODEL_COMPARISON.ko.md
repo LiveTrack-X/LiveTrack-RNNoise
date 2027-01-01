@@ -1,12 +1,12 @@
 # LiveTrack RNNoise 모델 비교와 검증
 
-[V1 v0.0.1 배포본](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)은 기존 V1 가중치를 유지합니다. 이 문서에서 v0.0.3은 과거 빌드 `581f207`을 가리킵니다. [최종 미세학습 비교](V1_FINAL_QA.ko.md)도 확인할 수 있습니다.
+[v1.0.0 배포본](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0)은 기존 V1 가중치를 유지합니다. 이 문서에서 v0.0.3은 과거 빌드 `581f207`을 가리킵니다. [최종 미세학습 비교](V1_FINAL_QA.ko.md)도 확인할 수 있습니다.
 
 현재 일반용 V1의 설정은 **감쇠 MAX, Mix 100%, Attack 3 ms**입니다. 목소리가 약해지면 MAX를 유지하고 Mix를 97%로 낮춰 보세요. 이 문서의 과거 비교에는 보관 빌드(100%·15 dB·5 ms)와 이전 V1 설정(95%·30 dB·3 ms)을 사용했습니다. [설정별 실험 기록](DEFAULTS.ko.md)을 함께 참고하세요.
 
 ## MAX에서 모델만 교체했을 때
 
-제품명은 V1이고 버전은 v0.0.1입니다. 아래의 v2, Hush, Orbit과 숫자는 학습 실험과 저장 지점을 구분합니다. [공개 ZIP 검증](V1_FINAL_QA.ko.md#공개-파일-재검증)에서 기본 모델이 **V1 28회차**임을 확인했습니다. 사용자가 고를 수 있는 모델은 LiveTrack RNNoise와 Original 두 가지입니다.
+기본 모델은 V1이고 플러그인 버전은 v1.0.0입니다. 아래의 v2, Hush, Orbit과 숫자는 학습 실험과 저장 지점을 구분합니다. [v0.0.1 공개 ZIP 검증](V1_FINAL_QA.ko.md#공개-파일-재검증)과 [v1.0.0 호환성 검사](BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사)에서 기본 모델이 **V1 28회차**임을 확인했습니다. 사용자가 고를 수 있는 모델은 LiveTrack RNNoise와 Original 두 가지입니다.
 
 [시작 무음을 적용한 무선 키보드 비교](WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교)에서는 V1과 Orbit 11의 MAX 100%·97%, V1에서 선택한 Original, 같은 V1에서 복원한 이전 설정과 werman 기본값을 구분했습니다. [최종 미세학습 비교](V1_FINAL_QA.ko.md#작은-말과-장치음이-겹칠-때)에서는 다른 문장과 기계식 키보드를 사용했습니다. 아래는 두 검사보다 앞선 모델과 빌드 기록입니다.
 
