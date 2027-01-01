@@ -23,3 +23,12 @@
 Download one ZIP for your system. Both models are included. Copy the **entire** `LiveTrack RNNoise.vst3` folder to your [plug-in folder](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/main/README.md#installation) and rescan. To run without a host, open `EXE` on Windows or `Standalone` on macOS and Linux.
 
 [설치 파일 확인 / SHA-256](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt)
+
+<details>
+<summary>응용 개발용 파일과 연동 방법 / Developer resources</summary>
+
+- [v1.0.0 소스 ZIP · 가중치와 호환 패치 포함](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip) · [V1 가중치만 받기 (.bin)](https://raw.githubusercontent.com/LiveTrack-X/LiveTrack-RNNoise/v1.0.0/models/livetrack_rnnoise_model.bin)
+- [앱 연동 및 빌드 방법](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/main/docs/BUILD_AND_RELEASE.ko.md#응용-프로그램에-v1-연동하기) · [C++ 예제](https://raw.githubusercontent.com/LiveTrack-X/LiveTrack-RNNoise/main/examples/v1_smoke.cpp) · [모델 사양과 SHA-256](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/main/models/README.md)
+- V1을 앱에서 직접 실행하려면 소스 ZIP의 CMake 구성으로 `rnnoise`를 빌드하세요. 기본 RNNoise v0.2는 이 가중치를 불러올 수 없습니다.
+
+</details>

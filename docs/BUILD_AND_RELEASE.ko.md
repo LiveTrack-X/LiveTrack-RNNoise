@@ -52,6 +52,38 @@ VST3 설치 단위는 바깥쪽 **LiveTrack RNNoise.vst3 폴더 전체**입니�
 | `build/` | 구성 후 생기는 의존성, 생성 헤더, 중간 파일, 테스트 실행 파일과 JUCE 결과물이 있습니다. |
 | `dist/` | 패키징 도구가 검증을 통과한 운영체제 ZIP을 저장합니다. |
 
+### 응용 프로그램에 V1 연동하기
+
+- **플러그인을 불러오는 앱**에서는 [운영체제별 ZIP](#무엇을-받으면-되나요)의 VST3 등을 호스트에 연결합니다. 플러그인이 모델, 채널 처리, 리샘플링, Mix, 게이트와 시작 무음을 관리합니다. 지연 보상에는 호스트에 보고되는 값을 사용하세요.
+- **앱에서 직접 추론**하려면 [v1.0.0 소스 ZIP](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip)을 받으세요. `models/livetrack_rnnoise_model.bin`과 패치, CMake 구성이 들어 있습니다. [가중치만 받기](https://raw.githubusercontent.com/LiveTrack-X/LiveTrack-RNNoise/v1.0.0/models/livetrack_rnnoise_model.bin) · [모델 정보와 해시](../models/README.md)
+
+V1은 출력층에 네 층의 특징 1,536개를 입력합니다. 기본 RNNoise v0.2는 384개를 받아 V1 파일로 상태를 생성할 수 없습니다. 이 저장소의 [CMake 구성](../CMakeLists.txt)은 RNNoise v0.2를 내려받아 [호환 패치](../cmake/RnnoiseGainFloorPatch.cmake)를 적용합니다. 앱을 빌드할 때 이 구성의 `rnnoise` 정적 라이브러리를 사용하세요. 첫 구성에는 [빌드 도구와 네트워크](#직접-빌드하기)가 필요합니다.
+
+#### Windows x64에서 로드와 처리 확인
+
+v1.0.0 소스 ZIP을 푼 뒤 [C++ 예제 원본](https://raw.githubusercontent.com/LiveTrack-X/LiveTrack-RNNoise/main/examples/v1_smoke.cpp)을 최상위 `CMakeLists.txt` 옆에 `v1_smoke.cpp`로 저장하세요. 예제는 태그가 만들어진 후 추가되어 ZIP과 별도로 받습니다. Visual Studio 2022의 **Developer PowerShell**을 x64 대상으로 열고 그 폴더에서 실행합니다.
+
+```powershell
+$weights = 'models\livetrack_rnnoise_model.bin'
+$sha = '9d47341704189318a191c23890e5dbc9dc955cc45c09894ebcc08203f2e9b51a'
+if ((Get-FileHash $weights -Algorithm SHA256).Hash -ne $sha) { throw 'V1 model hash mismatch' }
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --target rnnoise
+cl /nologo /std:c++17 /EHsc /MD /O2 /Ibuild\_deps\rnnoise-src\include v1_smoke.cpp build\Release\rnnoise.lib /Fobuild\v1_smoke.obj /Febuild\v1_smoke.exe
+.\build\v1_smoke.exe $weights
+```
+
+[예제 코드](../examples/v1_smoke.cpp)는 마이크나 재생 장치를 열지 않고 48 kHz 모노 합성 신호 100프레임을 V1과 Original에 각각 넣습니다. `PASS`는 두 상태를 생성했고 두 출력의 평균 절대 차이가 유한한 양수라는 뜻입니다. 음질이나 플러그인 전체의 출력 일치 여부는 별도 검사 대상입니다. 신뢰할 수 있는 가중치만 사용하고 로드 전에 해시를 확인하세요. 예제 자체는 파일 크기만 검사합니다.
+
+#### 실시간 처리 시 주의사항
+
+1. 오디오 콜백 밖에서 가중치를 읽고 `rnnoise_model_from_buffer()`를 호출합니다. 반환값과 `rnnoise_create(model)`의 성공 여부를 모두 확인하세요. `rnnoise_create(nullptr)`는 Original을 선택하므로 V1이 실패하면 오류를 처리하세요.
+2. 독립된 입력 채널마다 상태를 하나씩 만들고 프레임 사이에 유지합니다. 48 kHz에서 채널당 480샘플(10 ms)을 모아 `rnnoise_process_frame()`에 전달하세요. 입력이 ±1 범위의 float이면 32,767을 곱하고, 출력은 같은 값으로 나눕니다. 반환값은 음성 확률이며 처리된 샘플은 출력 버퍼에 기록됩니다.
+3. 종료할 때 모든 상태를 `rnnoise_destroy()`로 해제한 뒤 `rnnoise_model_free()`를 호출하고 마지막에 가중치 버퍼를 해제합니다.
+4. 프레임 길이 10 ms와 완성된 플러그인의 기본 지연 30 ms는 다릅니다. 직접 연동하면 버퍼링, 샘플레이트 변환과 게이트 등을 앱에서 구성하고 전체 지연을 측정하세요. 구현은 [DenoiseEngine.cpp](../Source/DenoiseEngine.cpp)와 [PluginProcessor.cpp](../Source/PluginProcessor.cpp)를 참고하세요.
+
+배포 전 [라이선스](../LICENSE), [외부 구성 요소 고지](../THIRD_PARTY_NOTICES.md), [학습 데이터 출처](../README.md#training-datasets)를 확인하세요.
+
 ### 직접 빌드하기
 
 태그 `v1.0.0`의 소스 ZIP을 풀고 `CMakeLists.txt`가 있는 위치에서 시작합니다. CMake 3.22 이상, Git, C99와 C++17을 지원하는 컴파일러가 필요합니다. 첫 구성에서 JUCE 7.0.12와 RNNoise v0.2를 내려받으므로 네트워크가 필요합니다. Windows에서는 Visual Studio 2022의 C++ 데스크톱 개발 도구를 사용합니다. macOS와 Linux의 필수 패키지 및 명령은 [OS별 빌드 안내](../README.md#building)를 참고하세요.

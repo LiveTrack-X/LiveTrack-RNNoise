@@ -21,6 +21,13 @@ The [final evaluation](../docs/V1_FINAL_QA.ko.md) compared single-teacher and
 multi-teacher models. V1 remains the default. Those candidates and the earlier
 [development builds](../docs/MODEL_COMPARISON.ko.md) are outside the release.
 
+## Using V1 in an application
+
+Use the patched `rnnoise` target from the [v1.0.0 source ZIP](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip).
+Stock RNNoise v0.2 cannot create a state with these 1,536-input weights.
+See the [integration guide](../docs/BUILD_AND_RELEASE.ko.md#응용-프로그램에-v1-연동하기)
+and [C++ example](../examples/v1_smoke.cpp) for loading, frame processing and cleanup.
+
 ## If a model is unavailable
 
 - A source build with a missing or empty blob defaults to **Original**.
