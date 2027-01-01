@@ -31,6 +31,32 @@ selection process. This packaging update makes no new audio-quality claim.
 Windows files are unsigned and the macOS build is not notarized.
 Check your own routing and latency before broadcasting.
 
+### Public download verification
+
+On January 2, 2027 KST we downloaded all three platform ZIPs and
+[SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/SHA256SUMS.txt) from
+[GitHub Releases](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0). Each ZIP matched the checksum list,
+GitHub's asset digest and the ZIP produced by [the tag build](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/53185831567)
+at [68c51bc](https://github.com/LiveTrack-X/LiveTrack-RNNoise/commit/68c51bc25ae721b31b9d1f5d7ba940a34c6af29d). All ten native modules
+contain the same V1 weights. Each platform passed VST3 stop and restart
+in CI. The Windows binaries report 1.0.0 in their file and product versions.
+
+| Platform | Binaries | ZIP SHA-256 |
+|---|---:|---|
+| [Windows x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-windows.zip) | 3 | `1088d2bbbf4774c72f37d87cf6bf30e122bfc389183a362bfa6d1a7e33af12ff` |
+| [macOS Apple silicon](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-macos.zip) | 4 | `1629e34c8ea81aff8599fb6727ac2556876789099548e68a8f6be2c43331e972` |
+| [Linux x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-linux.zip) | 3 | `b5ff36a4da182cfb42e496296e667cf9fc4e24d8f898b114e3660356f2efcc22` |
+
+Both GitHub source archives matched all 89 tracked files at the tag.
+The source ZIP also passed a clean Windows build, 13 native tests, the
+VST3 restart test and local ZIP creation. No compiled plug-ins or
+standalone executables ship in those source archives.
+
+The [compatibility checks](#compatibility-with-v001) were repeated with
+the downloaded Windows plug-ins. Testing used an offline host, without
+opening the microphone or installing the binaries. The macOS and Linux
+results cover automated builds, VST3 restart tests and archive checks.
+
 ## V1 · v0.0.1
 
 **[v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)** was published on January 1, 2027.
