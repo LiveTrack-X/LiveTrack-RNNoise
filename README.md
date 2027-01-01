@@ -11,18 +11,27 @@
 **V1 v0.0.1**에는 기존 LiveTrack 모델과 비교용 Original이 들어 있습니다.
 기본값은 **MAX · Mix 100% · Attack 3 ms**이며 48 kHz에서 플러그인 지연은 **30 ms**입니다.
 
-[한국어 사용 설명서](docs/USER_GUIDE.ko.md) · [설치 방법](docs/USER_GUIDE.ko.md#설치와-첫-실행) · [음질 비교](docs/V1_FINAL_QA.ko.md) · [공개 파일 검증](docs/V1_FINAL_QA.ko.md#공개-파일-재검증)
+[한국어 사용 설명서](docs/USER_GUIDE.ko.md) · [설치 방법](docs/USER_GUIDE.ko.md#설치와-첫-실행) · [노래 비교 영상](#singing-demo) · [음질 비교](docs/V1_FINAL_QA.ko.md) · [공개 파일 검증](docs/V1_FINAL_QA.ko.md#공개-파일-재검증)
 
 Noise suppression for speech and singing. Each ZIP includes VST3, VST2,
 a standalone app and 32 VST3 presets. The Apple silicon ZIP also includes AU.
 New instances use **LiveTrack RNNoise · MAX · Mix 100% · Attack 3 ms**.
 Default plug-in latency is **30 ms at 48 kHz**.
 
-[Installation](#installation) · [DirectPipe and DPWIM](#directpipe-and-dpwim) · [Controls](#parameters) · [Latency](#latency) · [Updates](#updates) · [Release checks](STATUS.md) · [Build from source](#building)
+[Installation](#installation) · [Singing demo](#singing-demo) · [DirectPipe and DPWIM](#directpipe-and-dpwim) · [Controls](#parameters) · [Latency](#latency) · [Updates](#updates) · [Release checks](STATUS.md) · [Build from source](#building)
 
 **같은 버전 번호를 쓴 철회 빌드가 있습니다.** 기존 파일을 교체하기 전에
 [ZIP의 SHA-256](docs/USER_GUIDE.ko.md#설치와-첫-실행)을 확인하세요.
 A withdrawn build used the same number. Verify the ZIP before replacing an older copy.
+
+## Singing demo
+
+**0:00** Original RNNoise → **0:13** LiveTrack RNNoise V1 · 노래 / Vocals [이설이 (CHZZK)](https://chzzk.naver.com/live/a4e95e25be2bf9898a8c33e0dd6399b7)
+
+같은 구절을 두 번 들려드립니다. **0:10**과 **0:23**에서 고음이 끝까지 이어지는지 들어보세요.<br>
+The same phrase plays twice. Listen at **0:10** and **0:23** to compare how long the high note lasts.
+
+https://github.com/user-attachments/assets/fbce5b9c-aee7-4753-b01c-80156506b5ec
 
 ## DirectPipe and DPWIM
 
