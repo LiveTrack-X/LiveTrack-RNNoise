@@ -113,14 +113,45 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p staging
+          mkdir staging
           # JUCE artefact layout: build/LiveTrackRNNoise_artefacts/[Release/]<Format>/
-          for fmt in VST VST3 AU Standalone; do
+          # Copy the host-facing bundles only. Windows also produces linker files.
+          stage_product() {
+            local fmt="$1" product="$2" dir
             for dir in "build/LiveTrackRNNoise_artefacts/Release/$fmt" "build/LiveTrackRNNoise_artefacts/$fmt"; do
-              if [ -d "$dir" ]; then
-                cp -R "$dir"/. staging/
+              if [ -e "$dir/$product" ]; then
+                cp -R "$dir/$product" staging/
+                return
               fi
             done
+            echo "Missing product: $fmt/$product" >&2
+            return 1
+          }
+          stage_product VST3 "LiveTrack RNNoise.vst3"
+          case "$RUNNER_OS" in
+            Windows)
+              stage_product VST "LiveTrack RNNoise.dll"
+              stage_product Standalone "LiveTrack RNNoise.exe" ;;
+            Linux)
+              stage_product VST "libLiveTrack RNNoise.so"
+              stage_product Standalone "LiveTrack RNNoise" ;;
+            macOS)
+              stage_product VST "LiveTrack RNNoise.vst"
+              stage_product AU "LiveTrack RNNoise.component"
+              stage_product Standalone "LiveTrack RNNoise.app" ;;
+            *) exit 1 ;;
+          esac
+          mkdir -p staging/{docs,models,thirdparty/FST}
+          cp LICENSE THIRD_PARTY_NOTICES.md RELEASE_NOTES.md staging/
+          cp thirdparty/FST/LICENSE staging/thirdparty/FST/
+          cp models/README.md staging/models/
+          cp -R Presets staging/
+          cp -R docs/images staging/docs/
+          # Keep the manual and screenshots offline. Link to the matching source
+          # revision for tests and analysis scripts that are outside the ZIP.
+          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$(git rev-parse HEAD)"
+          for doc in README.md STATUS.md docs/*.md; do
+            sed -E "s@\\]\\((\\.\\./)?(tools|tests)/@]($source_url/\\2/@g" "$doc" > "staging/$doc"
           done
           echo "Packaged files:"
           find staging -maxdepth 2
@@ -156,7 +187,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, comparison]
     runs-on: ubuntu-latest
     steps:
       # Checkout so body_path (RELEASE_NOTES.md) exists in the workspace.
@@ -167,9 +198,23 @@ jobs:
           path: artefacts
           merge-multiple: true
 
+      - name: Check all three packages and write SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/verify_release.py artefacts
+          cd artefacts
+          sha256sum LiveTrackRNNoise-"${GITHUB_REF_NAME}"-{windows,macos,linux}.zip > SHA256SUMS.txt
+
       - name: Attach to GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          files: artefacts/*.zip
+          name: LiveTrack RNNoise V1 · ${{ github.ref_name }}
+          files: |
+            artefacts/LiveTrackRNNoise-${{ github.ref_name }}-windows.zip
+            artefacts/LiveTrackRNNoise-${{ github.ref_name }}-macos.zip
+            artefacts/LiveTrackRNNoise-${{ github.ref_name }}-linux.zip
+            artefacts/SHA256SUMS.txt
           body_path: RELEASE_NOTES.md
-          generate_release_notes: true
+          fail_on_unmatched_files: true
+          generate_release_notes: false

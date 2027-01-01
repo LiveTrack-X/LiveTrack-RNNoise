@@ -2,11 +2,12 @@
 
 Last updated: 2027-01-01
 
-## V1 · v0.0.1 development status
+## V1 · v0.0.1
 
-Earlier releases and tags were withdrawn. V1 uses version **v0.0.1**.
-The same number appeared on a withdrawn build at `46b2879`. Identify
-local builds by their revision and hash. No new release is published.
+The [V1 release](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
+retains the original LiveTrack V1 weights. The same version number
+appeared on a withdrawn build at `46b2879`. Use the archive hashes in
+`SHA256SUMS.txt` on the release page to identify the current packages.
 
 The [final V1 comparison](docs/V1_FINAL_QA.ko.md) retained the existing
 weights after five 2,048-step runs. The selected student fell short of
@@ -322,7 +323,7 @@ needs a listening check.
   roughly neutral (overall SNR male 9.67 → 9.53 dB, female
   12.98 → 12.63 dB); keyboard pause RMS −51.6 → −58.2 dBFS and
   click pause RMS −52.6 → −56.3 dBFS with talk SI-SDR maintained.
-  Listening confirmation by ear is still the release gate.
+  These measurements do not establish listener preference.
 - Later experiments (see README roadmap): loss-function γ tuning.
   RNNoise-Ex feature extension was evaluated, performed worse, and
   has been dropped.
@@ -430,5 +431,5 @@ for the measurements and the checks against the archived v0.0.3 binary.
 - [Continuous integration for the editor redesign](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51902861467)
   passed on Windows, Ubuntu and macOS. Current development continues
   on `main`.
-- Listening feedback using the embedded model in the intended host is
-  pending. A replacement model is pending selection and listening validation.
+- The V1 comparison is complete. No student model was selected for
+  deployment. Listening in the intended host remains a separate check.

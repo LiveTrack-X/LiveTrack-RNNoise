@@ -1,6 +1,6 @@
 # werman과 LiveTrack RNNoise 기본값 비교
 
-2026-12-29 · Windows x64 VST3 · 개발 중인 V1 v0.0.1
+2026-12-29 · Windows x64 VST3 · V1 v0.0.1 배포 전 측정 · [최종 비교](V1_FINAL_QA.ko.md)
 
 현재 V1의 새 인스턴스는 **MAX · Mix 100% · Attack 3 ms**입니다. 목소리가 약해지면 **MAX를 유지하고 Mix만 97%**로 바꿔 보세요. [타건 억제와 음성 보존의 관계](DEFAULTS.ko.md)
 
@@ -745,4 +745,4 @@ Windows VST3 번들과 단일 파일은 44.1·48·96 kHz 각각에서 모노 64�
 | V1 GRU 가중치 정렬 VST3 | `8bc9203593f591aaceadb14955d3a1cc7ac454f818b3899f6f6973a176a6e7b8` |
 | V1 960점 FFT 최적화 VST3 | `aa13852d9951aececdab08a9aa3b180b3601599d02e3803857d0ed99ef264268` |
 
-이전에도 v0.0.1 번호를 사용한 빌드가 있었습니다. 새 V1은 개발 중이므로 버전 번호와 함께 모델과 파일의 해시를 확인하세요. 직접 빌드하면 도구와 환경에 따라 바이너리 해시가 달라질 수 있습니다.
+이전에도 v0.0.1 번호를 사용한 빌드가 있었습니다. 배포 파일은 [릴리스 페이지](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)의 `SHA256SUMS.txt`로 확인합니다. 직접 빌드하면 도구와 환경에 따라 바이너리 해시가 달라질 수 있습니다.

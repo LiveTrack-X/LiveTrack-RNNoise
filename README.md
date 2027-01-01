@@ -1,11 +1,18 @@
 # LiveTrack RNNoise
 
-**V1 · v0.0.1 · In development.** Earlier release files and tags were
-withdrawn. This version is being evaluated locally and has no published
-release. Use the build instructions below for the current source.
+**[LiveTrack RNNoise V1 · v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)**
 
-Noise suppression for singing voices, as a VST2 / VST3 (and AU /
-Standalone where supported) plug-in.
+[Windows x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/LiveTrackRNNoise-v0.0.1-windows.zip)
+· [macOS Apple silicon](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/LiveTrackRNNoise-v0.0.1-macos.zip)
+· [Linux x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/LiveTrackRNNoise-v0.0.1-linux.zip)
+· [SHA-256](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt)
+
+방송 말소리와 노래를 위한 소음 억제 플러그인입니다. 운영체제에 맞는 ZIP을 풀고
+**LiveTrack RNNoise.vst3 폴더 전체**를 [플러그인 경로](#installation)에 복사하세요.
+기본값은 전용 V1 모델, MAX, Mix 100%, Attack 3 ms입니다.
+
+Noise suppression for speech and singing. Each ZIP includes VST3, VST2,
+Standalone and 32 optional VST3 presets. The macOS ZIP also includes AU.
 
 [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · Installation, control roles,
 and tuning for speech, singing, and live monitoring.
@@ -209,9 +216,9 @@ retrains RNNoise and ships both models for direct A/B comparison:
 
 ## Design goals
 
-The retraining and the plug-in around it target the following. A/B
-measurements against Original are summarised in [STATUS.md](STATUS.md)
-and the release notes; listening judgement remains the final gate.
+The retraining and the plug-in around it target the following. See
+[STATUS.md](STATUS.md) and the [V1 evaluation](docs/V1_FINAL_QA.ko.md)
+for comparisons against Original. Check the sound in your own host.
 
 - **Stronger keyboard-noise removal** — keyboard/typing noise is a
   priority noise type in the training mix, so the retrained model is
@@ -243,11 +250,21 @@ gate; see Parameters).
 
 ## Installation
 
-Use a local build (see [Building](#building)). Extract the ZIP if
-applicable, then copy the VST3 bundle to the appropriate host folder.
-Keep only one copy with the same plug-in ID. A withdrawn build also
-used version 0.0.1, so check the source revision or binary checksum
-before replacing a local file and rescan the plug-in in the host.
+Download the [V1 release](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
+or [build from source](#building). A withdrawn build also used 0.0.1.
+Compare the ZIP's SHA-256 with `SHA256SUMS.txt` on the release page.
+The editor checks the version number only, so it cannot distinguish
+two builds with the same number.
+
+1. Close the host and back up the old bundle and your project settings.
+2. Extract the ZIP and copy the entire **LiveTrack RNNoise.vst3** bundle
+   to the folder below. Keep only one copy with the same plug-in ID.
+3. Rescan in the host and load the effect on the microphone or vocal track.
+   VST3 hosts with preset import can load an optional `.vstpreset` from
+   `Presets/`. Save your settings first because each preset recalls a full state.
+4. Check quiet speech and typing in a private recording before going live.
+   The Windows binaries are unsigned. The macOS build is for Apple silicon
+   and has not been notarized.
 
 | OS | VST3 location |
 |---|---|
@@ -638,8 +655,7 @@ background and shows whether an update is available in the footer
 (next to "Created by LiveTrack" and the version). The check never
 blocks audio; if it fails (for example while offline), the footer simply
 says the check was unavailable. On Linux this needs libcurl at build
-time (see below). The check is also unavailable while there is no
-published release. This does not interrupt processing.
+time (see below). The comparison uses the published version number.
 
 ## Building
 
@@ -798,8 +814,9 @@ and macOS** (matrix: `windows-latest`, `ubuntu-latest`, `macos-15`; AU
 and Standalone are included where the platform supports them) on every
 push/PR, runs the engine and editor tests on Linux (under Xvfb) and the
 VST3 restart test on all three systems, then uploads versioned per-OS zip artefacts
-(`LiveTrackRNNoise-v<version>-<platform>.zip`). Pushing a `v*` tag
-additionally creates a GitHub release with those zips attached.
+(`LiveTrackRNNoise-v<version>-<platform>.zip`). A matching version tag
+publishes the three ZIPs and `SHA256SUMS.txt` after the comparison tests
+and platform builds pass.
 
 ## VST2
 
@@ -854,12 +871,10 @@ speech/singing mix, following the upstream RNNoise training pipeline:
    [models/README.md](models/README.md)). Replacing the model is a
    blob swap plus rebuild; no code changes.
 
-Acceptance criteria for a model release are listening tests against the
-Original model: talk quality must not regress, while keyboard-noise
-removal must improve and singing artefacts (long tones, vibrato) and
-high-harmonic damage on female voices must reduce. A/B measurements for
-the first model are summarised in [STATUS.md](STATUS.md) and the
-release notes; listening judgement remains the final gate.
+V1 retains the existing LiveTrack model. We evaluated the new weights on
+speech, typing, clicks, sustained notes, vibrato and high harmonics.
+The [final comparison](docs/V1_FINAL_QA.ko.md) explains the trade-offs.
+We did not measure listener preference or test a live broadcast chain.
 
 ## Training datasets
 
