@@ -28,8 +28,8 @@ A withdrawn build used the same number. Verify the ZIP before replacing an older
 
 **0:00** Original RNNoise → **0:13** LiveTrack RNNoise V1 · 노래 / Vocals [이설이 (CHZZK)](https://chzzk.naver.com/live/a4e95e25be2bf9898a8c33e0dd6399b7)
 
-같은 구절을 두 번 들려드립니다. **0:10**과 **0:23**에서 고음이 끝까지 이어지는지 들어보세요.<br>
-The same phrase plays twice. Listen at **0:10** and **0:23** to compare how long the high note lasts.
+**소리를 켜고** 같은 구절을 두 번 들어보세요. **0:10**과 **0:23**에서 고음이 끝까지 이어지나요?<br>
+**Unmute the video** to hear the same phrase twice. Compare how long the high note lasts at **0:10** and **0:23**.
 
 https://github.com/user-attachments/assets/fbce5b9c-aee7-4753-b01c-80156506b5ec
 
