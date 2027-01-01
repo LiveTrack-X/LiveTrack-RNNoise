@@ -15,6 +15,10 @@
 | 직접 빌드하거나 문서를 오프라인으로 읽기 | [Source code (zip)](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip) | 태그의 소스, 모델, 라이선스, 테스트, 도구, README와 `docs/`. GitHub의 `tar.gz`도 같은 태그를 가리킵니다. |
 | VST3 초기값 불러오기 | [Default.vstpreset](https://raw.githubusercontent.com/LiveTrack-X/LiveTrack-RNNoise/v1.0.0/Presets/Default.vstpreset) | 첫 실행과 같은 상태로 복원하는 선택 파일입니다. 소스 ZIP의 `Presets/`에도 있습니다. |
 
+### 응용 개발용 ZIP
+
+[LiveTrackRNNoise-v1.0.0-developer.zip](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-developer.zip)은 앱에서 V1을 직접 실행할 때 쓰는 독립 패키지입니다. 압축을 풀고 [개발용 README](../developer/README.md)에 따라 CMake로 빌드하세요. V1 가중치와 RNNoise 원본 소스, 호환 패치, 예제가 모두 포함됩니다. 개발용 ZIP의 SHA-256은 [릴리스](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v1.0.0)의 **응용 개발용 ZIP** 항목에서 확인하세요.
+
 ### Windows 설치 ZIP
 
 ```text
@@ -55,7 +59,9 @@ VST3 설치 단위는 바깥쪽 **LiveTrack RNNoise.vst3 폴더 전체**입니�
 ### 응용 프로그램에 V1 연동하기
 
 - **플러그인을 불러오는 앱**에서는 [운영체제별 ZIP](#무엇을-받으면-되나요)의 VST3 등을 호스트에 연결합니다. 플러그인이 모델, 채널 처리, 리샘플링, Mix, 게이트와 시작 무음을 관리합니다. 지연 보상에는 호스트에 보고되는 값을 사용하세요.
-- **앱에서 직접 추론**하려면 [v1.0.0 소스 ZIP](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip)을 받으세요. `models/livetrack_rnnoise_model.bin`과 패치, CMake 구성이 들어 있습니다. [가중치만 받기](https://raw.githubusercontent.com/LiveTrack-X/LiveTrack-RNNoise/v1.0.0/models/livetrack_rnnoise_model.bin) · [모델 정보와 해시](../models/README.md)
+- **앱에서 직접 추론**하려면 [응용 개발용 ZIP](#응용-개발용-zip)의 `LiveTrack::V1` 타깃을 연결하세요. [모델 정보와 해시](../models/README.md)
+
+아래는 플러그인 전체 소스에서 `rnnoise` 타깃을 빌드하는 방법입니다. 개발용 ZIP을 사용한다면 [패키지 전용 빌드 명령](../developer/README.md)을 따르세요.
 
 V1은 출력층에 네 층의 특징 1,536개를 입력합니다. 기본 RNNoise v0.2는 384개를 받아 V1 파일로 상태를 생성할 수 없습니다. 이 저장소의 [CMake 구성](../CMakeLists.txt)은 RNNoise v0.2를 내려받아 [호환 패치](../cmake/RnnoiseGainFloorPatch.cmake)를 적용합니다. 앱을 빌드할 때 이 구성의 `rnnoise` 정적 라이브러리를 사용하세요. 첫 구성에는 [빌드 도구와 네트워크](#직접-빌드하기)가 필요합니다.
 

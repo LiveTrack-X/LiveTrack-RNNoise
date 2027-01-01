@@ -23,7 +23,8 @@ multi-teacher models. V1 remains the default. Those candidates and the earlier
 
 ## Using V1 in an application
 
-Use the patched `rnnoise` target from the [v1.0.0 source ZIP](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip).
+The [developer ZIP](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v1.0.0/LiveTrackRNNoise-v1.0.0-developer.zip) includes the weights, patched build, C++ example and [offline build instructions](../developer/README.md).
+Use its `LiveTrack::V1` target, or build `rnnoise` from the [full plug-in source](https://github.com/LiveTrack-X/LiveTrack-RNNoise/archive/refs/tags/v1.0.0.zip).
 Stock RNNoise v0.2 cannot create a state with these 1,536-input weights.
 See the [integration guide](../docs/BUILD_AND_RELEASE.ko.md#응용-프로그램에-v1-연동하기)
 and [C++ example](../examples/v1_smoke.cpp) for loading, frame processing and cleanup.
