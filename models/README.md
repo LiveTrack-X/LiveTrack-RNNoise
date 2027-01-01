@@ -1,43 +1,58 @@
-# Models
+# Models in LiveTrack RNNoise V1
 
-The plug-in ships with two selectable models:
+[Version 0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
+includes both models below. The plug-in needs no model download. A new
+instance selects **LiveTrack RNNoise**. A saved project restores its own selection.
 
-| Model | Source |
-|---|---|
-| Original | The stock RNNoise v0.2 model, compiled into RNNoise itself (`rnnoise_data.c` from the upstream release tarball). Always available; kept for A/B comparison. |
-| LiveTrack RNNoise (default) | A general-purpose retrained RNNoise model (speech 70 % / singing 30 % by effective voiced time, balanced male/female voices). **Included**: `livetrack_rnnoise_model.bin` (5,682,880 bytes, SHA256 `9d47341704189318a191c23890e5dbc9dc955cc45c09894ebcc08203f2e9b51a`), trained 2026-12-25, best epoch 28 (early stopping at 36), validation loss 0.0881. Specialised variants (talk / singing / female voice) may be added as further menu entries later; the embedding mechanism below generalises to one blob per variant. |
+| Model menu | Weights | Inputs to the gain and voice probability outputs |
+|---|---|---|
+| **LiveTrack RNNoise** | LiveTrack V1, epoch 28, trained on speech and singing | 1,536 values from the second convolution and all three GRUs |
+| **Original** | Xiph RNNoise v0.2, compiled from the release's `rnnoise_data.c` | 384 values from the final GRU |
+
+The shipped V1 file is `models/livetrack_rnnoise_model.bin` in the source tree.
+Its size is 5,682,880 bytes and its SHA-256 is
+`9d47341704189318a191c23890e5dbc9dc955cc45c09894ebcc08203f2e9b51a`.
+The plug-in and standalone binaries embed these weights. The downloaded ZIP
+has its own [checksum](../docs/V1_FINAL_QA.ko.md#공개-파일-재검증).
+
+The [training record](../STATUS.md#training) describes the December 2026 run.
+Validation loss reached 0.0881 at epoch 28 and training stopped at epoch 36.
+The [final evaluation](../docs/V1_FINAL_QA.ko.md) compared single-teacher and
+multi-teacher models. V1 remains the default. Those candidates and the earlier
+[development builds](../docs/MODEL_COMPARISON.ko.md) are outside the release.
+
+## If a model is unavailable
+
+- A source build with a missing or empty blob defaults to **Original**.
+  The editor disables the LiveTrack choice when it cannot prepare that model.
+- If a preset, host or build selects **LiveTrack RNNoise** and that model is
+  unavailable on any required channel, the processor **mutes the output**.
+  It keeps the selection, even at Mix 0%. Restart audio to retry or select
+  **Original** explicitly if the engine is ready. **Bypass** passes the dry input.
+- An engine initialization failure prevents both models from processing audio.
+  See the [warning messages and recovery steps](../docs/USER_GUIDE.ko.md#하단에-경고가-나타나면).
 
 ## Replacing the LiveTrack RNNoise model
 
-1. Export the retrained weights as a binary blob in the format consumed by
-   `rnnoise_model_from_buffer()` (the LPCNet/RNNoise weights-blob format
-   produced by the training toolchain).
-2. Save it as **`models/livetrack_rnnoise_model.bin`** in this repository.
-3. Rebuild. CMake detects the file at configure time, embeds it into the
-   plug-in binary (`cmake/EmbedModel.cmake` generates `LiveTrackRNNoiseModelData.h`),
-   enables the **LiveTrack RNNoise** entry in the Model selector, and makes it the
-   default selection.
-
-No code changes are needed. Without the blob, builds still succeed: the
-LiveTrack RNNoise entry is shown disabled in the editor and the engine falls back to
-the Original model (so presets/automation stay compatible between builds).
-
-> Note: `dump_rnnoise_weights.py --quantize` produces C source
-> (`rnnoise_data.c/h`) for replacing the *default* model. That is a
-> different path — this plug-in keeps the Original model intact for A/B
-> comparison and loads the retrained one from the embedded blob instead.
-> If the training pipeline only emits C source, export the binary blob as
-> well (the weights writer in the RNNoise tree, `src/write_weights.c`,
-> shows the blob layout).
+1. Export a compatible network. In the V1 toolchain,
+   `dump_rnnoise_weights.py --quantize` produced C data. The RNNoise
+   `src/write_weights.c` utility built with that data produced the binary
+   weights for `rnnoise_model_from_buffer()`. Keep the stock arrays intact
+   for **Original**.
+2. Place the nonempty binary at `models/livetrack_rnnoise_model.bin`.
+   [Configure and rebuild](../README.md#building). CMake generates
+   `LiveTrackRNNoiseModelData.h`. The processor probes the loaded weights
+   by constructing a denoiser state.
+3. Run the engine and editor tests and the [VST3 restart and model-switch
+   test](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v0.0.1/tests/vst3_restart/main.cpp). Confirm that selecting Original
+   changes the output and that switching back restores the expected result.
+   Recheck the model hash and audio quality before distributing a replacement.
 
 ## Training data licenses
 
-The dataset list, licenses, and attributions (including the required
-AI 허브 / AI Hub source attribution) are maintained in the main
-[README](../README.md#training-datasets). That table is updated to
-match the data manifest exactly before any model release; only
-datasets whose licenses allow this use may be included in a shipped
-model, and original dataset audio is never redistributed here.
+The [dataset list](../README.md#training-datasets) records sources and
+attribution for V1, including AI 허브 / AI Hub. The repository distributes
+the trained weights and excludes the original audio.
 
 | Dataset | Role | License | Attribution | In shipped model |
 |---|---|---|---|---|

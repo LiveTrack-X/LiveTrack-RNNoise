@@ -193,11 +193,11 @@ same way as in werman/noise-suppression-for-voice. See
 
 ## werman/noise-suppression-for-voice
 
-The parameter scheme (VAD Threshold, VAD Grace Period, Retroactive VAD
-Grace Period, Mix), their ranges/defaults, and the general gate/queue
-behaviour follow the original RNNoise VST plug-in,
-[werman/noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice),
-licensed under GPL-3.0. LiveTrack RNNoise's implementation was written
-independently; no code was copied. Deliberate differences (gate floor
-instead of hard mute, non-48 kHz resampling) are documented in the
-README.
+The VAD Threshold, VAD Grace Period, Retroactive VAD Grace Period and
+Mix controls, along with the gate and queue design, draw on
+[werman/noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice)
+(GPL-3.0). LiveTrack RNNoise implements these independently, without
+copying code. LiveTrack V1 defaults to a 60% voice threshold and adds
+an adjustable closed level, a separate gate switch and sample-rate
+conversion. See the [parameter reference](README.md#parameters) and
+the [comparison with werman v1.22](docs/WERMAN_COMPARISON.ko.md).

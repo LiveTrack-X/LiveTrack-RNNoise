@@ -13,7 +13,7 @@ FST is the attempt to create a bona-fide reverse-engineered header file,
 that is created without reference to the official VST SDK and without its
 developer(s) having agreed to the VST SDK license agreement.
 
-All reverse-engineering steps are documented in the [REVERSE_ENGINEERING](docs/REVERSE_ENGINEERING.md) document.
+All reverse-engineering steps are documented in the [REVERSE_ENGINEERING](https://git.iem.at/zmoelnig/FST/-/blob/647af068765b75867e3a28b4dd8991ab9ed47f7c/docs/REVERSE_ENGINEERING.md) document.
 
 ## USING
 You are free to use FST under our [LICENSE terms](#licensing).

@@ -7,17 +7,56 @@
 · [Linux x64](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/LiveTrackRNNoise-v0.0.1-linux.zip)
 · [SHA-256](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt)
 
-방송 말소리와 노래를 위한 소음 억제 플러그인입니다. 운영체제에 맞는 ZIP을 풀고
-**LiveTrack RNNoise.vst3 폴더 전체**를 [플러그인 경로](#installation)에 복사하세요.
-기본값은 전용 V1 모델, MAX, Mix 100%, Attack 3 ms입니다.
+방송 말소리와 노래의 배경 소음을 줄이는 플러그인입니다. 2027년 1월 1일 공개한
+**V1 v0.0.1**에는 기존 LiveTrack 모델과 비교용 Original이 들어 있습니다.
+기본값은 **MAX · Mix 100% · Attack 3 ms**이며 48 kHz에서 플러그인 지연은 **30 ms**입니다.
+
+[한국어 사용 설명서](docs/USER_GUIDE.ko.md) · [설치 방법](docs/USER_GUIDE.ko.md#설치와-첫-실행) · [음질 비교](docs/V1_FINAL_QA.ko.md) · [공개 파일 검증](docs/V1_FINAL_QA.ko.md#공개-파일-재검증)
 
 Noise suppression for speech and singing. Each ZIP includes VST3, VST2,
-Standalone and 32 optional VST3 presets. The macOS ZIP also includes AU.
+a standalone app and 32 VST3 presets. The Apple silicon ZIP also includes AU.
+New instances use **LiveTrack RNNoise · MAX · Mix 100% · Attack 3 ms**.
+Default plug-in latency is **30 ms at 48 kHz**.
 
-[한국어 사용 설명서](docs/USER_GUIDE.ko.md) · Installation, control roles,
-and tuning for speech, singing, and live monitoring.
+[Installation](#installation) · [DirectPipe and DPWIM](#directpipe-and-dpwim) · [Controls](#parameters) · [Latency](#latency) · [Updates](#updates) · [Release checks](STATUS.md) · [Build from source](#building)
+
+**같은 버전 번호를 쓴 철회 빌드가 있습니다.** 기존 파일을 교체하기 전에
+[ZIP의 SHA-256](docs/USER_GUIDE.ko.md#설치와-첫-실행)을 확인하세요.
+A withdrawn build used the same number. Verify the ZIP before replacing an older copy.
+
+## DirectPipe and DPWIM
+
+| 프로젝트 / Project | 어떤 때 쓰나요? / When to use it |
+|---|---|
+| [**DirectPipe**](https://github.com/LiveTrack-X/DirectPipe) · [다운로드 / Download](https://github.com/LiveTrack-X/DirectPipe/releases/latest) | 마이크에 여러 효과를 걸고 방송·통화 앱으로 보내는 실시간 플러그인 호스트입니다.<br>Host a microphone effects chain, switch presets and route audio to your streaming or call app. |
+| [**DPWIM**](https://github.com/LiveTrack-X/DPWIM) · [다운로드 / Download](https://github.com/LiveTrack-X/DPWIM/releases/latest) | Windows에서 마이크에 앱이나 데스크톱 소리를 더하고 소스별 음량과 싱크를 맞춥니다.<br>DirectPipe Windows Input Mixer is a Windows x64 VST2/VST3 effect for mixing up to four app or desktop sources with the incoming audio. |
+
+**Windows에서 마이크에만 소음 억제를 적용하려면** 마이크 → **LiveTrack RNNoise** → **DPWIM** → 방송 앱
+순서로 연결하세요. 앱 소리는 소음 억제가 끝난 뒤 합쳐집니다.
+[DirectPipe 버전별 추가 방법과 OBS 중복 방지](docs/USER_GUIDE.ko.md#directpipe와-dpwim-함께-쓰기)
+
+**For microphone-only denoising**, put LiveTrack RNNoise before DPWIM in
+[DirectPipe](https://github.com/LiveTrack-X/DirectPipe/blob/main/docs/USER_GUIDE.md)
+or another compatible Windows host. Leave **Dry Input** on in DPWIM to keep
+the processed mic. Avoid capturing the same app again in OBS.
+[DPWIM v0.3.5](https://github.com/LiveTrack-X/DPWIM/releases/tag/v0.3.5) is a
+public preview. App capture requires Windows build 20348 or later.
+
+두 프로젝트는 선택 사항입니다. 하단의 **Skin**은 색상만 바꿉니다.
+Both projects are optional. Changing **Skin** only changes the editor colours.
+
+## Quick start
+
+VST3를 직접 설치할 때는 압축을 풀어 **LiveTrack RNNoise.vst3 폴더 전체**를 [설치 경로](#installation)에
+복사하고 호스트에서 다시 검색하세요. 아래는 마이크가 오른쪽에만 연결된 설정 예시입니다.
+[처음 열었을 때의 화면](docs/images/v1-editor.png)과 비교할 수 있습니다.
 
 ![V1 with a right-hand mic, Auto R, Quiet and On signal at -84 dB](docs/images/v1-auto-right.png)
+
+On DirectPipe builds that list **LiveTrack RNNoise** under **+ Add Plugin → Built-in**,
+choose it there and click **Edit**. For the [4.5.6 release](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/QUICKSTART.md),
+install the VST3 and scan for it. **Auto** uses DirectPipe’s own Noise Removal.
+Check the chain for a second denoiser before listening.
 
 The example uses one right-hand microphone on a stereo track. The
 **Auto R** indicator confirms the right input is active. New instances
@@ -79,10 +118,14 @@ priority over the footer until the engine is available again.
 · [크게 남는 타건과 클릭 비교](docs/WERMAN_COMPARISON.ko.md#소리가-큰-타건과-클릭을-따로-보면)
 · [연속 타건·더블클릭과 직후 말소리 확인](docs/REPEATS.ko.md)
 
-**[V1 최종 미세학습과 배포 판단](docs/V1_FINAL_QA.ko.md)** · 기존 V1을 유지합니다.
-새 한국어 48문장에서 작은 말과 기계식 타건이 겹칠 때 V1은 werman 기본값보다
-글자 오류율이 3.36%p 낮았고 타건은 1.19 dB 더 남았습니다. 마우스 클릭은
-7.37 dB 더 줄였습니다. 단일·다중 교사 결과와 고음 보존, 처리 시간도 함께 확인하세요.
+### V1 음질 비교
+
+[최종 미세학습 비교](docs/V1_FINAL_QA.ko.md)에서 단일·다중 교사 후보를 평가한 뒤
+기존 V1을 유지했습니다. 한국어 48문장을 작은 목소리로 처리한 결과,
+기계식 타건이 겹치면 V1의 글자 오류율은 werman 기본값보다 3.36%p 낮았고
+타건은 1.19 dB 더 남았습니다. 클릭을 섞은 별도 시험에서는 클릭이 7.37 dB 덜 남았습니다.
+같은 플러그인에서 Original을 선택한 경우와 비교하면 V1에서 타건이 4.20 dB,
+클릭이 18.16 dB 덜 남았습니다. 녹음 환경과 발성에 따라 차이가 달라질 수 있습니다.
 
 [시작 무음이 있는 V1과 werman 기본값을 비교했습니다](docs/WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교).
 작은 한국어 말과 무선 키보드가 겹친 24문장(1,050자)에서 글자 오류는
@@ -99,11 +142,20 @@ MAX와 게이트만으로 입력 내용의 노출을 막을 수는 없습니다.
 Bypass를 켜면 처리 전 원음이 나갑니다.
 [말끝에 타건이 새는지, 첫 음절이 잘리는지 함께 확인하기](docs/WERMAN_COMPARISON.ko.md#말을-멈춘-뒤의-타건과-첫-음절을-함께-확인하려면)
 
-**Quick start.** Select LiveTrack RNNoise on the microphone track. New
-instances use **Attenuation Limit MAX, Mix 100%, Attack 3 ms**. If your
-voice sounds weak, keep MAX and compare **Mix 97%** with 100%. Saved projects
-keep their own values. Read the [measurements and compatibility
-checks](docs/DEFAULTS.ko.md) in Korean.
+### Setting up a microphone
+
+Load LiveTrack RNNoise on the microphone track. Keep Stereo for separate
+left and right signals. For a single mic on a stereo bus, try
+[Mono → Auto L/R](#a-microphone-on-only-one-side). If the host sends silence
+before opening the mic, use [Soft with On signal](#starting-from-silence).
+For weak speech, keep MAX and compare **Mix 97%** with 100%. At 97%, 3% of
+the input returns before the gate. This can bring back some typing.
+Saved projects restore their own settings.
+
+**Mute the microphone in the sending app before typing sensitive text.**
+Residual clicks can remain audible at MAX. Bypass sends the dry input.
+
+### V1 results
 
 **[Final V1 evaluation](docs/V1_FINAL_QA.ko.md) (Korean).** The current
 weights remain in place. On 48 new quiet Korean utterances mixed with
@@ -130,138 +182,60 @@ residual noise. They cannot establish listening preference. See the
 [paired measurements and limitations](docs/WERMAN_COMPARISON.ko.md)
 (Korean) or [compare your own audio locally](tools/compare_vst3.py).
 
-For a direct test of the two MAX settings, use the [voice comparison
-tool](tools/compare_voice.py) with time-aligned mono 48 kHz inputs and a
-new output folder. Install the dependencies in the [comparison guide](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법).
+The [local comparison tools](#comparing-local-recordings) let you compare
+Mix settings, Original, a candidate build or a separate werman plug-in with
+your own WAV files.
 
-```powershell
-python tools/compare_voice.py --livetrack "LiveTrack RNNoise.vst3" --voice ../voice.wav --noise ../keys.wav --out build/my-comparison --audio
-```
+## Models
 
-Open `build/my-comparison/listen.html` to compare both settings without seeing their names.
-Switch between speech alone and speech with noise at the same playback
-position. Add `--werman PATH` for a separate werman VST3 or
-`--candidate PATH` for another LiveTrack build at both Mix values.
-Omit `--audio` to save only the JSON measurements. Audio exports include
-the unprocessed speech. Keep private recordings local.
-For a 44.1 kHz source, add `--voice-source-rate 44100`.
-Use the recording rate before resampling. The input files must still be at
-48 kHz. The [band results](docs/WERMAN_COMPARISON.ko.md#어느-주파수에서-목소리가-약해지는지-확인하려면)
-help check for loss of high frequencies even when the overall
-signal-to-noise ratio improves. A 16 kHz source cannot test the upper
-two bands.
+LiveTrack uses [Xiph RNNoise](https://github.com/xiph/rnnoise) to analyze
+and reconstruct audio. **Model** selects one set of weights at a time.
 
-To separate level changes from changes in spectral shape, use
-[`compare_timbre.py`](tools/compare_timbre.py) with the original voice sample rate.
-Its optional `--polarity` check reverses only the noise stem and repeats the
-render. See the [measurement guide](docs/TIMBRE.ko.md) for the input levels,
-band limits and interpretation. The tool writes a JSON report only.
+| Choice | What runs |
+|---|---|
+| **LiveTrack RNNoise** (default) | V1 epoch 28, trained on approximately 70% speech and 30% singing by voiced time. Its output layers use 1,536 values from four layers. |
+| **Original** | Stock RNNoise v0.2 weights. Its output layers use the last GRU's 384 values. |
 
-To check rapid typing or double clicks, use
-[`compare_repeats.py`](tools/compare_repeats.py). It places the same final
-hit at the same point in speech, then adds earlier hits at two spacings.
-Inspect both the peak response and the next 200 ms of speech. The
-[guide](docs/REPEATS.ko.md) explains why this test alone cannot establish
-whether someone can infer what was typed.
-
-If typing becomes more noticeable when you stop speaking, add
-`--after-speech` to that command. It compares one isolated hit with a
-five-hit sequence at 50, 150, 250, 450 and 650 ms after a speech cut.
-Use `--background-dbfs -60` to repeat the test with fixed synthetic
-background noise. The [pause results](docs/REPEATS.ko.md#말을-멈춘-뒤의-타건과-클릭)
-show why the largest residual and the number of completely silent outputs
-can favor different settings.
-
-For multiple takes, [compare a CSV of recording pairs](docs/WERMAN_COMPARISON.ko.md#여러-문장과-마이크를-함께-비교하려면).
-Group microphones by sentence to give each sentence equal weight.
-The offline report lets you swap settings, inspect frequency bands and
-check how many sentences support each estimate. It saves aggregate
-results and plug-in settings without input paths or audio.
-
-The Original entry selects the stock Xiph model inside this plug-in.
-The trained model uses 1,536 inputs to the output layers and adjusts gain
-history for changes in band energy. Original uses 384 inputs and stores
-the preceding gains directly. The werman comparison loads a separate VST3.
-Add `--controls` to the [comparison command](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
-to test both LiveTrack models with the factory attenuation limit and
-with MAX. This keeps Mix and all gate parameters fixed. When the
-loaded build already starts at MAX these two limits coincide.
-Use `--wet` to compare fully processed signals, `--clean` to check
-speech by itself, and `--candidate` to test an additional VST3 at its
-own defaults. Combine `--candidate` with `--controls` to copy every
-V1 setting into the candidate and verify the values. Adding `--wet`
-also tests the candidate at Mix 100%, MAX and Gate Off. Inspect the
-recorded settings alongside each score.
-
-With `--audio`, you can also [break down overlap error](tools/analyze_overlap.py)
-using the same voice and noise stems. This shows how much of the error
-tracks the voice level, changing attenuation, and device waveform, and
-how much remains unexplained. It reads local WAV files and never runs the
-plug-ins a second time.
-
-LiveTrack RNNoise is built on [RNNoise](https://github.com/xiph/rnnoise) — a
-recurrent-neural-network noise suppressor originally trained for speech.
-To address loss of sustained notes and high harmonics, this project
-retrains RNNoise and ships both models for direct A/B comparison:
-
-- **Original** — the stock RNNoise v0.2 model.
-- **LiveTrack RNNoise** — a general-purpose retrained model (speech 70 % /
-  singing 30 % by effective voiced time, balanced male/female voices,
-  largely Korean speech/singing data), aimed at keeping talk performance
-  while reducing singing artefacts. It is the default Model selection;
-  switch to **Original** for a direct A/B comparison. See
-  [models/README.md](models/README.md) for the embedded model details.
-  Specialised variants (talk / singing / female voice) may be added to
-  the Model menu later.
+The [model guide](models/README.md) identifies the embedded file and describes
+what happens if preparation fails. The single-teacher and multi-teacher
+models were evaluated offline and are outside the release.
 
 ## Design goals
 
-The retraining and the plug-in around it target the following. See
-[STATUS.md](STATUS.md) and the [V1 evaluation](docs/V1_FINAL_QA.ko.md)
-for comparisons against Original. Check the sound in your own host.
+- **Speech and singing.** Training included Korean speech, long notes,
+  vibrato and a range of voices. The [training record](STATUS.md#training)
+  separates labelled voices from material without a gender label.
+- **Typing and clicks.** The mix included real and synthetic device sounds.
+  The [evaluation](docs/V1_FINAL_QA.ko.md) measures voice changes and
+  residual noise separately. High notes and quiet consonants still need a
+  listening check in your own setup.
+- **Live routing.** The plug-in accepts mono and stereo buses at 8–192 kHz.
+  You can select one input, limit per-band attenuation and tune the gate
+  independently. The gate follows Mix.
 
-- **Stronger keyboard-noise removal** — keyboard/typing noise is a
-  priority noise type in the training mix, so the retrained model is
-  aimed at suppressing it harder than the stock model does.
-- **Female-voice handling** — balanced male/female voices in training,
-  aimed at reducing the high-harmonic damage the stock model can cause
-  on female voices.
-- **Singing handling** — singing is part of the training mix (see
-  below), aimed at keeping long tones and vibrato from being treated
-  as noise.
-- **Korean training data** — the clean-signal mix is built largely
-  from Korean speech and singing datasets (see
-  [Training datasets](#training-datasets)), rather than the
-  English-centric data behind the stock model.
-- **Expanded parameters** — beyond the original plug-in's scheme, the
-  VAD gate is a separable stage you can switch off, with adjustable
-  Gate Floor and attack/release smoothing, plus an Attenuation Limit
-  (maximum suppression, up to MAX) and sample-rate adaptation
-  (8–192 kHz hosts). See [Parameters](#parameters); every parameter
-  has a recommended default.
-
-The parameter scheme and gate behaviour follow the original RNNoise VST
-plug-in, [werman/noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice)
-(GPL-3.0); this implementation was written independently. Deliberate
-differences are noted below (separable VAD gate stage with on/off,
-gate floor, sample-rate support, and a lower VAD Threshold default —
-60 % instead of werman's 85 % — so singing and female voices pass the
-gate; see Parameters).
+The controls draw on [werman/noise-suppression-for-voice](https://github.com/werman/noise-suppression-for-voice).
+LiveTrack implements its own processing path. Its gate starts at a
+60% voice threshold. The werman v1.22 build used for comparison starts
+at 85%. Select **Original** to compare the two internal models with the
+same gate. Use a separate werman plug-in to compare products.
 
 ## Installation
 
 Download the [V1 release](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
 or [build from source](#building). A withdrawn build also used 0.0.1.
-Compare the ZIP's SHA-256 with `SHA256SUMS.txt` on the release page.
-The editor checks the version number only, so it cannot distinguish
-two builds with the same number.
+Compare the ZIP's SHA-256 with
+[SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt).
+The [update indicator](#updates) cannot distinguish two builds with the
+same version number. The [published package checks](STATUS.md) identify
+the tagged build and the checks performed after download.
 
 1. Close the host and back up the old bundle and your project settings.
 2. Extract the ZIP and copy the entire **LiveTrack RNNoise.vst3** bundle
    to the folder below. Keep only one copy with the same plug-in ID.
 3. Rescan in the host and load the effect on the microphone or vocal track.
    VST3 hosts with preset import can load an optional `.vstpreset` from
-   `Presets/`. Save your settings first because each preset recalls a full state.
+   `Presets/`. Save your settings first. These presets restore the LiveTrack
+   model, default gate and DirectPipe skin along with the named options.
 4. Check quiet speech and typing in a private recording before going live.
    The Windows binaries are unsigned. The macOS build is for Apple silicon
    and has not been notarized.
@@ -272,10 +246,10 @@ two builds with the same number.
 | macOS | `~/Library/Audio/Plug-Ins/VST3/` (AU: `~/Library/Audio/Plug-Ins/Components/`) |
 | Linux | `~/.vst3/` |
 
-The default build also produces a standalone app for testing without a
-host. Both models are included, **LiveTrack RNNoise** (retrained,
-default) and **Original** (stock RNNoise v0.2) for direct A/B
-comparison.
+For a VST2 host, use the Windows `.dll`, macOS `.vst` bundle or Linux
+`.so` in the host's VST2 search path. To test without a host, open the
+standalone app. Start with headphones and a low output level. Check
+**Options → Audio/MIDI Settings** before enabling the microphone.
 
 ## Parameters
 
@@ -307,22 +281,27 @@ in parentheses where they changed.
 | Parameter | Range | Default | Notes |
 |---|---|---|---|
 | Enabled (VAD Gate) | on/off | on | Enables the separate VAD gate after denoising and Mix. Turn it off to hear noise suppression on its own. |
-| Threshold (VAD Threshold) | 0–100 % | 60 % | The minimum voice probability that opens or holds the gate. Lower values can preserve soft singing. Higher values can keep the gate closed during noises it mistakes for speech. |
-| Grace Period (VAD Grace Period) | 0–5000 ms | 200 ms | How long the gate stays open after the last voice detection. Values below 200 ms use a 200 ms hold. Increase it to keep short gaps and phrase endings open. |
+| Threshold (VAD Threshold) | 0–100% | 60% | The gate opens when the model's voice probability reaches this value. The engine caps the effective threshold at 99%. At 0% the gate stays open. |
+| Grace Period (VAD Grace Period) | 0–5,000 ms in 10 ms steps | 200 ms | Holds the gate open after the last detection. Settings from 0 to 190 ms all use the 200 ms minimum. |
 | Lookahead (Retroactive VAD Grace Period) | 0–100 ms, 10 ms steps | 0 ms | Opens the gate for queued frames immediately before voice detection. Try it if word starts are clipped. It adds the same amount of latency while the gate is enabled. |
 | Closed Level (Gate Floor) | −60–0 dB | −20 dB | The closed gate's target gain. Lower it for quieter gaps, or raise it to preserve room tone and tails. At 0 dB the closed gate applies unity gain. |
 | Attack (Gate Attack) | 0–100 ms | 3 ms | How quickly the gate moves towards open after detecting voice. Shorter lets onsets through sooner. At 0 ms the gain changes immediately. |
 | Release (Gate Release) | 0–500 ms | 20 ms | How quickly the gate moves towards Closed Level after the Grace Period ends. Longer makes the fade gentler. At 0 ms the gain changes immediately. |
 | Mix | 0–100 % | 100 % | Blends aligned input (0%) and denoised audio (100%) before the gate. Try 97% if soft syllables lose strength. The 3% dry share also brings back some noise. |
-| Attenuation Limit | 0–40 dB / MAX | MAX | Caps the attenuation of each RNNoise band before Mix. Higher values allow deeper suppression. **MAX** removes the cap. Actual reduction depends on the input, the model and Mix. |
+| Attenuation Limit | 0–39.5 dB in 0.5 dB steps, then MAX | MAX | Limits suppression in each RNNoise band. The top position (parameter value 40) removes the cap. A click can still pass at MAX. |
 | Model | Original / LiveTrack RNNoise | LiveTrack RNNoise | The retrained model is embedded in the build and selected by default. Switch to Original (stock RNNoise v0.2) for a direct A/B comparison. |
 | Channel Mode | Mono / Stereo | Stereo | Preserves two independent channels with a linked gate, or folds the selected source to both outputs. A one-channel host bus stays mono. |
 | Mono Source | Average / Auto L/R / Left only / Right only | Average | Chooses the input to denoise in Mono on a stereo bus. Auto L/R keeps a single active side at full input level. |
-| Auto Level | −100 / −84 / −72 / −60 dB | −100 dB | In Mono with Auto L/R, sets the peak above which each input counts as active. This does not change the one-time Startup Level. |
-| Startup | Off / Soft (1 ms) / Quiet (120 ms) | Soft (1 ms) | Controls how output opens at audio startup or after a manual restart of the timer. The model receives input from sample zero. |
+| Auto Level | −100 / −84 / −72 / −60 dB | −100 dB | Sets the peak above which each input counts as active in Mono with Auto L/R. Activity lasts 250 ms after the last crossing. |
+| Startup | Off / Soft (1 ms) / Quiet (120 ms) | Soft (1 ms) | Controls the opening envelope at audio startup or after a manual restart. Quiet adds a 100 ms mute and a 20 ms fade. |
 | On signal | On / Off | Off | With Soft or Quiet, starts the timer on the selected input instead of the first host block. |
 | Startup Level | Any / −84 / −72 / −66 dB | Any | With On signal enabled, waits for the first sample whose absolute value exceeds the selected peak in dBFS. Any accepts any nonzero sample. |
 | Bypass | on/off | off | Outputs the unprocessed input directly while the engine keeps running internally. The unprocessed input does not incur the engine delay. |
+
+**Apply** and **Re-arm** are editor actions. **Skin** is saved with the
+instance. None of these adds an automation parameter. A double-click on
+a slider resets just that control. In the editor's percentage fields,
+typing `1` sets 1%. A host may display normalized automation values.
 
 ### A microphone on only one side
 
@@ -459,12 +438,12 @@ after preparation and discards queued sound before processing resumes.
 Explicit Bypass still passes the input. If the engine itself fails to
 initialize, neither model can process audio.
 
-Older sessions retain their saved controls. Missing channel and startup
-settings load as Stereo, Average, Soft, On signal off and level Any.
-To match a
-build from before Startup was introduced, set Startup to Off before
-the next audio preparation. Use builds with the same set of controls
-for matched candidate comparisons.
+Older sessions retain their saved controls. Missing settings load as
+Stereo, Average, Auto Level −100 dB, Soft, On signal off and Startup Level
+Any. An absent or unknown skin selects DirectPipe. To match a build
+from before Startup was introduced, set Startup to Off before the next
+audio preparation. Use builds with the same controls for matched
+candidate comparisons.
 
 **Windows x64 VST3 check.** At 48 kHz we rendered 147 inputs with
 and without 14,777 leading zero samples. After that much silence,
@@ -607,10 +586,10 @@ audio. The denoiser processes audio without monitoring keyboard input.
 
 ### Gate floor (difference from the original)
 
-The original plug-in mutes closed blocks. LiveTrack RNNoise moves toward
-an adjustable **Closed Level** (−20 dB by default). Smoothing helps
-preserve sung tails and room sound. Even the minimum of −60 dB leaves
-a small signal. Use a separate mute when you need silence.
+The werman v1.22 comparison build mutes closed blocks. Both internal
+models in LiveTrack use the same adjustable **Closed Level** (−20 dB by
+default). Smoothing helps preserve sung tails and room sound. Even
+−60 dB can leave an audible signal. Use a separate mute for silence.
 
 ### Attenuation Limit implementation
 
@@ -625,44 +604,128 @@ across all bands. Use Mix 100% to hear only the denoised signal.
 
 ## Latency
 
-Fixed latency is **30 ms** (1440 samples at 48 kHz: one 10 ms FIFO frame
-+ RNNoise's two-frame lookahead) plus — only while the VAD Gate is on —
-Lookahead (formerly Retroactive VAD Grace Period), in 10 ms steps. For example, 20 ms of
-retroactive grace gives 50 ms with the gate on, and switching the gate
-off removes that delay again (back to 30 ms) because the retroactive
-look-back queue exists only for the gate stage. Latency is reported to
-the host for delay compensation and is re-reported whenever the gate is
-toggled or the retroactive grace changes; note some hosts only re-read
-it when the plug-in is re-activated, so changing either while audio
-runs may need a re-activation to take effect in the host's
-compensation.
+At **48 kHz**, the base delay is **1,440 samples (30 ms)**. This includes
+one 10 ms buffer and two 10 ms frames of RNNoise lookahead. The VAD
+gate's separate **Lookahead** control adds 0–100 ms in 10 ms steps
+while the gate is enabled.
+
+| Host rate | Default delay in samples | Editor display |
+|---|---:|---:|
+| 44.1 kHz | 1,478 | 33.5 ms |
+| 48 kHz | 1,440 | 30.0 ms |
+| 96 kHz | 3,104 | 32.3 ms |
+
+At 48 kHz, 40 ms of gate Lookahead gives 70 ms total. Disabling the
+gate returns the delay to 30 ms. Startup mute and fade affect which
+sounds you hear at the start and leave the reported delay unchanged.
+The host may need to reactivate the plug-in to update compensation.
+Device, host and encoder buffers add their own delay.
 
 ## Sample rates
 
-RNNoise itself only works at 48 kHz. The original plug-in therefore
-requires 48 kHz input; LiveTrack RNNoise instead resamples: host rates from
-8 kHz to 192 kHz are converted to 48 kHz and back with
-Blackman-windowed sinc resamplers. Gate timing always runs at 48 kHz. The
-resamplers add a small extra delay on top of the 30 ms + retroactive
-grace (about 3.5 ms at 44.1 kHz), which is included in the latency
-reported to the host. Mono and stereo (dual-mono, linked gate) are
-supported.
+RNNoise and the gate run at 48 kHz. LiveTrack supports host rates from
+8 to 192 kHz. At other supported rates, Blackman-windowed sinc resamplers
+convert to 48 kHz and back. The values above include both resamplers and
+the host-rate output queue. Stereo keeps separate channels with a linked
+gate that uses the higher of the two voice probabilities.
 
 ## Updates
 
-When the editor opens, it checks the latest GitHub release once in the
-background and shows whether an update is available in the footer
-(next to "Created by LiveTrack" and the version). The check never
-blocks audio; if it fails (for example while offline), the footer simply
-says the check was unavailable. On Linux this needs libcurl at build
-time (see below). The comparison uses the published version number.
+Each time you open the editor, it checks the
+[latest GitHub release](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/latest)
+once in the background. It compares the numeric version in the tag with
+the plug-in version. It does not verify hashes, download a ZIP or install anything.
+
+| Footer | Meaning |
+|---|---|
+| **Up to date** | The installed version is equal to or newer than the published version. |
+| **Update available** followed by a tag | A higher version is available. Back up your settings before [installing](#installation). |
+| **Update check unavailable** | The network request or version check failed. Audio keeps running. Reopen the editor to retry. |
+
+Preparation errors take priority over this display. The Linux build
+needs libcurl for update checks.
+
+## Comparing local recordings
+
+Run the commands from a source checkout. The release ZIP includes the
+manuals and presets. The Python tools live in the
+[matching source tree](https://github.com/LiveTrack-X/LiveTrack-RNNoise/tree/v0.0.1/tools).
+
+For a direct test of the two MAX settings, use the [voice comparison
+tool](tools/compare_voice.py) with time-aligned mono 48 kHz inputs and a
+new output folder. Install the dependencies in the [comparison guide](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법).
+
+```powershell
+python tools/compare_voice.py --livetrack "LiveTrack RNNoise.vst3" --voice ../voice.wav --noise ../keys.wav --out build/my-comparison --audio
+```
+
+Open `build/my-comparison/listen.html` to compare both settings without seeing their names.
+Switch between speech alone and speech with noise at the same playback
+position. Add `--werman PATH` for a separate werman VST3 or
+`--candidate PATH` for another LiveTrack build at both Mix values.
+Omit `--audio` to save only the JSON measurements. Audio exports include
+the unprocessed speech. Keep private recordings local.
+For a 44.1 kHz source, add `--voice-source-rate 44100`.
+Use the recording rate before resampling. The input files must still be at
+48 kHz. The [band results](docs/WERMAN_COMPARISON.ko.md#어느-주파수에서-목소리가-약해지는지-확인하려면)
+help check for loss of high frequencies even when the overall
+signal-to-noise ratio improves. A 16 kHz source cannot test the upper
+two bands.
+
+To separate level changes from changes in spectral shape, use
+[`compare_timbre.py`](tools/compare_timbre.py) with the original voice sample rate.
+Its optional `--polarity` check reverses only the noise stem and repeats the
+render. See the [measurement guide](docs/TIMBRE.ko.md) for the input levels,
+band limits and interpretation. The tool writes a JSON report only.
+
+To check rapid typing or double clicks, use
+[`compare_repeats.py`](tools/compare_repeats.py). It places the same final
+hit at the same point in speech, then adds earlier hits at two spacings.
+Inspect both the peak response and the next 200 ms of speech. The
+[guide](docs/REPEATS.ko.md) explains why this test alone cannot establish
+whether someone can infer what was typed.
+
+If typing becomes more noticeable when you stop speaking, add
+`--after-speech` to that command. It compares one isolated hit with a
+five-hit sequence at 50, 150, 250, 450 and 650 ms after a speech cut.
+Use `--background-dbfs -60` to repeat the test with fixed synthetic
+background noise. The [pause results](docs/REPEATS.ko.md#말을-멈춘-뒤의-타건과-클릭)
+show why the largest residual and the number of completely silent outputs
+can favor different settings.
+
+For multiple takes, [compare a CSV of recording pairs](docs/WERMAN_COMPARISON.ko.md#여러-문장과-마이크를-함께-비교하려면).
+Group microphones by sentence to give each sentence equal weight.
+The offline report lets you swap settings, inspect frequency bands and
+check how many sentences support each estimate. It saves aggregate
+results and plug-in settings without input paths or audio.
+
+The Original entry selects the stock Xiph model inside this plug-in.
+The trained model uses 1,536 inputs to the output layers and adjusts gain
+history for changes in band energy. Original uses 384 inputs and stores
+the preceding gains directly. The werman comparison loads a separate VST3.
+Add `--controls` to the [comparison command](docs/WERMAN_COMPARISON.ko.md#내-파일로-비교하는-방법)
+to test both LiveTrack models with the factory attenuation limit and
+with MAX. This keeps Mix and all gate parameters fixed. When the
+loaded build already starts at MAX these two limits coincide.
+Use `--wet` to compare fully processed signals, `--clean` to check
+speech by itself, and `--candidate` to test an additional VST3 at its
+own defaults. Combine `--candidate` with `--controls` to copy every
+V1 setting into the candidate and verify the values. Adding `--wet`
+also tests the candidate at Mix 100%, MAX and Gate Off. Inspect the
+recorded settings alongside each score.
+
+With `--audio`, you can also [break down overlap error](tools/analyze_overlap.py)
+using the same voice and noise stems. This shows how much of the error
+tracks the voice level, changing attenuation, and device waveform, and
+how much remains unexplained. It reads local WAV files and never runs the
+plug-ins a second time.
 
 ## Building
 
-Requirements: CMake ≥ 3.22 and a C++17 compiler. JUCE 7.0.12 and RNNoise
-v0.2 are fetched automatically at configure time (network access needed
-on first configure). The plug-in version is the CMake project version
-in `CMakeLists.txt` — the single place to bump it.
+Use CMake 3.22 or newer, Git, and compilers for C99 and C++17. A first
+configure needs network access to fetch JUCE 7.0.12 and RNNoise v0.2.
+`CMakeLists.txt` supplies the plug-in version, editor version and ZIP
+filenames. Release notes and download links are maintained separately.
 
 Native x64 builds on Windows and Linux check CPU and OS support for AVX
 when preparing RNNoise. The optimized float kernels keep the reference
@@ -729,8 +792,13 @@ host's VST2 folder).
 
 ### macOS (Xcode)
 
+To match the Apple silicon CI build, set the deployment target in the
+environment as well as the CMake cache. JUCE's helper configures its own
+build and inherits the environment.
+
 ```sh
-cmake -B build -G Xcode
+export MACOSX_DEPLOYMENT_TARGET=13.0
+cmake -B build -G Xcode -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
 cmake --build build --config Release --parallel
 ```
 
@@ -746,7 +814,7 @@ Install the JUCE system dependencies first (Debian/Ubuntu):
 sudo apt-get install libasound2-dev libjack-jackd2-dev libfreetype6-dev \
   libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
   libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
-  libgl1-mesa-dev libcurl4-openssl-dev
+  libgl1-mesa-dev libcurl4-openssl-dev xvfb
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
@@ -755,10 +823,13 @@ Artefacts in `build/LiveTrackRNNoise_artefacts/Release/`
 (`VST/libLiveTrack RNNoise.so`, `VST3/LiveTrack RNNoise.vst3`,
 `Standalone/LiveTrack RNNoise`). Copy the `.vst3` bundle to `~/.vst3/`.
 
-Tests — engine (latency/alignment at 44.1/48/96 kHz, gate on/off,
-resampling, clean restarts, and the difference between the embedded model
-and Original) and editor (channel routing, startup silence, model choices,
-parameter defaults and saved settings) can be run locally.
+### Running tests
+
+The engine tests cover latency, resampling, gate behavior, resets and
+model selection. The editor tests cover routing, startup, defaults and
+state restoration. For a single-configuration Linux build, run the
+following commands. On Windows or Xcode builds, add `--config Release`
+to the build command and `-C Release` to CTest.
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DLIVETRACK_RNNOISE_BUILD_TESTS=ON
@@ -809,14 +880,19 @@ this test.
 
 ### GitHub Actions
 
-`.github/workflows/build.yml` builds **VST2 and VST3 for Windows, Linux,
-and macOS** (matrix: `windows-latest`, `ubuntu-latest`, `macos-15`; AU
-and Standalone are included where the platform supports them) on every
-push/PR, runs the engine and editor tests on Linux (under Xvfb) and the
-VST3 restart test on all three systems, then uploads versioned per-OS zip artefacts
-(`LiveTrackRNNoise-v<version>-<platform>.zip`). A matching version tag
-publishes the three ZIPs and `SHA256SUMS.txt` after the comparison tests
-and platform builds pass.
+The [build workflow](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v0.0.1/.github/workflows/build.yml)
+runs on pushes to `main`, version tags matching `v*`, pull requests and
+manual dispatch. It runs the offline comparison tests, builds VST2, VST3
+and Standalone for Windows, Linux and macOS, and includes AU on macOS.
+Linux runs the native tests under Xvfb. All three platforms run the
+VST3 restart test and upload versioned ZIP artifacts.
+
+Only a version tag matching the CMake version can publish the packages.
+After the test and build jobs pass, the release job runs
+[`tools/verify_release.py`](tools/verify_release.py), creates
+`SHA256SUMS.txt` and publishes the three ZIPs with the release notes.
+Branch builds can use the same ZIP names. For installation, use the
+[release downloads](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1).
 
 ## VST2
 
@@ -842,47 +918,40 @@ The resulting `LiveTrack RNNoise.dll` / `.so` / `.vst` appears under
 
 ## How the retrained model is made
 
-The LiveTrack RNNoise model is RNNoise retrained from scratch on a
-speech/singing mix, following the upstream RNNoise training pipeline:
+The [V1 training record](STATUS.md#training) describes the run used for
+the released model. The public repository includes its weights, the
+plug-in and offline evaluation tools.
 
-1. **Data preparation** — all audio converted to 48 kHz 16-bit PCM.
-   The clean-signal mix for the first (general-purpose) model is
-   roughly 70 % speech / 30 % singing with balanced male/female
-   voices, drawn largely from Korean speech/singing datasets. Noise
-   and room impulse responses come from the datasets listed below,
-   with keyboard/typing noise emphasised as a priority noise type.
-2. **Feature extraction** — `dump_features` from the RNNoise tree mixes
-   clean signal with foreground/background noise at varied SNRs,
-   applies filtering, pauses, and RIR reverberation, and writes
-   training features.
-3. **Training** — `train_rnnoise.py` trains the network. Note the
-   current upstream training architecture feeds `dense_out`/`vad_dense`
-   from the concatenation [conv2, gru1, gru2, gru3] (1536 inputs),
-   while the stock RNNoise v0.2 release model uses gru3 alone (384).
+1. **Data preparation.** Source audio was converted to 48 kHz, 16-bit PCM.
+   The V1 mix used about 70% speech and 30% singing by voiced time, with
+   Korean speech and singing among the sources. The foreground pool
+   included real keyboard recordings and synthetic typing and clicks.
+2. **Feature extraction.** RNNoise's `dump_features` mixed clean signals
+   with foreground and background noise at different signal-to-noise
+   ratios and applied filtering, pauses and room impulse responses.
+3. **Training.** The V1 training code fed `dense_out` and `vad_dense`
+   from the concatenated outputs of conv2, gru1, gru2 and gru3 (1,536
+   inputs). Stock RNNoise v0.2 uses only gru3 (384 inputs).
    The build patches the fetched RNNoise sources
-   (`cmake/RnnoiseGainFloorPatch.cmake`) so both run in one binary:
-   the stock arrays keep a separate 384-wide init, the retrained blob
-   gets the 1536-wide init and concat path. The withdrawn builds
-   `46b2879` and `eda85a8` fell back to Original. Commit `581f207`
-   fixed the loader and added regression tests. V1 includes that fix.
-4. **Export & embedding** — the trained weights are exported as a
-   binary blob and embedded into the plug-in at build time
-   (`models/livetrack_rnnoise_model.bin`, see
-   [models/README.md](models/README.md)). Replacing the model is a
-   blob swap plus rebuild; no code changes.
+   to support both sizes. The withdrawn builds `46b2879` and `eda85a8`
+   fell back to Original. Commit `581f207` fixed the loader. The current
+   processor probes the selected model and mutes processing if it
+   cannot prepare the required channels.
+4. **Export and embedding.** CMake embeds
+   `models/livetrack_rnnoise_model.bin` into each binary. See the
+   [model guide](models/README.md) for the export format, compatibility
+   requirements and verification steps.
 
-V1 retains the existing LiveTrack model. We evaluated the new weights on
-speech, typing, clicks, sustained notes, vibrato and high harmonics.
-The [final comparison](docs/V1_FINAL_QA.ko.md) explains the trade-offs.
-We did not measure listener preference or test a live broadcast chain.
+The [final comparison](docs/V1_FINAL_QA.ko.md) covers speech, overlapping
+typing, clicks, sustained notes, vibrato and high harmonics. V1 retained
+the existing weights. Listening preference and live broadcast performance
+require separate checks.
 
 ## Training datasets
 
-> The table below is the dataset set used for the first
-> general-purpose model, confirmed against the training data
-> manifest. Only datasets whose licenses allow this use are included
-> in a shipped model. Original dataset audio is never redistributed
-> in this repository.
+These tables describe the V1 training sources. The released plug-ins
+contain model weights. Original dataset audio and personal recordings
+are excluded from the public repository and release packages.
 
 ### AI Hub (한국지능정보사회진흥원 AI 허브)
 
@@ -919,53 +988,25 @@ are excluded from shipped models.
 
 ## Roadmap
 
-- [x] Plug-in complete with Original RNNoise weights: VAD Threshold /
-      Grace / Retroactive Grace / Mix, sample-rate adaptation,
-      latency reporting, update check.
-- [x] VAD gate separated from denoising: **VAD Gate on/off** (default
-      on) as its own stage after Mix; off = pure noise suppression with
-      the VAD parameters inert and retroactive-grace latency removed.
-- [x] General-purpose retrained model (speech 70 % / singing 30 %,
-      balanced male/female, largely Korean data, keyboard noise
-      emphasised) embedded as the **LiveTrack RNNoise** model entry
-      (default selection; Original kept for A/B comparison).
-- [ ] Specialised model variants added to the Model menu as they are
-      trained and verified: talk, singing, female voice.
-- [x] VST2 builds on Windows / Linux / macOS via the vendored FST
-      headers (see the VST2 section).
+### Released in V1 v0.0.1
+
+- LiveTrack RNNoise and Original in one plug-in, per-band attenuation
+  limits, a separate VAD gate and reported latency at 8–192 kHz.
+- Mono and stereo routing, automatic single-input selection, Soft and
+  Quiet startup, On signal, manual re-arming and three editor skins.
+- Windows, macOS and Linux packages with 32 VST3 presets and checksums.
+  See [project status](STATUS.md) for the checks on the published files.
 
 ### Experiment notes
 
-- **Loss-function improvements (after the first model):** beyond tuning
-  the γ exponent in the RNNoise training loss (attenuation
-  aggressiveness vs. artefacts), the following are candidates, combined
-  as `L_total = L_RNNoise + λh·L_harmonic + λt·L_temporal`:
-  - *Asymmetric loss* — penalise over-attenuation of valid voice/singing
-    much more heavily than under-suppression of noise, so the model
-    errs on the side of preserving the signal.
-  - *Harmonic loss* (`L_harmonic`) — preserve the fundamental frequency
-    and its harmonics, targeting the long-tone/vibrato and
-    female-voice high-harmonic damage that motivated this project.
-  - *Temporal loss* (`L_temporal`) — penalise rapid frame-to-frame gain
-    fluctuation, reducing pumping/musical-noise artefacts.
-  These are **not** applied all at once: first train and evaluate the
-  baseline retrained model, then add one term at a time (ablation
-  study) so each change's effect can be attributed. Because they only
-  change the training loss, they need **no inference-architecture
-  change** — same network, same latency and CPU cost, model blob swap
-  only.
-- **Adaptive Gain Floor (long-term, after first-model evaluation):**
-  the current per-band Gain Floor (Attenuation Limit) is kept as is.
-  Longer term it could become band-adaptive — bands likely to contain
-  harmonics get a stricter attenuation limit, bands likely to be noise
-  may be suppressed harder. Deferred until the first retrained model
-  is evaluated, and introduced on its own: stacking it with the loss
-  changes above would create too many variables to attribute cause and
-  effect.
-- **RNNoise-Ex feature extension: dropped.** Extending the input
-  features (RNNoise-Ex style) was evaluated and performed worse, so it
-  is not being pursued; the stock RNNoise feature set and architecture
-  are kept.
+The [single-teacher and multi-teacher comparison](docs/V1_FINAL_QA.ko.md#왜-바꾸지-않았나)
+included asymmetric penalties for voice loss and residual noise. The
+selected student missed all five improvement targets. The V1 epoch 28
+weights remain the default. The RNNoise-Ex feature experiment was dropped.
+
+For live use, check the first quiet syllable after typing, sustained notes
+and the final signal after compression in a private recording. Specialized
+models and adaptive per-band limits are research ideas outside this release.
 
 ---
 

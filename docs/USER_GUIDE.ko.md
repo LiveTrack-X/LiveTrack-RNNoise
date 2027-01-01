@@ -1,8 +1,10 @@
 # LiveTrack RNNoise 사용 설명서
 
-**[LiveTrack RNNoise V1 · v0.0.1 다운로드](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)** · [설치와 첫 실행](#설치와-첫-실행) · [최종 음질 비교](V1_FINAL_QA.ko.md)
+**[LiveTrack RNNoise V1 · v0.0.1 다운로드](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)** · [설치와 첫 실행](#설치와-첫-실행) · [공개 파일 검증](V1_FINAL_QA.ko.md#공개-파일-재검증) · [음질 비교](V1_FINAL_QA.ko.md)
 
-Windows x64, macOS Apple silicon, Linux x64용 ZIP을 제공합니다. 과거에 같은 번호를 썼던 빌드(`46b2879`)가 있어 창 아래의 버전만으로는 구분되지 않습니다. 릴리스 페이지의 `SHA256SUMS.txt`로 내려받은 ZIP을 확인하세요.
+2027년 1월 1일 공개한 Windows x64, macOS Apple silicon, Linux x64용 파일을 기준으로 설명합니다. 이전에 철회한 빌드(`46b2879`)도 같은 버전 번호를 썼습니다. 처음 설치하거나 이전 파일을 교체할 때는 압축을 풀기 전에 [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt)와 ZIP의 해시를 비교하세요.
+
+[DirectPipe와 DPWIM](#directpipe와-dpwim-함께-쓰기) · [한쪽 마이크](#한쪽-마이크만-들릴-때) · [시작 잡음](#시작-순간-잡음이-들릴-때) · [모델 선택](#일반용과-시험판에서-사용하는-모델) · [소음 억제](#noise-suppression) · [게이트](#vad-gate) · [업데이트 표시](#업데이트-표시-읽기)
 
 LiveTrack RNNoise는 마이크나 보컬 트랙의 배경 소음을 줄이는 플러그인입니다. **Noise Suppression**에서 소음 억제 강도를 정하고, **VAD Gate**에서 목소리가 감지되지 않는 구간의 출력을 추가로 낮춥니다.
 
@@ -10,7 +12,9 @@ LiveTrack RNNoise는 마이크나 보컬 트랙의 배경 소음을 줄이는 �
 
 ![새로 연 V1의 DirectPipe 스킨입니다. 위쪽은 소음 억제와 입력 선택, 아래쪽은 음성 게이트입니다. 하단 가운데 Skin에서 색상을 고릅니다.](images/v1-editor.png)
 
-V1을 새로 추가하면 **LiveTrack RNNoise · Attenuation Limit MAX · Mix 100% · Attack 3 ms**로 시작합니다. 평소 목소리로 말하며 키보드를 두드려 보세요. 이어서 작은 목소리로 한 문장을 말하고 잠시 말없이 타건해 보세요. 목소리가 약해지거나 자음이 무뎌지면 **MAX를 유지하고 Mix 97%와 비교**하세요. 원음 3%가 섞여 타건과 클릭도 일부 돌아옵니다. 이전 프로젝트는 저장해 둔 설정을 유지합니다. 예전 파일에 없던 설정은 Stereo, Average, Soft, On signal 꺼짐으로 채웁니다.
+새 인스턴스는 **LiveTrack RNNoise · Attenuation Limit MAX · Mix 100% · Attack 3 ms**로 시작합니다. 평소 목소리로 말하며 키보드를 두드려 보세요. 이어서 작은 목소리로 한 문장을 말하고 잠시 말없이 타건해 보세요. 목소리가 약해지거나 자음이 무뎌지면 **MAX를 유지하고 Mix 97%와 비교**하세요. 원음 3%가 섞여 타건과 클릭도 일부 돌아옵니다.
+
+이전 프로젝트는 저장해 둔 설정을 유지합니다. 예전 파일에 없던 항목에는 Stereo, Average, Auto Level −100 dB, Soft, On signal 꺼짐, Startup Level Any를 적용합니다.
 
 선택 상자, 슬라이더, 스위치 위에 마우스를 잠시 두면 기능과 조절 방향이 영어로 표시됩니다. 세부 동작과 예시는 아래에서 한국어로 확인할 수 있습니다.
 
@@ -18,7 +22,7 @@ V1을 새로 추가하면 **LiveTrack RNNoise · Attenuation Limit MAX · Mix 10
 
 | 상황 | 먼저 할 일 |
 |---|---|
-| 예전에 받은 v0.0.3을 쓰고 있습니다 | 당시 초기값은 Mix 100%, Attenuation Limit 15 dB, Attack 5 ms입니다. 위의 세 값만 바꾸면 같은 모델에서 새 설정을 비교할 수 있습니다. |
+| 이전에 받은 v0.0.3을 쓰고 있습니다 | 보관 빌드 `581f207`은 같은 학습 모델에 Mix 100%, 감쇠 15 dB, Attack 5 ms를 적용했습니다. 새 기본값과 비교할 때는 MAX와 Attack 3 ms를 확인하세요. 과거 시작 동작까지 맞추려면 현재 버전에서 Startup을 Off로 두고 비교합니다. |
 | 예전에 쓰던 프로젝트를 열었습니다 | 호스트가 저장한 설정이 우선합니다. 원하는 슬라이더만 바꾸세요. 새 빌드에서 슬라이더를 더블클릭하면 그 항목만 새 기본값으로 돌아갑니다. |
 | 프리셋으로 시작하고 싶습니다 | 호스트의 VST3 프리셋 불러오기에서 ZIP 안의 `Presets` 폴더를 열고 `MAX 100` 또는 `MAX 97`을 선택합니다. 파일명에 `Mono Auto`가 있으면 한쪽 자동 선택, `Quiet`이 있으면 긴 무음 시작, `On Signal`이 있으면 입력을 기다립니다. `Detect -84 dB`는 좌우 감지 기준, `On Signal -84 dB`는 시작 레벨을 −84 dBFS로 설정합니다. 해당 문구가 없으면 좌우 감지는 −100 dB, 시작 레벨은 `Any`입니다. 프리셋은 모델과 게이트까지 전체 설정을 바꾸므로 개인 설정은 먼저 저장하세요. |
 
@@ -40,7 +44,7 @@ V1을 새로 추가하면 **LiveTrack RNNoise · Attenuation Limit MAX · Mix 10
 
 호스트가 프로젝트나 플러그인 프리셋에 전체 상태를 저장하면 해당 인스턴스의 색상도 함께 저장됩니다. 스킨 정보가 없는 이전 상태를 불러오면 DirectPipe로 돌아갑니다. 파라미터 값만 저장하는 호스트에서는 색상이 복원되지 않을 수 있습니다.
 
-Skin은 자동화 목록에 추가되지 않습니다. 바꿔도 모델, Mix, 채널, 처리 지연과 시작 무음은 그대로 유지됩니다. 주의가 필요한 상태는 **Bypass (dry)**, **Mix 0%**, **Startup pending** 같은 문구로도 표시합니다. 엔진 준비에 실패하면 하단에 경고가 표시되고, 문제가 해소되면 Skin이 다시 나타납니다.
+Skin은 자동화 목록에 추가되지 않습니다. [DirectPipe와 DPWIM](#directpipe와-dpwim-함께-쓰기)을 선택해도 색상만 바뀌며 프로그램을 설치하거나 연결하지 않습니다. 바꿔도 모델, Mix, 채널, 처리 지연과 시작 무음은 그대로 유지됩니다. 주의가 필요한 상태는 **Bypass (dry)**, **Mix 0%**, **Startup pending** 같은 문구로도 표시합니다. 엔진 준비에 실패하면 하단에 경고가 표시되고, 문제가 해소되면 Skin이 다시 나타납니다.
 
 ### 한쪽 마이크만 들릴 때
 
@@ -81,7 +85,7 @@ Windows VST3에서 한국어 혼합 음원 48개와 시험 신호 18개를 왼�
 - **좌우 감지와 시작 시점을 모두 바꾸려면** `Mono Auto Detect -84 dB On Signal -84 dB MAX 100`을 씁니다. 첫 숫자는 계속 좌우를 판단하는 Auto Level입니다. 두 번째 숫자는 채널 선택 후 처음 한 번만 쓰는 시작 레벨입니다. 각각 따로 바꿀 수 있습니다.
 - **시작 시점만 바꾸려면** `Mono Auto On Signal -84 dB MAX 100`을 씁니다. 좌우 판단은 기본 −100 dB로 유지합니다.
 
-배포 ZIP에는 VST3 프리셋 32개가 들어 있습니다. 프리셋은 전체 설정을 불러오므로 먼저 현재 값을 저장하세요. 시작 방식이 달라졌다면 **Apply**를 누르세요. 같은 입력을 처음부터 비교할 때는 모델 상태도 같아지도록 호스트에서 오디오를 다시 준비하세요.
+배포 ZIP의 VST3 프리셋 32개는 전체 설정을 불러옵니다. 모델은 LiveTrack RNNoise, 게이트는 기본값, 스킨은 DirectPipe로 돌아갑니다. 원래 설정을 먼저 저장하세요. 시작 방식이 달라져 **Startup pending**이 보이면 말하기 전에 **Apply**를 누르세요. 같은 입력을 처음부터 비교할 때는 모델 상태도 같아지도록 호스트에서 오디오를 다시 준비하세요.
 
 **빈 입력에 잡음이 있을 때**도 확인했습니다. 한국어 개발용 음성 48개에 대해 말만 있는 경우, 타건이 겹치는 경우, 타건과 클릭이 모두 겹치는 경우를 만들어 Windows VST3에서 처리했습니다. 48 kHz, 블록 512, MAX 100%, Soft, On signal 꺼짐 조건입니다. 반대쪽에 독립적으로 만든 전기 잡음을 넣고, 연결한 쪽을 직접 고정한 결과와 비교했습니다. 아래는 입력 목표가 −36 dBFS인 작은 목소리 24개에 타건이나 클릭을 섞지 않은 결과입니다.
 
@@ -335,19 +339,52 @@ AVX를 지원하는 Windows·Linux x64에서는 플러그인을 불러올 때 �
 
 ## 설치와 첫 실행
 
-1. [릴리스 페이지](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)에서 운영체제 이름으로 끝나는 ZIP을 선택합니다. Windows에서는 PowerShell의 `Get-FileHash -Algorithm SHA256 .\LiveTrackRNNoise-v0.0.1-windows.zip`으로 확인할 수 있습니다. 압축을 풀기 전에 `SHA256SUMS.txt`의 해당 파일 값과 비교하세요. 호스트를 닫고 기존 설정과 번들을 백업합니다. 동일한 플러그인 ID를 쓰는 옛 파일은 검색 경로 밖에 두고 한 버전만 등록합니다.
-2. DAW에서는 **VST3** 번들 폴더 전체를 플러그인 경로에 복사한 뒤 다시 스캔하고, 마이크나 보컬 트랙의 이펙트로 추가합니다. 호스트가 VST2만 지원하면 Windows에서는 DLL을 호스트의 VST2 경로에 넣고, macOS의 AU 호스트에서는 AU를 사용할 수 있습니다. [OS별 설치 경로](../README.md#installation)
+1. [릴리스 페이지](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)에서 운영체제 이름으로 끝나는 ZIP과 `SHA256SUMS.txt`를 받습니다. 아래 표의 명령을 다운로드 폴더에서 실행하고 해당 파일의 64자리 해시가 일치하는지 확인합니다. 영문 대소문자는 구별하지 않습니다. 다르면 설치를 멈추고 파일명과 다운로드 출처를 확인하세요.
+2. 호스트를 닫고 기존 설정과 번들을 백업합니다. 같은 플러그인 ID를 쓰는 이전 파일은 검색 경로 밖으로 옮깁니다. 압축을 풀어 **LiveTrack RNNoise.vst3 폴더 전체**를 [설치 경로](../README.md#installation)에 복사하고 호스트에서 다시 검색합니다. 마이크나 보컬 트랙의 이펙트로 추가하세요.
 3. DAW 없이 확인하려면 **Standalone**을 엽니다. **Options → Audio/MIDI Settings**에서 입출력을 고릅니다. 처음에는 피드백 방지를 위해 마이크 입력이 음소거될 수 있습니다. 헤드폰을 연결하고 출력 볼륨을 낮춘 뒤, 모니터링이 필요할 때 **Mute audio input**을 해제합니다.
+
+| 운영체제 | ZIP 해시 확인 명령 | VST3 외에 포함된 형식 |
+|---|---|---|
+| Windows x64 · PowerShell | `(Get-FileHash -Algorithm SHA256 .\LiveTrackRNNoise-v0.0.1-windows.zip).Hash` | VST2 `.dll`, 독립 실행 `.exe` |
+| macOS Apple silicon · 터미널 | `shasum -a 256 LiveTrackRNNoise-v0.0.1-macos.zip` | AU `.component`, VST2 `.vst`, 독립 실행 `.app` |
+| Linux x64 · 터미널 | `sha256sum LiveTrackRNNoise-v0.0.1-linux.zip` | VST2 `.so`, 독립 실행 파일 |
 
 Windows 배포 파일에는 코드 서명이 없고 macOS용 파일은 공증을 받지 않았습니다. 실제 방송 전에는 방송 앱의 최종 출력을 비공개로 녹음해 첫 음절, 작은 말과 타건, 고음과 끝음을 확인하세요. 이전 버전으로 돌아가려면 호스트를 닫고 새 번들을 검색 경로 밖으로 옮긴 후 백업한 번들과 프로젝트 설정을 복원하고 다시 스캔합니다.
 
+## DirectPipe와 DPWIM 함께 쓰기
+
+마이크 잡음만 줄이려면 지금 쓰는 호스트에서 LiveTrack RNNoise만 사용해도 됩니다. 두 프로젝트는 용도에 따라 추가로 선택할 수 있습니다.
+
+| 프로젝트 | 하는 일 | 사용 예 |
+|---|---|---|
+| [**DirectPipe**](https://github.com/LiveTrack-X/DirectPipe) · [다운로드](https://github.com/LiveTrack-X/DirectPipe/releases/latest) | 마이크 입력에 여러 플러그인을 순서대로 적용하고 출력을 모니터링하거나 다른 앱으로 보내는 실시간 오디오 호스트입니다. | 방송용 소음 억제와 EQ를 한 체인에 넣고, 대화와 노래에 맞춰 프리셋을 전환합니다. |
+| [**DPWIM**](https://github.com/LiveTrack-X/DPWIM) · [다운로드](https://github.com/LiveTrack-X/DPWIM/releases/latest) | DirectPipe Windows Input Mixer의 약자입니다. Windows x64용 VST2·VST3 플러그인으로 앞에서 받은 신호에 앱 또는 데스크톱 소리를 최대 네 소스까지 더합니다. | 마이크에 게임이나 브라우저 소리를 추가하고 소스별 Gain으로 음량을, Sync Offset으로 시간 차를 맞춥니다. |
+
+### DirectPipe에 추가하기
+
+1. DirectPipe의 **+ Add Plugin → Built-in** 목록을 확인합니다. **LiveTrack RNNoise**가 있으면 해당 항목을 추가하고 **Edit**을 누릅니다. 이 경우 같은 효과를 따로 설치하거나 다시 검색할 필요가 없습니다.
+2. 목록에 없다면 [설치와 첫 실행](#설치와-첫-실행)에 따라 VST3를 설치하고 플러그인 목록에서 검색한 뒤 **+ Add Plugin**에서 LiveTrack RNNoise를 골라 추가합니다. **Edit**으로 창을 엽니다. [DirectPipe v4.5.6 빠른 시작](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/QUICKSTART.md)의 6단계가 이 방식입니다.
+3. **Auto**로 만든 체인에는 별도의 **Noise Removal (RNNoise)**이 들어갈 수 있습니다. LiveTrack V1의 효과를 확인할 때는 소음 억제기를 하나만 켜고 첫 자음과 말끝을 비교하세요.
+
+### 마이크에만 소음 억제 적용하기
+
+**Windows 예시** · 마이크 → **LiveTrack RNNoise** → 마이크용 EQ·컴프레서(선택) → **DPWIM** → 방송 앱
+
+1. DPWIM은 마이크 효과 뒤에 놓습니다. 그러면 나중에 더한 앱 소리에는 마이크용 소음 억제가 적용되지 않습니다. **Dry Input**을 켜 두면 DPWIM 앞에서 처리한 마이크가 믹스에 남습니다. LiveTrack RNNoise의 Mix를 낮출 필요는 없습니다.
+2. DPWIM의 한 슬롯에서 원하는 앱을 켜고 **MAIN OUT**으로 합쳐진 레벨을 확인합니다. OBS에서도 같은 앱이나 데스크톱 소리를 별도로 받고 있으면 두 번 섞일 수 있습니다. 해당 소스를 한 경로에서만 받으세요.
+3. 48 kHz에서 기본 30 ms는 LiveTrack RNNoise의 지연입니다. DPWIM의 캡처·동기화 지연과 장치 버퍼는 별도로 더해질 수 있습니다. 전체 경로를 녹음해 말과 화면의 타이밍을 확인하세요.
+
+[DPWIM v0.3.5](https://github.com/LiveTrack-X/DPWIM/releases/tag/v0.3.5)는 Windows x64 공개 프리뷰입니다. 앱 캡처에는 Windows 빌드 20348 이상이 필요하며 `winver`로 확인할 수 있습니다. DirectPipe의 Built-in 목록에 DPWIM이 보이면 [동봉된 플러그인 사용법](https://github.com/LiveTrack-X/DirectPipe/blob/main/docs/DPWIM_WINDOWS_SETUP.md)을 참고하세요. [DirectPipe v4.5.6 설치 메뉴](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/DPWIM_WINDOWS_SETUP.md)에서는 **Install DPWIM / Check for Updates...**를 사용합니다. DPWIM은 다른 호환 Windows 호스트에서도 쓸 수 있습니다.
+
 ## 일반용과 시험판에서 사용하는 모델
 
-`Model`에서 **LiveTrack RNNoise**를 선택하면 현재 불러온 파일에 내장된 학습 모델을 사용합니다. **Original**은 RNNoise v0.2 기본 가중치를 불러옵니다.
+**공개판의 Model 메뉴에는 두 가지가 있습니다.** 기본 선택인 **LiveTrack RNNoise**는 말과 노래를 함께 학습한 V1 28회차 가중치를 사용합니다. **Original**은 Xiph RNNoise v0.2의 기본 가중치로 전환합니다. 두 모델 모두 파일에 내장돼 있습니다. [단일·다중 교사 미세학습 후보](V1_FINAL_QA.ko.md#왜-바꾸지-않았나)는 비교용으로만 사용했습니다.
 
-일반용 V1과 Original은 모두 RNNoise로 신호를 분석하고 다시 합성합니다. **V1**은 네 층의 특징을 모아 1,536개 값으로 음성 확률과 대역별 이득을 계산합니다. 다음 프레임에 쓸 이득은 대역별 에너지 변화를 반영해 저장합니다. **Original**은 마지막 순환층의 384개 값을 쓰며 이득을 그대로 저장합니다. 두 모델에서 같은 게이트 설정을 써도 음성으로 판단하는 시점과 소리가 달라질 수 있습니다. [같은 VST3에서 Model만 바꾼 결과](WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교)
+LiveTrack RNNoise와 Original은 모두 RNNoise로 신호를 분석하고 다시 합성합니다. **V1**은 네 층의 특징을 모아 1,536개 값으로 음성 확률과 대역별 이득을 계산합니다. 다음 프레임에 쓸 이득은 대역별 에너지 변화를 반영해 저장합니다. **Original**은 마지막 순환층의 384개 값을 쓰며 이득을 그대로 저장합니다. 두 모델에서 같은 게이트 설정을 써도 음성으로 판단하는 시점과 소리가 달라질 수 있습니다. [같은 VST3에서 Model만 바꾼 결과](WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교)
 
 재생 중에 모델을 바꾸면 처리 중인 10 ms 프레임이 완성될 때 선택을 반영합니다. 이미 들어온 소리와 게이트의 열림 상태는 이어지고, 새 모델은 신경망 내부 상태를 다시 쌓습니다. 전환 직후에는 소리의 크기나 질감이 잠깐 달라질 수 있습니다. 두 모델의 음질을 비교할 때는 같은 구간을 조금 앞에서부터 각각 재생하세요.
+
+아래 표에서 `Keys 150`과 `Balance 09`는 과거 비교에 쓴 별도의 로컬 시험판입니다. 공개 ZIP과 Model 메뉴에는 포함되지 않습니다.
 
 | 불러온 파일 또는 창 하단 표시 | LiveTrack RNNoise를 선택하면 쓰는 모델 |
 |---|---|
@@ -367,7 +404,7 @@ Windows 배포 파일에는 코드 서명이 없고 macOS용 파일은 공증을
 |---|---|---|
 | **Model** | LiveTrack RNNoise / Original · **LiveTrack RNNoise** | RNNoise가 음성과 소음을 구분할 때 사용할 모델입니다. LiveTrack 모델은 말과 노래를 함께 학습한 모델이고, Original은 RNNoise v0.2 기본 모델입니다. 같은 녹음 구간과 같은 파라미터로 두 모델을 바꿔 들으며 소음과 발성 변화의 균형을 비교합니다. |
 | **Mix** | 0–100% · **100%** | 100%는 처리음만, 0%는 시간 정렬된 원음만 내보냅니다. 97%는 처리음 97%와 원음 3%를 진폭 기준으로 섞습니다. 목소리 질감과 타건이 함께 돌아올 수 있습니다. 잔류 소음의 비율은 입력에 따라 달라집니다. 게이트는 혼합한 신호 전체에 적용됩니다. 게이트가 닫힌 동안에는 이 원음 3%도 줄어듭니다. |
-| **Attenuation Limit** | 0–40 dB, 최상단은 MAX · **MAX** | RNNoise가 개별 주파수 대역의 게인을 얼마나 낮출 수 있는지 정합니다. 30 dB를 선택해도 모든 타건이 30 dB씩 줄어들지는 않습니다. 값을 올리면 소음으로 판단한 대역을 더 깊게 줄일 수 있고, 내리면 음색 손실을 줄이는 데 도움이 됩니다. 0 dB에서는 대역별 감쇠를 제한하고 MAX에서는 한도를 해제합니다. Mix와 게이트는 계속 작동합니다. |
+| **Attenuation Limit** | 0–39.5 dB, 0.5 dB 단위 / **MAX** | RNNoise가 각 대역의 게인을 얼마나 낮출 수 있는지 정합니다. 30 dB를 선택해도 모든 타건이 30 dB씩 줄어들지는 않습니다. 39.5 dB 다음 위치인 **MAX**는 감쇠 한도를 해제합니다. 호스트가 이 위치를 숫자 40으로 저장해도 실제로 40 dB 제한이 걸리지는 않습니다. Mix와 게이트는 계속 작동합니다. |
 | **Channel Mode** | Mono / Stereo · **Stereo** | 좌우를 분리하거나 선택한 입력을 양쪽에 함께 보냅니다. [입력별 설정](#한쪽-마이크만-들릴-때)에서 한쪽 마이크 보상 방법을 확인하세요. |
 | **Mono Source** | Average / Auto L/R / Left only / Right only · **Average** | 스테레오 입력에서 Mono를 선택할 때 합치거나 가져올 채널을 정합니다. |
 | **Auto Level** | −100 / −84 / −72 / −60 dB · **−100 dB** | [Mono → Auto L/R](#auto-level로-빈-채널의-잡음-구분하기)에서 계속 사용할 좌우 감지 기준입니다. |
@@ -395,9 +432,9 @@ VAD는 음성이 있을 확률을 추정합니다. 게이트가 켜져 있으면
 
 | 조절기 | 범위 · 기본값 | 역할과 조절 방법 |
 |---|---|---|
-| **Enabled** (VAD Gate) | 켜짐 / 꺼짐 · **켜짐** | 게이트 단계의 스위치입니다. 끄면 Noise Suppression과 Mix만 적용됩니다. 게이트 조절기는 비활성화되고 설정값은 다시 켰을 때 복원됩니다. Lookahead의 추가 지연도 사라집니다. |
-| **Threshold** (VAD Threshold) | 0–100% · **60%** | 게이트를 열기 위해 필요한 음성 감지 확률입니다. 소리의 볼륨을 dB로 비교하는 일반 게이트와 동작 기준이 다릅니다. 높이면 더 확실한 음성에서만 열리고, 낮추면 작은 발성이나 숨 섞인 소리에도 열리기 쉬워집니다. 노래와 작은 발성은 기본값에서 시작하고, 말 전용에서 오동작이 많다면 조금씩 올립니다. |
-| **Grace Period** (VAD Grace Period) | 0–5000 ms 입력, 실제 최소 200 ms · **200 ms** | 마지막 음성 감지 후 게이트를 열린 상태로 유지하는 시간입니다. 값이 크면 음절 사이의 짧은 공백이나 말끝을 살리기 쉬워지고, 다음 무음 구간의 배경음도 더 오래 남습니다. 0–190 ms를 입력해도 처리에는 200 ms가 적용됩니다. |
+| **Enabled** (VAD Gate) | 켜짐 / 꺼짐 · **켜짐** | 끄면 게이트가 열리고 여섯 조절기가 비활성화됩니다. Lookahead의 추가 지연도 사라집니다. 소음 억제, Mix, 채널 선택과 시작 설정은 계속 작동합니다. 게이트를 다시 켜면 저장된 값을 사용합니다. |
+| **Threshold** (VAD Threshold) | 0–100% · **60%** | 모델의 음성 확률이 이 값 이상이면 게이트를 엽니다. 작은 발성에서 게이트가 닫히면 조금 낮춰 보세요. 0%에서는 음성 확률에 관계없이 열리며 99% 이상에서는 내부 판정 기준이 99%로 제한됩니다. 100%로 설정해도 마이크를 음소거할 수는 없습니다. |
+| **Grace Period** (VAD Grace Period) | 0–5,000 ms, 10 ms 단위 · **200 ms** | 마지막 음성 감지 후 게이트가 열린 상태를 유지하는 시간입니다. 0–190 ms를 입력해도 실제로는 최소 200 ms를 기다립니다. 늘리면 음절 사이의 공백이나 말끝을 살리기 쉬워지고 배경음도 더 오래 남습니다. |
 | **Closed Level** (Gate Floor) | −60–0 dB · **−20 dB** | 게이트가 닫혔을 때의 목표 레벨입니다. 기본값은 게이트가 열려 있을 때보다 신호를 20 dB 낮춥니다. −60 dB는 거의 들리지 않는 수준이고, 0 dB는 닫혀도 레벨을 낮추지 않습니다. 말 사이 배경음을 더 줄이려면 값을 더 음수로, 숨이나 잔향을 자연스럽게 남기려면 0 dB 쪽으로 조절합니다. |
 | **Attack** (Gate Attack) | 0–100 ms · **3 ms** | 음성을 감지한 뒤 게이트가 열리는 속도입니다. 짧게 설정하면 첫 자음이 더 빨리 들리고 길게 설정하면 변화가 부드러워집니다. 0 ms는 즉시 전환합니다. Attack을 줄여도 플러그인의 처리 지연은 바뀌지 않습니다. |
 | **Release** (Gate Release) | 0–500 ms · **20 ms** | 열린 상태를 유지하는 Grace Period가 끝난 뒤 Closed Level로 내려가는 속도입니다. 늘리면 감쇠가 점진적으로 들리고, 줄이면 공백의 소음이 더 빨리 낮아집니다. 0 ms는 즉시 전환합니다. |
@@ -438,4 +475,16 @@ VAD는 음성이 있을 확률을 추정합니다. 게이트가 켜져 있으면
 
 ## 수치 입력과 기본값 복귀
 
-편집 가능한 숫자 칸에는 표시 단위 기준으로 값을 입력합니다. 예를 들어 Threshold에 `1`을 넣으면 **1%**입니다. 슬라이더를 더블클릭하면 기본값으로 복귀합니다. 하단에는 현재 버전과 GitHub 업데이트 확인 결과가 표시됩니다. 공개 릴리즈가 없는 동안에는 **Update check unavailable**이 표시될 수 있습니다. 음성 처리에는 영향이 없습니다.
+편집 가능한 숫자 칸에는 표시 단위 기준으로 값을 입력합니다. 플러그인 창에서 Threshold에 `1`을 넣으면 **1%**입니다. 슬라이더를 더블클릭하면 해당 항목만 기본값으로 돌아갑니다. 호스트의 자동화 창은 값을 다른 형식으로 표시할 수 있습니다.
+
+## 업데이트 표시 읽기
+
+플러그인 창을 열 때마다 백그라운드에서 GitHub의 [최신 정식 릴리스](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/latest)를 한 번 확인합니다. 하단에 결과만 표시하며 파일을 자동으로 내려받거나 교체하지 않습니다.
+
+| 표시 | 의미와 다음 동작 |
+|---|---|
+| **Up to date** | 현재 버전이 GitHub 버전과 같거나 더 높습니다. 이전에 철회한 빌드와 같은 번호인 경우에는 [ZIP 해시](#설치와-첫-실행)를 확인하세요. |
+| **Update available** 뒤에 버전 번호가 표시됨 | 새 버전이 있습니다. 현재 설정을 저장하고 방송을 마친 뒤 릴리스 안내에 따라 교체하세요. |
+| **Update check unavailable** | 네트워크 연결이나 GitHub 응답을 확인하지 못했습니다. 음성 처리는 계속됩니다. 나중에 창을 다시 열거나 릴리스 페이지를 확인하세요. |
+
+하단에 주황색 [준비 오류](#하단에-경고가-나타나면)가 표시되면 그 안내를 먼저 확인하세요. 경고가 사라지면 스킨과 버전 표시가 돌아옵니다.

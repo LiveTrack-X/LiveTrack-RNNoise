@@ -1,21 +1,46 @@
 # Project status
 
-Last updated: 2027-01-01
+Updated 2027-01-02 KST · [한국어 사용 설명서](docs/USER_GUIDE.ko.md) · [배포 파일 검증](docs/V1_FINAL_QA.ko.md#공개-파일-재검증)
 
 ## V1 · v0.0.1
 
-The [V1 release](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
-retains the original LiveTrack V1 weights. The same version number
-appeared on a withdrawn build at `46b2879`. Use the archive hashes in
-`SHA256SUMS.txt` on the release page to identify the current packages.
+**[V1 v0.0.1](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/tag/v0.0.1)
+was published on January 1, 2027.** The [release build](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/53139525532)
+used [commit `e6b703f`](https://github.com/LiveTrack-X/LiveTrack-RNNoise/commit/e6b703f8916a936ec6cf65c76cf5a336f5fce3d7).
+A withdrawn build at `46b2879` also displayed 0.0.1. Identify the current
+ZIP with [SHA256SUMS.txt](https://github.com/LiveTrack-X/LiveTrack-RNNoise/releases/download/v0.0.1/SHA256SUMS.txt).
+The update indicator compares versions only. The manuals on `main` include
+follow-up checks that took place after the ZIPs were built.
 
-The [final V1 comparison](docs/V1_FINAL_QA.ko.md) retained the existing
-weights after five 2,048-step runs. The selected student fell short of
-all five improvement targets. Revision `6287d36` names the default program
-for hosts. The original scan failed on the empty program name. The
-corrected Windows x64 VST3 passed the standalone Steinberg validator and
-matched the earlier offline audio results. Live routing, on-air monitoring
-and human listening preferences still need separate evaluation.
+| What was checked | Result for the published files |
+|---|---|
+| Windows x64, macOS Apple silicon, Linux x64 | All three builds and VST3 stop/restart tests passed. Each public ZIP matched its tagged build. All ten binaries contain the same V1 weights. Each ZIP includes 32 VST3 presets. |
+| Windows VST2 and VST3 | Both passed pluginval levels 5 and 10 with GUI checks excluded. The Steinberg VST3 validator had zero failures. A duplicate compatibility metadata warning remains. |
+| Windows VST3 outputs | Startup and output matched the V1 reference in 189 input and buffer combinations. The 32 presets matched at three sample rates. Speech and vocal metrics matched in 324 repeat checks, including reused material. |
+| Live use | At 48 kHz the default plug-in delay is 1,440 samples (30 ms). The tests exclude the device and broadcast chain. Long sessions, real dropouts and listening preferences still need checks in the intended setup. |
+
+For the [pre-release timing test](docs/V1_FINAL_QA.ko.md#처리-시간-측정),
+no processing call alone exceeded its buffer period in 81,000 calls.
+Including scheduling delays, 65 calls finished late. Check the complete
+broadcast path with a private recording. The Windows files are unsigned
+and the Apple silicon build is not notarized.
+
+### Model decision
+
+The [final V1 comparison](docs/V1_FINAL_QA.ko.md) covered five runs of
+2,048 updates each, including matched single-teacher and multi-teacher
+training with asymmetric penalties. The selected single-teacher model at
+step 32 missed all five improvement targets. **The release keeps the V1
+epoch 28 weights**. Only LiveTrack RNNoise and Original are selectable.
+
+In 48 quiet Korean utterances mixed with mechanical typing, V1 made
+466 character errors versus 539 for werman v1.22 defaults (2,172 reference
+characters). V1 left 1.19 dB more typing. In a separate click condition,
+V1 left 7.37 dB less click noise. These tests used one recognizer and
+a limited set of recordings. The [earlier wireless keyboard tests](docs/WERMAN_COMPARISON.ko.md)
+used different material.
+
+### Starting settings
 
 New instances start at **Attenuation Limit MAX, Mix 100% and
 Gate Attack 3 ms**. If your voice sounds weak, leave MAX in place
@@ -23,6 +48,15 @@ and try Mix 97%. The model weights and the ranges of existing controls are uncha
 Saved values take precedence. The default favors less keyboard and mouse
 bleed during speech. A closed gate still passes some signal. Mute the
 sending app before entering sensitive text.
+
+### Related projects
+
+[DirectPipe](https://github.com/LiveTrack-X/DirectPipe) hosts the effects chain.
+[DPWIM](https://github.com/LiveTrack-X/DPWIM) adds app or desktop sound on
+Windows. Place it after LiveTrack RNNoise to process the microphone alone.
+See the [setup guide](docs/USER_GUIDE.ko.md#directpipe와-dpwim-함께-쓰기) for bundled
+and separate plug-ins. The ZIPs on this project's release page contain
+LiveTrack RNNoise and its presets. The other projects are optional.
 
 ### Editor colours
 
@@ -42,11 +76,11 @@ The footer yields to preparation errors.
   Try −84 dBFS if noise on the unused input causes persistent Auto L+R.
   −72 and −60 dBFS are available for stronger noise. If the microphone
   stays on one side, you can select that side directly.
-- The editor reads one lock-free snapshot of the last block. It shows
-  Auto L/R activity, the opening envelope and changes waiting for an
-  audio restart. Bypass and zero Mix take priority. The indicator adds
-  no host parameter, audio buffer or delay. Auto Level is a separate
-  parameter appended after Startup Level.
+- The editor shows Auto L/R activity, the opening envelope and startup
+  changes waiting for **Apply**. **Re-arm** repeats the current opening
+  on a running stream. Both actions preserve the model and gate history.
+  Bypass and zero Mix skip the envelope and disable these actions.
+  **Auto Level** follows **Startup Level** in the host parameter list.
 - **Soft** starts with silence for the reported latency, then fades in
   over 1 ms. **Quiet** holds silence for another 100 ms and fades in over
   20 ms. At 48 kHz and default settings the fade ends after 31 ms or
@@ -69,6 +103,13 @@ The footer yields to preparation errors.
   initialization of the selected LiveTrack model mutes processing and
   shows a warning. Explicit Bypass passes the input. A host's parallel
   dry path or an interface's direct monitor remains outside this control.
+
+## Development checks before release
+
+The following results document earlier builds. The [public ZIP checks](docs/V1_FINAL_QA.ko.md#공개-파일-재검증)
+apply to the files distributed on GitHub.
+
+### Startup and channel routing
 
 The [Windows checks](README.md#starting-from-silence) use real plug-in
 binaries in an offline host. The [VST3 regression test](tests/vst3_restart/main.cpp)
@@ -129,6 +170,11 @@ internal state during silence and followed the normal path throughout.
 
 ### MAX defaults and voice quality
 
+These comparisons predate the Startup control. The [later Soft startup
+comparison](docs/WERMAN_COMPARISON.ko.md#시작-무음을-적용한-v1과-비교) repeated the
+wireless keyboard test. At the old 30 dB and 95% Mix setting, that run gave
+208 errors on 1,050 characters, compared with 212 in the earlier test.
+
 The Windows x64 VST3 at MAX and 100% Mix scored 4.449 dB on 24 quiet
 Korean sentences overlapping recorded typing. The previous 30 dB, 95%
 setting scored 3.555 dB, and MAX with 97% Mix scored 4.357 dB. Switching
@@ -138,7 +184,7 @@ different levels. See [the two tests](docs/DEFAULTS.ko.md).
 
 For that wireless keyboard test, a local Korean recognizer made 266
 character errors at 100% and 237 at 97% on 1,050 reference characters.
-The earlier 30 dB, 95% setting had 212 errors and werman had 295.
+Before Soft startup, the 30 dB, 95% setting had 212 errors and werman had 295.
 The 100% comparison against werman was inconclusive at the sentence
 level. The same 24 quiet utterances without typing had 42 errors at
 either MAX setting. These are development clips and one decoder.
@@ -249,7 +295,7 @@ AddressSanitizer and UndefinedBehaviorSanitizer.
 The build without AVX passed the engine and stereo tests.
 pluginval at strictness 5 passed 19 checks each for VST2 and VST3,
 including the editor, and 16 non-GUI checks for the single VST3.
-The latest engine initializes Mix and the gate from the first rendered
+The engine initializes Mix and the gate from the first rendered
 frame. Previously the gain could start low even with the gate off.
 At 48 kHz with Mix at 0% and the gate off, the delay-compensated output
 now matches the input from the first sample. This intentionally changes
@@ -261,26 +307,16 @@ needs a listening check.
 
 ## Data
 
-- **Public datasets**: acquisition complete on the training machine,
-  89.6 GB / 69 files (xiph tts_speech + background/foreground/
-  contrib/synthetic noise + measured RIRs, VocalSet, Zeroth-Korean,
-  FLEURS ko, keyboard/click transients), plus a second public batch
-  (LJSpeech, Choral Singing Dataset, PJS, FSD50K keyboard subset,
-  DEMAND). Common Voice ko is blocked behind an account/consent step
-  and is not included. Non-commercial (NC) singing corpora are
-  excluded from product training. See the dataset table in
-  [README.md](README.md#training-datasets).
-- **AI Hub datasets** (다화자 가창 465, 다음색 가이드보컬 473,
-  KsponSpeech 123, 자유대화 스튜디오 109 — 출처: AI 허브,
-  aihub.or.kr): 26 of 28 files downloaded. Complete: KsponSpeech,
-  다화자 가창 (all genres). The two remaining files (가이드보컬
-  training source, 자유대화 스튜디오 studio-1 source) are very large
-  and were **dropped for this training run** after the training
-  machine's disk filled during download; the completed sets already
-  cover Korean singing (465 + 가이드보컬 validation split) and
-  Korean studio speech (자유대화 studio-2), so re-downloading them is
-  optional for a later run, not a blocker. Original AI Hub audio is
-  never redistributed; only derived model weights ship.
+The [V1 training sources and credits](README.md#training-datasets) cover
+speech, singing, room responses, background noise and keyboard and mouse
+transients. The original audio stays out of the repository and the release
+packages. Personal recordings were excluded from training and model selection.
+
+The historical AI Hub collection covered KsponSpeech (123), 다화자 가창
+(465), the validation split of 다음색 가이드보컬 (473) and the studio-2
+portion of 자유대화 스튜디오 (109). The original run omitted the guide vocal
+training source and studio-1 source. Common Voice Korean and non-commercial
+singing corpora were excluded. 출처: AI 허브 (aihub.or.kr)
 
 ## Training
 
@@ -293,28 +329,24 @@ needs a listening check.
   A/B smoke samples vs. Original (fixed 10-segment set: male/female
   talk, male/female singing, keyboard+talk, click+talk, soft female
   long tone, female vibrato, breathy male singing+keyboard, female
-  belt+fan noise) show large singing improvements and roughly neutral
-  talk; full metrics will be published with the main model. The pilot
-  model is not shipped.
-- **Main training started 2026-12-25 ~17:05 KST** on a local GPU:
-  48,000 feature sequences from a 61.5 h clean pool assembled to
-  speech 69.9 % / singing 30.1 % by **effective voiced time**
-  (silence excluded; known-gender voiced time female 26.6 % /
-  male 24.9 %, remainder gender-unlabelled speech). Sources: xiph
+  belt+fan noise) showed larger changes on singing than on speech.
+  The pilot model stayed out of the release.
+- **V1 training finished on 2026-12-25.** The [original training record](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v0.0.1/STATUS.md#training)
+  reports 48,000 feature sequences from a 61.5 h clean pool. By voiced
+  time, speech accounted for 69.9% and singing for 30.1%. Female and
+  male labels covered 26.6% and 24.9% of voiced time respectively. The
+  remaining speech had no gender label. Sources include Xiph
   speech, KsponSpeech, 자유대화 스튜디오, Zeroth-Korean, FLEURS ko,
-  LJSpeech (speech); 다화자 가창, 가이드보컬, VocalSet, Choral
-  Singing Dataset, PJS (singing). Noise: xiph background/contrib/
-  synthetic + DEMAND; foreground 25 % of sequences, of which
-  keyboard/click 15 % (FSD50K real keyboard + synthesised
-  keyboard/click). Batch 64, up to 80 epochs (60,000 updates),
-  early stopping (patience 8) on mean validation loss across six
-  conditions (male/female talk, male/female singing, Korean
-  male/female singing). **Finished**: early stopping at epoch 36,
-  best epoch 28, validation loss 0.0881 (epoch 1: 0.124). Quantised
-  weights exported (`dump_rnnoise_weights.py --quantize`) and the
-  5.5 MB blob (`models/livetrack_rnnoise_model.bin`, SHA256
-  `9d473417…b51a`) is embedded; Linux VST3/Standalone rebuild and
-  engine tests pass with the model enabled.
+  LJSpeech for speech and 다화자 가창, 가이드보컬, VocalSet, Choral
+  Singing Dataset and PJS (singing). Backgrounds included Xiph
+  recordings, synthetic noise and DEMAND. Foreground noise appeared
+  in 25% of sequences. Keyboard and click sounds accounted for about
+  15% of all sequences. Batch size was 64. The run allowed 80 epochs
+  with early stopping after eight epochs without improvement on mean
+  validation loss across six conditions (male/female talk, singing
+  and Korean singing). It stopped at epoch 36. Validation loss fell
+  from 0.124 at epoch 1 to 0.0881 at the selected epoch 28.
+  The [embedded model](models/README.md) is 5,682,880 bytes.
 - **A/B vs. Original** (fixed 10-segment smoke set, 30 s each,
   background noise at 5 dB SNR unless noted; pause-frame RMS /
   active-frame SI-SDR): singing improves sharply (female singing
@@ -324,9 +356,9 @@ needs a listening check.
   12.98 → 12.63 dB); keyboard pause RMS −51.6 → −58.2 dBFS and
   click pause RMS −52.6 → −56.3 dBFS with talk SI-SDR maintained.
   These measurements do not establish listener preference.
-- Later experiments (see README roadmap): loss-function γ tuning.
-  RNNoise-Ex feature extension was evaluated, performed worse, and
-  has been dropped.
+- The RNNoise-Ex feature extension performed worse in development and
+  was dropped. The final teacher experiments used the V1 model as their
+  starting point. See the [five training conditions](docs/V1_FINAL_QA.ko.md#어떤-후보를-비교했나).
 
 ### Model experiments
 
@@ -346,13 +378,11 @@ at epoch 12 with a fresh AdamW state. Early stopping ended the run at
 epoch 49. Its lowest mean loss on the six general validation
 conditions was 0.09567, compared with 0.08813 for v1.
 
-Follow-up runs mix typing, clicks and quiet vocal examples with the
-original training task. A separate Windows x64 VST3 test build uses
-epoch 9 of the voice-preservation run. It has its own plug-in ID and
-can load alongside V1. The engine and editor tests
-passed. Both the bundle and single-file module passed 16 non-GUI
-pluginval checks at strictness 5. This test model remains local while
-speech, singing and simultaneous device noise are evaluated.
+The follow-up runs mixed typing, clicks and quiet vocal examples with the
+original task. A separate Windows x64 VST3 test build used epoch 9 of the
+voice-preservation run and a distinct plug-in ID. It passed the engine and
+editor tests. The bundle and single-file module passed 16 non-GUI pluginval
+checks at strictness 5. This model was used only for local comparisons.
 
 Three 12-epoch follow-up runs from the best v2 weights (480 updates per epoch,
 half typing/click/quiet-vocal examples and half original task) have
@@ -401,23 +431,20 @@ for the measurements and the checks against the archived v0.0.3 binary.
   `models/livetrack_rnnoise_model.bin` at build time
   (see [models/README.md](models/README.md)).
 
-## Roadmap notes (post-first-model experiments)
+## Earlier builds and next checks
 
-- **Loss-function improvements:** beyond γ tuning, evaluate asymmetric
-  loss (heavy penalty for over-attenuating valid voice/singing),
-  harmonic loss (preserve F0/harmonics) and temporal loss (suppress
-  frame-to-frame gain fluctuation), combined as
-  `L_total = L_RNNoise + λh·L_harmonic + λt·L_temporal`. Not all at
-  once: baseline retrained model first, then one term at a time
-  (ablation study). Training-time only — no inference-architecture,
-  latency, or CPU-cost change; model blob swap only.
-- **Adaptive Gain Floor (long-term):** current per-band Gain Floor
-  (Attenuation Limit) is kept. Later, bands likely to contain harmonics
-  could get a stricter attenuation limit and noise-like bands harder
-  suppression. Deferred until after first-model evaluation and
-  introduced separately, to avoid too many variables for attribution.
+- The single-teacher and multi-teacher comparisons are complete. The
+  asymmetric penalties were part of those training runs. Harmonic and
+  temporal penalties, a band-adaptive floor and specialized model menu
+  entries are outside V1. The plug-in continues to use one attenuation
+  limit across the 32 bands.
+- For a live rehearsal, check soft Korean consonants, a sustained note,
+  repeated typing after speech and the following word. Include any
+  compressor or limiter used on the output. The
+  [listening checklist](docs/V1_FINAL_QA.ko.md#처리-시간-측정) explains
+  the conditions behind the 48 kHz, 256-sample starting suggestion.
 
-## Releases and next work
+### Development history
 
 - Commit `581f207` fixed loading the embedded LiveTrack model. The
   engine and editor tests cover model creation, and the engine test
@@ -428,8 +455,7 @@ for the measurements and the checks against the archived v0.0.3 binary.
   including editor, state and automation tests. The standalone window
   was checked at 125% display scaling. See the
   [Korean user guide](docs/USER_GUIDE.ko.md) for controls and tuning.
-- [Continuous integration for the editor redesign](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51902861467)
-  passed on Windows, Ubuntu and macOS. Current development continues
-  on `main`.
-- The V1 comparison is complete. No student model was selected for
-  deployment. Listening in the intended host remains a separate check.
+- [CI for that redesign](https://github.com/LiveTrack-X/LiveTrack-RNNoise/actions/runs/51902861467)
+  passed on Windows, Ubuntu and macOS. The later `6287d36` change set
+  the host program name to `Default` after the Steinberg program scan
+  failed on an empty name. The published VST3 passed that check.
