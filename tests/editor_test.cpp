@@ -1241,6 +1241,9 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
     LiveTrackRNNoiseProcessor processor;
+    check (processor.getNumPrograms() == 1 && processor.getCurrentProgram() == 0
+               && processor.getProgramName (0).isNotEmpty(),
+           "the factory program has a host-visible name");
     check (processor.getLatencyTenthsMs() < 0, "no measured rate before preparation");
     processor.prepareToPlay (48000.0, 512);
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
