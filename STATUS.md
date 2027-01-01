@@ -53,7 +53,8 @@ sending app before entering sensitive text.
 
 [DirectPipe](https://github.com/LiveTrack-X/DirectPipe) hosts the effects chain.
 [DPWIM](https://github.com/LiveTrack-X/DPWIM) adds app or desktop sound on
-Windows. Place it after LiveTrack RNNoise to process the microphone alone.
+Windows. DirectPipe's default Auto chain excludes DPWIM. Add it manually
+after LiveTrack RNNoise only if you want to include app or desktop audio.
 See the [setup guide](docs/USER_GUIDE.ko.md#directpipe와-dpwim-함께-쓰기) for bundled
 and separate plug-ins. The ZIPs on this project's release page contain
 LiveTrack RNNoise and its presets. The other projects are optional.
