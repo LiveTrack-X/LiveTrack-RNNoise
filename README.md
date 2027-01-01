@@ -36,22 +36,6 @@ https://github.com/user-attachments/assets/fbce5b9c-aee7-4753-b01c-80156506b5ec
 | [**DirectPipe**](https://github.com/LiveTrack-X/DirectPipe) · [다운로드 / Download](https://github.com/LiveTrack-X/DirectPipe/releases/latest) | 마이크에 여러 효과를 걸고 방송·통화 앱으로 보내는 실시간 플러그인 호스트입니다.<br>Host a microphone effects chain, switch presets and route audio to your streaming or call app. |
 | [**DPWIM**](https://github.com/LiveTrack-X/DPWIM) · [다운로드 / Download](https://github.com/LiveTrack-X/DPWIM/releases/latest) | Windows에서 마이크에 앱이나 데스크톱 소리를 더하고 소스별 음량과 싱크를 맞춥니다.<br>DirectPipe Windows Input Mixer is a Windows x64 VST2/VST3 effect for mixing up to four app or desktop sources with the incoming audio. |
 
-**DirectPipe의 Auto 기본 구성에는 DPWIM이 없습니다.** 마이크만 송출할 때는
-DPWIM을 추가할 필요가 없습니다. Windows에서 앱 소리까지 보내려면 마이크 효과 뒤에
-DPWIM을 직접 추가하세요. 앱 소리는 소음 억제가 끝난 뒤 합쳐집니다.
-[DirectPipe 버전별 추가 방법과 OBS 중복 방지](docs/USER_GUIDE.ko.md#directpipe와-dpwim-함께-쓰기)
-
-**DirectPipe's default Auto chain excludes DPWIM.** For a mic alone, leave
-it out. To mix in app audio, manually add DPWIM after the microphone effects
-in [DirectPipe](https://github.com/LiveTrack-X/DirectPipe/blob/main/docs/USER_GUIDE.md)
-or another compatible Windows host. Keep **Dry Input** on for the processed
-mic. Avoid capturing the same app again in OBS.
-[DPWIM v0.3.5](https://github.com/LiveTrack-X/DPWIM/releases/tag/v0.3.5) is a
-public preview. App capture requires Windows build 20348 or later.
-
-두 프로젝트는 선택 사항입니다. 하단의 **Skin**은 색상만 바꿉니다.
-Both projects are optional. Changing **Skin** only changes the editor colours.
-
 ## Quick start
 
 VST3를 직접 설치할 때는 압축을 풀어 `VST3` 안의 **LiveTrack RNNoise.vst3 폴더 전체**를 [설치 경로](#installation)에
@@ -59,13 +43,6 @@ VST3를 직접 설치할 때는 압축을 풀어 `VST3` 안의 **LiveTrack RNNoi
 [처음 열었을 때의 화면](docs/images/v1-editor.png)과 비교할 수 있습니다.
 
 ![V1 with a right-hand mic, Auto R, Quiet and On signal at -84 dB](docs/images/v1-auto-right.png)
-
-In DirectPipe, check the active chain before adding an effect. If a bundled
-LiveTrack RNNoise is running, use **Edit** to check its version. Installing
-an external VST3 does not replace the bundled copy. [DirectPipe v4.5.6](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/QUICKSTART.md)
-uses a separate plug-in scan. [Newer Auto code](https://github.com/LiveTrack-X/DirectPipe/blob/f3a6b8122dd21574bc3a91787f61a63770febce6/host/Source/Audio/VSTChain.cpp#L689-L710)
-can select a bundled LiveTrack RNNoise when available. Compare with one
-denoiser enabled at a time.
 
 The example uses one right-hand microphone on a stereo track. The
 **Auto R** indicator confirms the right input is active. New instances

@@ -14,9 +14,7 @@
 
 기존 프로젝트는 같은 형식으로 교체하고 설정을 백업하세요. 처음에는 **MAX · Mix 100% · Attack 3 ms**로 사용합니다. 48 kHz에서 플러그인 지연은 **30 ms**입니다. 소리가 약해지면 MAX를 유지하고 Mix 97%를 비교하세요. 타건과 클릭이 일부 돌아올 수 있습니다. 민감한 내용을 입력할 때는 송출 앱에서 마이크를 음소거하세요.
 
-[한국어 설명서와 설치 경로](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v1.0.0/docs/USER_GUIDE.ko.md#설치와-첫-실행) · [이전 설정 호환성](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/main/docs/BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사) · [DirectPipe와 DPWIM](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v1.0.0/docs/USER_GUIDE.ko.md#directpipe와-dpwim-함께-쓰기)
-
-DirectPipe와 DPWIM은 선택 사항입니다. **DirectPipe의 Auto 기본 구성에는 DPWIM이 없습니다.** Windows에서 앱 소리까지 섞을 때만 마이크 효과 뒤에 직접 추가하세요.
+[한국어 설명서와 설치 경로](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/v1.0.0/docs/USER_GUIDE.ko.md#설치와-첫-실행) · [이전 설정 호환성](https://github.com/LiveTrack-X/LiveTrack-RNNoise/blob/main/docs/BUILD_AND_RELEASE.ko.md#버전-간-호환성-검사)
 
 ### Installation
 

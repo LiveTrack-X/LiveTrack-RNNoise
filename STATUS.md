@@ -104,17 +104,6 @@ Saved values take precedence. The default favors less keyboard and mouse
 bleed during speech. A closed gate still passes some signal. Mute the
 sending app before entering sensitive text.
 
-### Related projects
-
-[DirectPipe](https://github.com/LiveTrack-X/DirectPipe) hosts the effects chain.
-[DPWIM](https://github.com/LiveTrack-X/DPWIM) adds app or desktop sound on
-Windows. DirectPipe's default Auto chain excludes DPWIM. Add it manually
-after LiveTrack RNNoise only if you want to include app or desktop audio.
-See the [setup guide](docs/USER_GUIDE.ko.md#directpipe와-dpwim-함께-쓰기) for bundled
-and separate plug-ins. The other projects are optional. DirectPipe can bundle
-a different version of LiveTrack RNNoise from the one installed in a system
-VST3 folder. Check the version in the editor before comparing them.
-
 ### Editor colours
 
 The footer offers DirectPipe, DPWIM and the original LiveTrack palette.

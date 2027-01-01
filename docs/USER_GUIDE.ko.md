@@ -393,10 +393,6 @@ VST2와 VST3의 내장 프로그램은 **Default** 하나입니다. **Model** �
 
 ## DirectPipe와 DPWIM 함께 쓰기
 
-**DirectPipe의 Auto 기본 구성에는 DPWIM이 없습니다.** 처음 만드는 Auto 체인은 필터 → 소음 억제 → 자동 게인 순서입니다. 마이크만 송출할 때는 DPWIM을 추가할 필요가 없습니다. 이전에 DPWIM을 직접 넣고 저장했다면 Auto 슬롯을 다시 열 때 그 구성이 복원될 수 있습니다.
-
-LiveTrack RNNoise의 **Auto L/R**은 한쪽 마이크를 감지하는 기능입니다. DirectPipe의 Auto 프리셋과 독립적으로 작동합니다.
-
 | 프로젝트 | 하는 일 | 사용 예 |
 |---|---|---|
 | [**DirectPipe**](https://github.com/LiveTrack-X/DirectPipe) · [다운로드](https://github.com/LiveTrack-X/DirectPipe/releases/latest) | 마이크 입력에 여러 플러그인을 순서대로 적용하고 출력을 모니터링하거나 다른 앱으로 보내는 실시간 오디오 호스트입니다. | 방송용 소음 억제와 EQ를 한 체인에 넣고, 대화와 노래에 맞춰 프리셋을 전환합니다. |
@@ -405,10 +401,9 @@ LiveTrack RNNoise의 **Auto L/R**은 한쪽 마이크를 감지하는 기능입�
 ### DirectPipe에 추가하기
 
 1. 현재 체인에 **LiveTrack RNNoise**가 있는지 먼저 확인합니다. 이미 있다면 **Edit**으로 열어 버전을 확인하세요. **Noise Removal (RNNoise)**이 함께 있다면 한 번에 소음 억제기 하나만 켜고 비교합니다.
-2. [DirectPipe v4.5.6](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/QUICKSTART.md)에서 별도 VST3를 사용할 때는 [설치와 첫 실행](#설치와-첫-실행)에 따라 복사하고 검색한 뒤 **+ Add Plugin**으로 추가합니다. 이 버전에서 Auto를 만들면 내장 **Noise Removal**이 들어갈 수 있습니다.
-3. **+ Add Plugin → Built-in**에 LiveTrack RNNoise가 표시되는 버전은 동봉된 항목도 쓸 수 있습니다. [DirectPipe 개발판의 Auto 구성](https://github.com/LiveTrack-X/DirectPipe/blob/f3a6b8122dd21574bc3a91787f61a63770febce6/host/Source/Audio/VSTChain.cpp#L689-L710)은 처음 만들거나 초기화할 때 동봉된 LiveTrack을 사용할 수 있으면 선택합니다. 지원하지 않는 환경에서는 Noise Removal을 씁니다. 저장된 Auto 슬롯을 열면 저장했던 체인이 복원됩니다.
+2. [DirectPipe v4.5.6](https://github.com/LiveTrack-X/DirectPipe/blob/v4.5.6/docs/QUICKSTART.md)에서 별도 VST3를 사용할 때는 [설치와 첫 실행](#설치와-첫-실행)에 따라 복사하고 검색한 뒤 **+ Add Plugin**으로 추가합니다.
 
-동봉 버전과 따로 설치한 버전은 다를 수 있습니다. [해당 개발판의 Windows·macOS 빌드](https://github.com/LiveTrack-X/DirectPipe/blob/f3a6b8122dd21574bc3a91787f61a63770febce6/tools/cmake/BundledVst3.cmake#L74-L85)는 v0.0.1을 지정합니다. LiveTrack RNNoise v1.0.0을 설치해도 DirectPipe 동봉 파일은 바뀌지 않습니다. 외부 VST3로 교체했다면 편집기 하단의 버전과 활성화된 효과 수를 확인하세요.
+동봉 버전과 따로 설치한 버전은 다를 수 있습니다. LiveTrack RNNoise v1.0.0을 설치해도 DirectPipe 동봉 파일은 바뀌지 않습니다. 외부 VST3로 교체했다면 편집기 하단의 버전과 활성화된 효과 수를 확인하세요.
 
 ### Windows에서 앱 소리를 추가할 때만
 
@@ -417,7 +412,7 @@ LiveTrack RNNoise의 **Auto L/R**은 한쪽 마이크를 감지하는 기능입�
 | 마이크만 | 마이크 → LiveTrack RNNoise → 방송 앱 |
 | 마이크와 앱 소리 | 마이크 → LiveTrack RNNoise → 마이크용 EQ·컴프레서(선택) → DPWIM → 방송 앱 |
 
-1. 앱 소리도 함께 보낼 때만 DPWIM을 마이크 효과 뒤에 직접 추가하세요. 그러면 나중에 더한 앱 소리에는 마이크용 소음 억제가 적용되지 않습니다. **Dry Input**을 켜 두면 DPWIM 앞에서 처리한 마이크가 믹스에 남습니다. LiveTrack RNNoise의 Mix를 낮출 필요는 없습니다.
+1. **Dry Input**을 켜 두면 DPWIM 앞에서 처리한 마이크가 믹스에 남습니다. LiveTrack RNNoise의 Mix를 낮출 필요는 없습니다.
 2. DPWIM의 한 슬롯에서 원하는 앱을 켜고 **MAIN OUT**으로 합쳐진 레벨을 확인합니다. OBS에서도 같은 앱이나 데스크톱 소리를 별도로 받고 있으면 두 번 섞일 수 있습니다. 해당 소스를 한 경로에서만 받으세요.
 3. 48 kHz에서 기본 30 ms는 LiveTrack RNNoise의 지연입니다. DPWIM의 캡처·동기화 지연과 장치 버퍼는 별도로 더해질 수 있습니다. 전체 경로를 녹음해 말과 화면의 타이밍을 확인하세요.
 
